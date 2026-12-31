@@ -12,7 +12,9 @@ One of them sleeps in the kitchen. The other walks the house with a lantern and 
 
 ## Play
 
-Download `Small-Hours.html` from [Releases](https://github.com/namespace-irhad/small-hours/releases) and open it in Chrome on a computer. It is one file of about 80 MB and needs no install. Headphones help.
+**[Play in the browser](https://namespace-irhad.github.io/small-hours/)**, in Chrome on a computer. The page is about 80 MB, so give it a moment to load. Headphones help.
+
+To play offline, download `Small-Hours.html` from [Releases](https://github.com/namespace-irhad/small-hours/releases) and open it.
 
 | Key | |
 |---|---|
