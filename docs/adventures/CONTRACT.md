@@ -1,6 +1,20 @@
 # Adventures and Hearth · v1
 
-This is the integration target on `feat/small-hours-adventures` (base `d12b0b2`). The first commit publishes the agreement so Hearth can stay independent while the implementation lands. Keep Hearth's fallback local. No import of a missing adventure module is needed.
+Use the original v1 wire IDs. Show only the titles to players. Hearth can keep its own fallback while the implementation lands on `feat/small-hours-adventures` (base `d12b0b2`).
+
+| wire id | title | recovered memory | danger |
+| --- | --- | --- | --- |
+| house | The House | | The two giants |
+| cellar | The Standing Sea | tide_ring | The Trace follows prints in damp salt |
+| attic | The Noon Foundry | sun_crumb | The Hollow travels through connected shadows |
+
+## Frozen departure and return
+
+The host freezes `storyRevision`, `clues` and `soldIds` when the party leaves. Every peer gets those same three fields and its **own** equipped IDs. Pass them in `progression`. A missing revision is 0 and a missing array is empty. The frozen host sale history is a scenery input only. It never changes a guest's personal history, money, bag or gear. Hearth handles the wrong-side key at the hatch, the drawing and projecting the shore at home.
+
+Only `outcome.result === "home"` can produce nonempty `outcome.clues`. These are stable ASCII IDs (`tide_ring`, `sun_crumb`), never shop goods. The host should union them into shared home memory once per ID, even if someone else was caught. Ignore a pickup-time `clue` event for banking. The false bottom never secures a memory. A missed memory remains obtainable on the next visit. Existing memories leave a physical trace in the level.
+
+For a reconnect, reuse the frozen departure and run token, a stable actor ID, and the host's `bridge.current.snapshot()` as `world` in `enter`. Forward world events after that snapshot. The snapshot contains shared changes and pickup ownership. It cannot grant another player's carried loot. Never replay an outcome as an input.
 
 ## Browser handoff
 
@@ -12,7 +26,7 @@ const off = bridge?.onEvent(event => {
   if (event.type === "outcome") remember(event.outcome);
   if (event.type === "return") showHome();
 });
-const progression = { soldIds: ["brass_key"], equippedIds: ["felt_wraps"] };
+const progression = { storyRevision: 2, clues: ["tide_ring"], soldIds: ["brass_key"], equippedIds: ["felt_wraps"] };
 const run = bridge?.enter({ id: "cellar", seed: 137, progression, actorId: "mouse-3" });
 const game = bridge?.game ?? thief.game; // sample afresh each frame
 // On leaving the integration
@@ -20,21 +34,21 @@ off?.();
 ```
 
 - `bridge.destinations` is the array below. `bridge.id` is the active ASCII ID, initially `"house"`. `bridge.current` is a run or null. `bridge.game` is the active simulation. `thief.game` remains the original house game.
-- `enter({id, seed, state?, progression?, actorId?, onEvent?})` is synchronous. It returns a run for `"cellar"` or `"attic"`, null for an unknown/busy request. For `"house"`, keep the original start path. Do not start another adventure over a live one. `bridge.leave()` forfeits an unfinished trip, returns to the house and is safe to repeat.
+- `enter({id, seed, state?, progression?, actorId?, world?, onEvent?})` is synchronous. It returns a run for `"cellar"` or `"attic"`, null for an unknown/busy request. For `"house"`, keep the original start path. Do not start another adventure over a live one. `bridge.leave()` forfeits an unfinished trip, returns to the house and is safe to repeat.
 - `bridge.root` is a Three.js group in the level for extra world objects (null at home). All positions use metres, +Y up, facing -Z at yaw 0. Read `bridge.game.player.{x,y,z,yaw,pitch,speed}` and `bridge.game.body.low`. The player origin is at the feet.
 - `bridge.state` gives a copy of the local story memory. Omit `state` to use local memory. Always let each browser keep its own food and previous nights. Do not put network/session data into adventure memory.
 - `bridge.onEvent(fn)` returns an unsubscribe function. `bridge.receive(event)` accepts matching peer world events described below and returns a boolean. Hearth owns transport, validation of sender/session, de-duplication and remote avatars. Adventures never opens a socket. Without a bridge, keep the standalone house available.
 
 ## Extraction and progression
 
-Hearth is the sole owner of the catalog, prices, inventory, equipment and sale history. Pass an optional JSON-safe `progression: {soldIds: string[], equippedIds: string[]}` at departure. The host can share sold IDs to agree on the physical replica. Gear belongs to each thief. A missing snapshot means an empty list of each. No purchase or sale occurs in an adventure. Standalone QA can supply the same snapshot without a store.
+Hearth is the sole owner of the catalog, prices, inventory, equipment and sale history. Pass the optional JSON-safe progression shown above. No purchase or sale occurs in an adventure. Standalone QA can supply the same snapshot without a store.
 
 | itemId | in the world |
 | --- | --- |
-| brass_key | the bent tooth below, then the matching hook upstairs if sold |
-| red_thread | wound on bobbins, leads to the seam |
+| brass_key | the bent tooth later seen at the hatch if the host sold it |
+| red_thread | wound on bobbins |
 | mirror_shard | a splinter from the cracked glass |
-| copper_wire | stripped out of bell pulls |
+| copper_wire | wound around insulators |
 | wax | stubs of the house candles |
 | silver_spoon | too shiny to carry quietly |
 
@@ -42,13 +56,13 @@ Equipment IDs are `felt_wraps` (lower footfall noise), `false_bottom` (protect o
 
 ## Simulation
 
-`src/adventures/index.js` exports `destinations` (an array of `{ id, title, description }`) and `createAdventure({ id, seed, state, progression, actorId, onEvent })`. IDs are exactly `"house"`, `"cellar"`, `"attic"`. The pure factory requires no DOM or storage. With `"house"` it is an inert handoff, never a second copy of the Blood rules. Unknown IDs are rejected. For QA use the built page with `?adventure=cellar&seed=137` or `?adventure=attic&seed=137`. Preserve `?test&manual` for scripted checks.
+`src/adventures/index.js` exports `destinations` (an array of `{ id, title, description }`) and `createAdventure({ id, seed, state, progression, actorId, world, onEvent })`. IDs are exactly `"house"`, `"cellar"`, `"attic"`. The pure factory requires no DOM or storage. With `"house"` it is an inert handoff, never a second copy of the Blood rules. Unknown IDs are rejected. For QA use the built page with `?adventure=cellar&seed=137` or `?adventure=attic&seed=137`. Preserve `?test&manual` for scripted checks.
 
 Each factory call owns one run. Pass the same unsigned 32-bit seed, story memory and timed inputs to replay. A seed synchronizes the initial world, **not** divergent player actions. State is copied on entry. No external object or previous run is mutated.
 
 - `run.id`, `run.seed`, `run.game`, `run.level`, `run.outcome` (initially null), `run.state` (a copy).
 - `run.update(dt, input?)` takes elapsed seconds, with no input meaning idle. As in play.js, x/z are local strafe/forward axes in [-1,1], W is z = -1, yaw/pitch are radians. `run`, `low`, `hold`, `look` are held. `take`, `drop`, `toss` are press edges. Physics uses fixed steps. `run.dispose()` stops further updates and events.
-- `run.receive(event)` accepts a matching peer's `noise`, `shortcut`, `loot`, `release` or `seam` event for the same id and seed. Received events are never echoed. Distractions, shortcuts, pickup claims and sewn passages are shared. Sacks, captures and banked food are personal. No one can grant loot with an incoming outcome.
+- `run.receive(event)` accepts a matching peer's `noise`, `shortcut`, `loot`, `release` or `seam` event for the same id and seed. Received events are never echoed. Distractions, shortcuts, pickup claims and changes to the world are shared. Sacks, captures and banked food are personal. No one can grant loot with an incoming outcome.
 
 ## Events
 
@@ -63,7 +77,7 @@ Each notification is a small plain object `{ type, destination, seed, tick, acto
 | release | id, itemId, quantity = 1 | local pickup back in the level |
 | food | name | original food stowed locally |
 | clue | name | a local discovery |
-| seam | name, closed | the Tailor starts sewing or a stitch comes loose |
+| seam | name, closed | state of a shared control, see below |
 | outcome | outcome | once per completed run |
 | return | outcome | browser handoff complete, original scene restored |
 
@@ -72,6 +86,6 @@ Each notification is a small plain object `{ type, destination, seed, tick, acto
 
 ## Shared danger
 
-Use a distinct stable ASCII `actorId` per peer within a run. Each pickup has a reproducible `id` built from destination, seed and its authored slot, for example `cellar:137:lock`. Send item events unchanged, scoped to the room and run. An earlier tie in simultaneous local claims resolves by actor ID. Treat the final outcome as local. Do not broadcast it as a grant.
+Use a distinct stable ASCII `actorId` per peer within a run. Each pickup has a reproducible `id` built from destination, seed and its authored slot, for example `cellar:137:lock`. Send item events unchanged, scoped to the room and run. Simultaneous local claims resolve by actor ID. Treat the final outcome as local. Do not broadcast it as a grant.
 
-The cellar Echo follows that thief's own path. It can never touch another thief across the network. The attic Tailor acts on physical tripwires and shared doorways. Forward `seam` (name and closed), `shortcut` (name) and `noise` (position and strength) events to `receive`. A peer can pull a seam open, make a distraction or drop a line for someone else. Keep remote movement independent of the bridge. A fresh run discards earlier danger and claims. The host must filter old run tokens even for a repeat seed.
+The Trace follows that thief’s own footprints. The Hollow senses connected shadows. Host and peers share the state of the floodgate and shutters. The v1 `seam` event still means a shared control changed. Forward `seam` (name and closed), `shortcut` (name), `noise` (position and strength), `loot` and `release` events to `receive`. A peer can wash prints away, hold a shutter or drop a line for someone else. Keep remote movement independent of the bridge. A fresh run discards earlier danger and claims. The host must filter old run tokens even for a repeat seed.
