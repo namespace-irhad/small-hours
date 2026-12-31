@@ -2,7 +2,7 @@
 // the fire and the original giants quiet outside the house. Reuse the title
 // volume control. No downloads and no browser input devices are involved.
 import { ways } from "../title/ways.js";
-import { clamp, flat, random } from "./measure.js";
+import { DAWN, RATE, clamp, flat, random } from "./measure.js";
 import { cycle, drip, impact, presses } from "./places/foundry.js";
 import { waterline } from "./places/sea.js";
 
@@ -79,7 +79,10 @@ export function score(ctx, run, volume) {
     const stereo = pan(base, near.pan);
     const envelope = gain(.00001, stereo);
     const a = source(envelope, f, options.hiss, options.q ?? .86);
-    if (options.end && a.frequency) a.frequency.exponentialRampToValueAtTime(options.end, t + seconds);
+    if (options.end && a.frequency) {
+      a.frequency.setValueAtTime(f, t);
+      a.frequency.exponentialRampToValueAtTime(options.end, t + seconds);
+    }
     const peak = Math.max(.00002, near.level * level);
     envelope.gain.setValueAtTime(.00001, t);
     envelope.gain.exponentialRampToValueAtTime(peak, t + wait);
@@ -211,16 +214,70 @@ export function score(ctx, run, volume) {
           knock(e, .36, 172, 2.73, { hiss: true, rise: .12 });
         } else bell(e, 357, .116);
         break;
-      case "home":
-        for (const i of [0, 1, 2]) knock(e, .052, 287 * out([0, 7, sea ? 12 : 14][i]),
-          1.2, { after: i * .21, rise: .041 });
+      case "home": {
+        const carried = g.body.hasSack && g.player.bag.length;
+        // A thumb releases the catch. Empty retreats get only the sound
+        // of the door and the floorboard on the far side.
+        knock(e, .074, 753, .141, { end: 188 });
+        knock(e, .152, 611, .389, { after: .42, hiss: true });
+        knock(e, .043, 154, .528, { after: .45, end: 91 });
+        if (!carried) break;
+        for (const i of [0, 1, 2])
+          knock(e, .052, 287 * out([0, 7, sea ? 12 : 14][i]), 1.2, { after: i * .21, rise: .041 });
+        if (g.player.bag.some((it) => it.memory)) {
+          const f = sea ? 574 : 859;
+          knock(e, .044, f * 2, 1.04, { after: .27, rise: .07 });
+          knock(e, .033, f, .84, { after: .59, rise: .1 });
+        }
         break;
-      case "caught": case "day":
+      }
+      case "caught":
         knock(e, .14, 157, 2.17, { end: 26 });
+        if (sea) {
+          for (let j = 0; j < 4; j++) {
+            knock(e, .082, 1134 + j * 317, 1.38, { after: .11 * j, end: 500 + j * 34 });
+            knock(e, .23, 2691, .44, { after: .09 * j, hiss: true });
+          }
+        } else {
+          knock(e, .38, 110, .39, { after: .37, end: 36 });
+          knock(e, .54, 311, .57, { after: .39, hiss: true });
+        }
+        break;
+      case "day":
+        // A clock that has wound all the way down.
+        for (const i of [0, 1, 2]) {
+          knock(e, .052, 788 - i * 104, .32, { after: .135 * i, end: 114 });
+          knock(e, .12, 1157, .16, { after: .135 * i, hiss: true });
+        }
+        knock(e, .21, 957, 1.6, { hiss: true, rise: .52 });
         break;
     }
   }
   let paused = true, when = 3.8, previous = -1;
+  let second = -1;
+  const duration = DAWN / RATE;
+  function watch(t) {
+    const now = Math.floor(t), before = second;
+    second = now;
+    if (g.mode !== "play" || now === before || before < 0 || now < before) return;
+    const remaining = duration - now;
+    if (remaining <= 45 && (remaining % 15 === 0 || remaining === 5)) {
+      // The clock rings out across the whole room, softly enough to hear
+      // the next footprint or intake of breath over it.
+      for (let i = 0; i < (remaining <= 15 ? 3 : 2); i++) {
+        const after = i * .246;
+        knock(g.player, .047, 574, .84, { after });
+        knock(g.player, .027, 1163, .88, { after });
+      }
+    }
+    for (const e of g.level.exits) {
+      const d = flat(e, g.player);
+      if (d > .7) continue;
+      const v = .027 * (1 - d / .7);
+      knock(e, v * 1.8, 1429, .121, { hiss: true });
+      knock(e, v, now % 2 ? 888 : 708, .128, { end: 387 });
+    }
+  }
   // Siphon holes along the gutter ring in succession as they dry. Their
   // positions are in the same order as the water travels under the band.
   const drains = sea ? g.level.pools.flatMap((b, j) => {
@@ -273,6 +330,7 @@ export function score(ctx, run, volume) {
       turn(sea ? .0032 * tide : .014 + .0048 * Math.sin(2.23 * t));
       harm(sea ? .0025 * tide : .0061);
       presence(danger ? (sea ? .13 : .092) * at.level : 0, at.pan);
+      watch(t);
       if (sea) ebb();
       else machinery(t);
       if (sea && t > when) {

@@ -4,6 +4,7 @@
 // in the image. The scene is always linear until this last pass.
 import * as T from "three";
 import { clamp, flat, smooth } from "../measure.js";
+import { candle } from "./threshold.js";
 
 // A warning crosses the lower edge of the glass, still legible with the
 // volume down. Use an actual footprint or distance along the shadow network.
@@ -65,6 +66,50 @@ const pressure = `
   light += vec3(.73,.132,.009) * field * side * sign_.z;
   light += vec3(.416,.138,.048) * sign_.w * lip * (.57 + wash.r);`;
 
+// When the last touch costs the trip, carry the thing that touched him
+// right to the edge of sight. Keep the first, recoverable blow clear.
+const freeze = `
+  vec2 q = vec2(centre.x * scale.x / scale.y, centre.y);
+  vec4 grain = texture2D(pits, q * 1.3);
+  vec4 flake = texture2D(pits, (q + vec2(.18, .11)) * 4.35);
+  float edge = .49 * length(centre) + .42 * abs(centre.x + .15 * centre.y);
+  float p = .23 * grain.g + .13 * flake.g + .11 * grain.r;
+  float thick = smoothstep(.93,1.38,edge + p + close * .98);
+  float seam = 1. - smoothstep(.004,.068,abs(grain.g - .49 + .24 * (flake.a - .5)));
+  float crack = 1. - smoothstep(.004,.036,abs(flake.g - .47));
+  vec3 frost = vec3(.09,.29,.39) * (.42 + .81 * flake.b);
+  frost += vec3(.32,.56,.64) * (seam + .41 * crack);
+  light = mix(light,frost,thick * smoothstep(0.,.17,close));`;
+
+const crush = `
+  vec2 q = centre * vec2(scale.x / scale.y, 1.);
+  float ash = texture2D(pits, q * 3.92).g;
+  float edge = abs(centre.y + .041 * centre.x + .05 * (ash - .5));
+  float jaw = .945 - close * .917;
+  float iron = smoothstep(jaw,jaw + .16,edge) * smoothstep(0.,.18,close);
+  float red = 1. - smoothstep(.012,.072,abs(edge - jaw));
+  light = light * (1. - .99 * iron) + vec3(.71,.103,.023) * red * .53 * ash * close;`;
+
+// A closing view of the actual candle in the arch, even at the side exit.
+// If he backed through it the view closes around the centre of the glass.
+function closing(eye, g, value, point) {
+  const { mode, since } = g;
+  value.set(0, 0, 0, 0);
+  if (mode === "caught") { value.z = smooth(0, 1.71, since); value.w = -1; }
+  if (mode === "day") { value.z = smooth(0, 1.34, since); value.w = 2; }
+  if (mode !== "home" || !g.body.hasSack || !g.player.bag.length) return;
+  const nearest = g.level.exits.find((e) => flat(e, g.player) <= e.width / 2 + .004);
+  if (nearest) {
+    candle(g.level, nearest, point).project(eye);
+    if (Math.abs(point.z) < 1 && Math.abs(point.x) < 1 && Math.abs(point.y) < 1) {
+      value.x = point.x;
+      value.y = point.y;
+    }
+  }
+  value.z = smooth(.08, 1.47, since);
+  value.w = 1;
+}
+
 export function glass(renderer, scene, eye, g, pits) {
   const floating = renderer.extensions.has("EXT_color_buffer_float");
   const target = new T.WebGLRenderTarget(1, 1, {
@@ -73,12 +118,13 @@ export function glass(renderer, scene, eye, g, pits) {
     samples: Math.min(2, renderer.capabilities.maxSamples),
   });
   const size = new T.Vector2(), screen = new T.Scene(), camera = new T.OrthographicCamera(-1, 1, 1, -1, 0, 2);
-  const sea = g.id === "cellar";
+  const sea = g.id === "cellar", point = new T.Vector3();
   const u = {
     image: { value: target.texture }, scale: { value: size },
     stops: { value: sea ? 1.17 : 1 }, stamp: { value: 0 }, shade: { value: 0 },
     chill: { value: 0 }, caught: { value: 0 }, sun: { value: 0 },
     sign_: { value: new T.Vector4(0, -1, 0, 0) }, pits: { value: pits },
+    end_: { value: new T.Vector4() },
   };
   const material = new T.ShaderMaterial({
     uniforms: u, depthTest: false, depthWrite: false,
@@ -87,7 +133,7 @@ export function glass(renderer, scene, eye, g, pits) {
     fragmentShader: `varying vec2 vUv;
       uniform sampler2D image;
       uniform vec2 scale;
-      uniform vec4 sign_;
+      uniform vec4 sign_, end_;
       uniform sampler2D pits;
       uniform float stops, stamp, shade, chill, caught, sun;
       float speck(vec2 p){
@@ -120,6 +166,19 @@ export function glass(renderer, scene, eye, g, pits) {
           vec4 speckle = texture2D(pits,q * 3.47);
           ${sea ? frost : pressure}
         }
+        if (end_.z > 0.) {
+          float close = end_.z;
+          if (end_.w < 0.) {
+            ${sea ? freeze : crush}
+          } else if (end_.w > 1.5) {
+            light = mix(light, vec3(1.82,1.09,.42), .63 * close);
+          } else {
+            vec2 way = (centre - end_.xy) * vec2(1.,scale.y / scale.x);
+            float rim = 1.82 * (1. - close);
+            float dark = smoothstep(rim - .29,rim + .18,length(way)) * smoothstep(0.,.29,close);
+            light = (light * vec3(1.18,.97,.83) + vec3(.14,.051,.013) * close) * (1. - dark);
+          }
+        }
         gl_FragColor = vec4(max(light, vec3(.00008)), 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -148,6 +207,7 @@ export function glass(renderer, scene, eye, g, pits) {
       renderer.info.reset();
       renderer.setRenderTarget(target);
       renderer.render(scene, eye);
+      closing(eye, g, u.end_.value, point);
       renderer.setRenderTarget(null);
       renderer.render(screen, camera);
     },

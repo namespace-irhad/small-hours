@@ -1,6 +1,7 @@
 import * as T from "three";
 import { random, smooth } from "../measure.js";
 import { dimensions } from "./fixtures.js";
+import { wallPieces } from "./threshold.js";
 import { tide } from "./tide.js";
 import { harbour } from "./harbour.js";
 import { sluice } from "./sluice.js";
@@ -207,7 +208,9 @@ export function shore(k, scenery, root, g) {
         for (const y of [.042, .057, .072])
           flat(k.ring(o, m.linen, 0, h - y, 0, b.radius, .008, 24, 6));
         break;
-      case "breakwater": coast(k, scenery, b, roll); break;
+      case "breakwater":
+        for (const part of wallPieces(b, g.level.exits)) coast(k, scenery, part, roll);
+        break;
       case "ledge": case "cutSalt": cutSalt(k, o, b, roll); break;
       default: k.box(o, m.wood, 0, h / 2, 0, w, h, d, .005);
     }

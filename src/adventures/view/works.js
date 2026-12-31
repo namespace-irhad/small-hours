@@ -1,6 +1,7 @@
 import * as T from "three";
 import { random } from "../measure.js";
 import { dimensions } from "./fixtures.js";
+import { wallPieces } from "./threshold.js";
 import { block, blade, flue } from "./press.js";
 import { carousel, daylight, pour, pressLine } from "./daylight.js";
 import { hoist } from "./hoist.js";
@@ -127,7 +128,9 @@ export function works(k, scenery, root, g) {
     switch (b.kind) {
       case "stamp": case "anvil": case "oven": case "die": block(k, scenery, b); break;
       case "stack": stack(k, scenery, b); break;
-      case "quay": parapet(k, scenery, b); break;
+      case "quay":
+        for (const part of wallPieces(b, g.level.exits)) parapet(k, scenery, part);
+        break;
       case "grating": grating(k, scenery, b); break;
       case "bolt": {
         const { x, y, z, h } = dimensions(b);

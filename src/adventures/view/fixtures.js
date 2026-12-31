@@ -1,5 +1,6 @@
 import * as T from "three";
-import { print, warning } from "./print.js";
+import { warning } from "./print.js";
+import { thresholds } from "./threshold.js";
 import { remaining } from "../measure.js";
 
 export const dimensions = ({ min: a, max: b }) => ({
@@ -43,81 +44,6 @@ function notice(k, parent, b) {
   k.cord(o, m.red, [[-.13, .098, -.016], [-.064, .117, -.013], [.047, .116, .004],
     [.104, .115, .016], [.119, .104, .022], [.124, .088, .016]], .0024, 18);
   k.cord(o, m.red, [[.117, .096, .016], [.151, .077, .02], [.145, .019, .026], [.149, -.017, .019]], .0017, 14);
-}
-
-// A little view down the way home. The light is the stub under the beam,
-// with the two familiar shadows on its far side.
-function through(k) {
-  const map = k.own(print(256, 320, ({ g, line, circle, paper, roll }) => {
-    paper("#120909");
-    const glow = g.createRadialGradient(105, 218, 6, 103, 214, 114);
-    glow.addColorStop(0, "#ffdc8d"); glow.addColorStop(.27, "#d3813b"); glow.addColorStop(1, "#201010");
-    g.fillStyle = glow; g.fillRect(0, 0, 256, 320);
-    for (let i = 0; i < 7; i++) {
-      const x = -52 + i * 54;
-      line([x, 330, 117 + (x - 117) * .39, 246], "#30170e", 4);
-    }
-    for (let i = 0; i < 7; i++) {
-      const y = 141 + i * 16;
-      line([28, y, 88, y + roll() * 5], "#5f331a", 5);
-      line([146, y + 3, 211, y - 5 + roll() * 6], "#471f12", 6);
-    }
-    for (const x of [65, 179]) line([x, 250, x + 3, 90], "#321910", 12);
-    for (const x of [37, 200]) line([x, 275, x + 6, 38], "#170c08", 20);
-    line([22, 125, 235, 101], "#23100f", 19);
-    line([35, 64, 220, 54], "#120707", 32);
-    line([105, 240, 105, 216], "#ffde90", 16);
-    line([105, 210, 105, 196, 108, 205], "#fffbd3", 7);
-    circle(105, 209, 6, "#fffdc0");
-    for (let i = 0; i < 26; i++) {
-      const x = 105 + (roll() - .5) * 48, y = 249 + roll() * 70;
-      line([x, y, x + roll() * 14, y], "#ffa1417d", 3);
-    }
-  }, 82, .38));
-  const m = k.own(new T.MeshBasicMaterial({ map, color: new T.Color().setScalar(2.4) }));
-  return m;
-}
-
-function arch(k, parent, e, light) {
-  const m = k.mat, c = Math.cos(e.yaw), s = Math.sin(e.yaw);
-  const gap = e.name === "slag" ? .122 : .121;
-  const o = k.group(parent, e.x - gap * s, e.y, e.z - gap * c);
-  o.rotation.y = e.yaw;
-  const r = e.width * .33, h = .16;
-  const face = new T.Shape();
-  face.moveTo(-r, 0);
-  face.lineTo(r, 0);
-  face.lineTo(r, h);
-  face.absarc(0, h, r, 0, Math.PI);
-  face.closePath();
-  const geo = new T.ShapeGeometry(face, 24);
-  const uv = geo.attributes.uv;
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / (r * 2) + .5, uv.getY(i) / (r + h));
-  k.mesh(o, geo, light, 0, 0, .004);
-  for (let i = 0; i <= 2; i++) {
-    const path = [[-r, 0, 0]];
-    for (let q = 0; q <= 14; q++) {
-      const a = q / 14 * Math.PI;
-      path.push([-Math.cos(a) * r, h + Math.sin(a) * r, 0]);
-    }
-    path.push([r, 0, 0]);
-    const frame = k.cord(o, [m.oak, m.brass, m.red][i], path, [.021, .007, .0038][i], 44, 9);
-    frame.position.z = [.006, .026, .032][i];
-  }
-  for (const a of [-1, 1]) {
-    k.box(o, m.iron, r * a, .03, .005, .059, .06, .05, .005);
-    k.orb(o, m.light, r * a, .147, .036, .0145, 12);
-    k.peg(o, m.brass, r * a, .124, .036, .019, .022, 18, .012);
-    k.peg(o, m.brass, r * a, .167, .036, .019, .009, 18, .008);
-  }
-  k.box(o, m.pine, 0, .006, .028, 2 * r + .068, .012, .071, .003);
-  k.peg(o, m.brass, 0, h + r, .029, .037, .014, 32).rotation.x = Math.PI / 2;
-  k.ring(o, m.edge, 0, h + r, .037, .03, .0028);
-  for (let j = 0; j < 2; j++) {
-    const x = j === 0 ? -.011 : .011;
-    k.orb(o, m.light, x, h + r + .008, .038, .0048, 9);
-    k.box(o, m.light, x, h + r - .005, .039, .007, .014, .002);
-  }
 }
 
 function anchor(k, parent, b) {
@@ -214,16 +140,16 @@ function wheel(k, parent, base, action, c) {
 }
 
 export function fixtures(k, scenery, root, g) {
-  const { level } = g, door = through(k);
+  const { level } = g, arches = thresholds(k, scenery, root, g);
   const spans = level.boxes.filter((b) => b.kind === "line" || b.kind === "riser").map((b) => gangway(k, root, b));
   for (const b of level.boxes) {
     if (b.kind === "notice") notice(k, scenery, b);
     else if (b.kind === "deck") deck(k, scenery, b);
     else if (b.kind === "anchor" || b.kind === "bar") anchor(k, scenery, b);
   }
-  for (const e of level.exits) arch(k, scenery, e, door);
   const mechanisms = level.controls.map((c) => wheel(k, k.group(root, c.x, c.base, c.z), c.y - c.base, c.action, c));
   return (dt) => {
+    arches();
     for (const bridge of spans) bridge.visible = level.shortcut.active;
     for (const move of mechanisms) move(g, dt);
   };

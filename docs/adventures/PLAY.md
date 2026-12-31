@@ -34,6 +34,10 @@ Once a crumb has made it home, both shadows will already be connected when you a
 
 ## What comes back
 
+Look above each return arch. Ten lit divisions mark the ten minutes of the night. The watch ticks up close. When the last division starts pulsing, listen for the chimes at 45, 30, 15 and five seconds.
+
+Two little settings flank the arch. Blue remembers the ring and amber remembers the light. Each shines for something at home or inside the sack on your back. Bring both together and a second candle burns down the passage. Set the sack down and you can see which light you left behind.
+
 The ten-minute night runs on simulation time. Only a successful return banks food or a memory. In standalone play, a small enamel ring marks the corresponding seal on later nights. Its memory, nights and food count live separately under `thief-away-v1`, leaving the house's `thief` record alone. Browsers without local storage still play. The buyer, coins, store, gear, drawing and projector belong to Hearth. This branch emits receipts for those systems and adds no second economy.
 
 ## Repeatable checks
