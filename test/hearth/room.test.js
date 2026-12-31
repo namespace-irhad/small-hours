@@ -108,6 +108,7 @@ test("a real simultaneous two-body round trip resolves one wax, two receipts and
   assert.deepEqual(a.last("slip").receipt.goods, ["wax"]);
   assert.deepEqual(b.last("slip").receipt.goods, []);
   assert.equal(b.last("slip").receipt.result, "home");
+  assert.equal(room.home.wins.house, 1);
   a.touch();
   assert.equal(a.seat().vote, "");
   a.ack();
@@ -159,6 +160,47 @@ test("host sale echo is public, gear is personal, the frozen departure reaches a
     assert.deepEqual(back.games.get("b").bytes(), a.games.get("b").bytes());
     assert.ok(!JSON.stringify(back.mail).includes(a.last("welcome").secret));
   }
+});
+
+test("only the owner can lay down a find, and its new position survives a socket change", () => {
+  const { room, add, advance } = session();
+  const a = add("host"), b = add("join");
+  a.touch();
+  b.touch("house", .357);
+  advance(162);
+  const { token, seed } = room.run;
+  const p = a.seat().actor.game.player;
+  Object.assign(p, { x: 1.34, y: 0, z: 1.62 });
+  a.wish({ take: true });
+  advance(6);
+  assert.equal(a.frame.claims[0], "a");
+  const action = { type: "lining", op: "lay", id: "house:" + seed + ":0", version: 0, token };
+  b.receive(action);
+  a.receive({ ...action, token: "previous" });
+  advance(6);
+  assert.equal(a.frame.claims[0], "a");
+  a.receive({ ...action, x: 10, z: 12 });
+  advance(6);
+  assert.equal(a.frame.claims[0], null);
+  assert.deepEqual(a.frame.laid, b.frame.laid);
+  const [[index, version, x, y, z]] = a.frame.laid;
+  assert.deepEqual([index, version, x, y, z], [0, 1, p.x, p.y, p.z]);
+  const secret = b.last("welcome").secret;
+  b.detach();
+  const back = add("resume", { secret });
+  advance(6);
+  assert.deepEqual(back.frame.laid, a.frame.laid);
+  a.wish({ take: true });
+  advance(6);
+  a.receive(action);
+  advance(6);
+  assert.equal(a.frame.claims[0], "a");
+  room.finish("a", "caught");
+  assert.equal(room.home.wins.house, 0);
+  room.finish("b", "home");
+  assert.equal(room.home.wins.house, 1);
+  a.receive({ type: "profile", home: publicHome(newProfile()) });
+  assert.equal(room.home.wins.house, 1);
 });
 
 test("disconnect, resume and private redelivery cannot multiply a trip or freeze a survivor forever", () => {

@@ -1,8 +1,8 @@
 import { CHANGES } from "../rules.js";
-import { departure, publicHome } from "./ledger.js";
+import { addedMark, departure, publicHome } from "./ledger.js";
 import { openJournal } from "./journal.js";
 import { focus, renderBody, spawn, walkDen } from "./den.js";
-import { houseFinds, houseReceipt, stepThief, traveller } from "./house-run.js";
+import { handleFind, houseFinds, houseReceipt, stepThief, traveller } from "./house-run.js";
 import { displays } from "./home/display.js";
 import { smallSounds } from "./home/small-sounds.js";
 import { hints } from "./hints.js";
@@ -37,11 +37,12 @@ export function createHearth(state, ask, clear) {
     line, online: false, votes: {}, countdown: 0, finds: [], cargo: [],
     get profile() { return book.profile; },
     get equipped() { return active?.ticket.progression.equippedIds ?? book.profile.equippedIds; },
+    get haveSack() { return (active?.run?.game ?? game).body.hasSack; },
     get note() { return left > 0 ? message : ""; },
     get home() { return room; },
   };
   const speak = speakingLine(model, prepare, invitation);
-  const desk = table({ state, model, clear, apply, withdraw, speak, cue: accents.cue });
+  const desk = table({ state, model, clear, apply, withdraw, lining, speak, cue: accents.cue });
 
   function note(text, time = 2.8) { message = text; left = time; }
 
@@ -49,7 +50,7 @@ export function createHearth(state, ask, clear) {
     const result = book.apply(action);
     if (!result.ok) note(result.why);
     if (!model.online) room = publicHome(book.profile);
-    else if (result.ok && ["buy", "equip", "sell", "settle"].includes(action.type)) line.refresh();
+    else if (result.ok && ["buy", "equip", "sell"].includes(action.type)) line.refresh();
     return result;
   }
 
@@ -134,6 +135,12 @@ export function createHearth(state, ask, clear) {
     settle(receipt);
   }
 
+  function lining(request) {
+    if (model.mode !== "house" || !active) return "Check the lining again.";
+    if (model.online) return line.lining(request) ? undefined : "Wait for the speaking line.";
+    return handleFind(active, request);
+  }
+
   function start(ticket, world) {
     first = false;
     desk.close(false);
@@ -195,7 +202,9 @@ export function createHearth(state, ask, clear) {
     room = { ...story, ...readDecor(snapshot.home) };
     // The keeper writes recovered pieces. A visitor sees exactly this room
     // until leaving, without ever importing it into their personal save.
-    if (line.id === "a" && story.storyRevision > book.profile.home.storyRevision) apply({ type: "home", home: story });
+    if (line.id === "a" && (story.storyRevision > book.profile.home.storyRevision || addedMark(book.profile, room))) {
+      apply({ type: "home", home: story, chalk: { wins: room.wins, served: room.meals } });
+    }
     model.routes = snapshot.routes;
     model.votes = Object.fromEntries(snapshot.members.map((s) => [s.id, s.vote]));
     if (line.other?.online) partner.prepare();
@@ -305,7 +314,7 @@ export function createHearth(state, ask, clear) {
       accents.frame(model, game.player, pictures?.guest?.player);
       updateHints(model);
     },
-    after() { display.after(); },
+    after() { partner.restore(); display.after(); },
     get object() { return display.object; },
     get visitor() { return partner.object; },
     get views() { return pictures; },

@@ -1,45 +1,10 @@
 // Combined checkout only. Drive the actual browser bridge and relay through
 // three crossings. These helpers use controls and read landmarks, no warps.
 const assert = require("node:assert/strict");
-const { together } = require("./players.cjs");
+const { together, navigatorFor } = require("./players.cjs");
 
 function traveller(c, advance) {
-  const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-  async function go(x, z, dash = false) {
-    const origin = await c.status();
-    let active = false, running = false, stuck = 0, previous = Infinity;
-    const diagnostic = (p) => "Going to " + [x, z] + " from " + JSON.stringify(p);
-    for (let part = 0; part < 200; ++part) {
-      const p = await c.status(), d = Math.hypot(x - p.x, z - p.z);
-      assert.ok(p.mode === origin.mode && p.phase === "play" && !p.pinned, diagnostic(p));
-      if (d < .024 && p.grounded && !p.climb) {
-        if (active) await c.up("w");
-        if (running) await c.up("ShiftLeft");
-        if (!active && p.speed < .04) return;
-        active = running = false;
-        await advance(30);
-        continue;
-      }
-      const heading = Math.atan2(p.x - x, p.z - z);
-      if (Math.abs(wrap(p.yaw - heading)) > .008) await c.aim(heading, -.13);
-      const fast = dash && d > .22;
-      if (fast !== running) {
-        if (fast) await c.down("ShiftLeft");
-        else await c.up("ShiftLeft");
-        running = fast;
-      }
-      if (!active) await c.down("w");
-      active = true;
-      if (Math.abs(d - previous) < .0001 && !p.climb && !p.stunned) ++stuck;
-      else stuck = 0;
-      assert.ok(stuck < 9, diagnostic(p));
-      previous = d;
-      // Stop a little short. His momentum will finish the step.
-      const n = 120 * (d - (fast ? .18 : .015)) / (fast ? .62 : .21);
-      await advance(Math.min(42, Math.max(4, Math.floor(n))));
-    }
-    assert.fail(diagnostic(await c.status()));
-  }
+  const go = navigatorFor(c, advance);
   async function use(name) {
     const at = await c.read((name) => {
       const g = thief.adventures.game;
@@ -92,6 +57,7 @@ async function crossing(t) {
   await keeper.go(1.142, .058);
   await keeper.go(1.09, 1.64);
   await keeper.go(.65, 1.86);
+  await t.inspect(a, b, "key", "brass_key");
   await keeper.escape();
   if ((await b.status()).mode !== "home") await visitor.escape("retreat");
   assert.equal((await a.profile()).stock.lining[0].itemId, "brass_key");
@@ -106,6 +72,8 @@ async function crossing(t) {
   await a.key("e");
   await advance(12);
   await a.button("sell");
+  assert.match(await a.page.locator(".slip").innerText(), /Bent brass key ×1/);
+  assert.equal(await a.page.locator("[data-action=sell]").count(), 0);
   await b.wait(() => thief.hearth.model.home.soldIds.includes("brass_key"));
   assert.equal((await a.profile()).coins, 5);
   assert.deepEqual(await b.profile(), guestBefore);

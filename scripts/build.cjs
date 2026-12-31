@@ -6,6 +6,12 @@ const carried = new Map();
 const assets = {
   name: "assets",
   setup(build) {
+    // Use the same optional open-sack presenter for a visiting thief. The
+    // one-file House build has no dependency on the other level sources.
+    const bag = path.resolve("src/adventures/view/bag.js");
+    build.onResolve({ filter: /^hearth:travel$/ }, () => fs.existsSync(bag)
+      ? { path: bag } : { path: "absent", namespace: "hearth" });
+    build.onLoad({ filter: /^absent$/, namespace: "hearth" }, () => ({ contents: "export const travellingBag = null;" }));
     // The rooms: ROOMS="hall=next/hall/out,..." or each next/<room>/out that is finished.
     build.onResolve({ filter: /^house:files$/ }, () => ({ path: "files", namespace: "house" }));
     build.onLoad({ filter: /.*/, namespace: "house" }, () => {

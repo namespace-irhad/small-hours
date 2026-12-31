@@ -65,12 +65,30 @@ together(async (t) => {
   await a.key("i");
   assert.equal((await a.status()).menu, true);
   assert.equal(await a.page.locator("[data-action=sell]").count(), 0);
-  await a.key("Escape");
+  await a.button("lay");
   await a.locked();
-  console.log("Reconnected with cargo intact. No sale in the kitchen");
+  await advance(14);
+  assert.deepEqual((await a.status()).goods, []);
+  for (const c of [a, b]) {
+    const { owner, version } = await c.read(() => thief.hearth.model.finds[0]);
+    assert.equal(owner, null);
+    assert.equal(version, 1);
+  }
+  await b.key("e");
+  await advance(14);
+  assert.deepEqual((await b.status()).goods, ["wax"]);
+  assert.equal(await a.read(() => thief.hearth.model.finds[0].owner), "b");
+  console.log("Reconnected with cargo intact. A handover in the kitchen");
 
   await both((c) => c.aim(0, -.08));
-  await walk(203, "s");
+  await walk(125, "s", true);
+  await walk(24);
+  await t.inspect(b, a, "sack");
+  await both((c) => c.aim(0, -.08));
+  await a.down("s");
+  await advance(250);
+  await a.up("s");
+  await walk(78, "s");
   await walk(230, "a");
   await walk(104, "s");
   await both((c) => c.aim(.55, -.43));
@@ -79,8 +97,10 @@ together(async (t) => {
   await advance(12);
   assert.equal(t.room.run, null);
   const [keeper, visitor] = await both((p) => p.profile());
-  assert.equal(keeper.stock.lining[0].itemId, "wax");
-  assert.equal(visitor.stock.lining.some(Boolean), false);
+  assert.equal(visitor.stock.lining[0].itemId, "wax");
+  assert.equal(keeper.stock.lining.some(Boolean), false);
+  assert.equal(keeper.chalk.wins.house, 1);
+  assert.equal(visitor.chalk.wins.house, 0);
   for (const profile of [keeper, visitor]) {
     assert.equal(profile.coins, 0);
     assert.equal(profile.voyages.length, 1);
@@ -91,7 +111,7 @@ together(async (t) => {
 
   await leaveFor("house");
   assert.notEqual(token, t.room.run.token);
-  assert.equal((await a.profile()).stock.drawer[0].itemId, "wax");
+  assert.equal((await b.profile()).stock.drawer[0].itemId, "wax");
   assert.equal((await a.status()).goods.length + (await b.status()).goods.length, 0);
   assert.ok(await clock() < .2);
   await b.aim(1.55, -.2);

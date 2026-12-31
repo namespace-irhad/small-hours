@@ -122,13 +122,18 @@ function history(shop, coat) {
     if (row === 0) b.rod([-0.144, y - 0.008, 0.074], [-0.144, y + 0.009, 0.074], 0.002, ink);
     else if (row === 1) b.rod([-0.151, y, 0.074], [-0.136, y, 0.074], 0.002, ink);
     else b.knob([-0.144, y, 0.074], 0.004, ink);
+    // Keep the strokes in scoring order so each row needs one draw, even
+    // after the board has been cut through a dozen nights.
+    const mark = workshop(coat, row + 41);
     for (let k = 0; k < 15; k++) {
       const set = -0.113 + Math.floor(k / 5) * 0.089;
       const x = set + (k % 5) * 0.015;
-      const mark = workshop(coat, k);
-      mark.rod([k % 5 === 4 ? set - 0.003 : x, -0.012, 0], [x + 0.002, 0.011, 0], 0.0017, ink, "paint", 0.001, 4);
-      tallies.push({ id, k, mesh: b.add(mark.assemble("scored chalk"), [0, y, 0.072]) });
+      mark.rod([k % 5 === 4 ? set - 0.003 : x, -0.012 + 0.001 * Math.sin(k), 0], [x + 0.002, 0.011, 0],
+        0.0017, ink, "paint", 0.001, 4);
     }
+    const marks = b.add(mark.assemble("scored chalk"), [0, y, 0.072]);
+    const geometry = marks.children[0].geometry;
+    tallies.push({ id, marks, geometry, per: geometry.index.count / 15 });
   }
   const plate = b.sub([0.07, 0.146, 0.162]);
   plate.disc([0, 0, 0], 0.048, 0.007, iron, "metal", [], 25, 0.06);
@@ -161,7 +166,11 @@ function history(shop, coat) {
   for (let i = 0; i < 11; i++) coin(treasure, [0.004 * Math.sin(i), 0.002 * i + 0.001, 0.002 * Math.cos(i)], i);
   const hoard = b.add(treasure.assemble("stamped coins"), [-0.11, 0.142, 0.169]);
   return ({ home, profile }) => {
-    for (const { id, k, mesh } of tallies) mesh.visible = home.wins[id] + (id === "house" ? home.earlier.nights : 0) > k;
+    for (const { id, marks, geometry, per } of tallies) {
+      const count = home.wins[id] + (id === "house" ? home.earlier.nights : 0);
+      marks.visible = count > 0;
+      geometry.setDrawRange(0, per * Math.min(15, count));
+    }
     supper.visible = !!(home.meals || home.earlier.safe);
     hoard.visible = !!profile.coins;
     hoard.scale.y = 0.1 + Math.min(1.7, profile.coins / 11);

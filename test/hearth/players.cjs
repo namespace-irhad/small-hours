@@ -9,6 +9,7 @@ const { once } = require("node:events");
 
 const sweep = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const capture = process.env.CAPTURE_DIR;
+const requested = process.env.HEARTH_FRAMES?.split(",");
 const args = [
   "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader",
   "--disable-renderer-backgrounding", "--disable-dev-shm-usage",
@@ -54,7 +55,7 @@ async function player(url, name, browsers) {
       const { calls, triangles } = thief.renderer.info.render;
       return { calls, triangles };
     }, frames);
-    if (label && capture) {
+    if (label && capture && (!requested || requested.includes(label))) {
       mkdirSync(capture, { recursive: true });
       await page.screenshot({ path: join(capture, name + "-" + label + ".jpg"), type: "jpeg", quality: 93, timeout: 150000 });
     }
@@ -116,7 +117,54 @@ async function player(url, name, browsers) {
   };
 }
 
-async function together(test) {
+function navigatorFor(c, advance) {
+  const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+  return async function go(x, z, dash = false) {
+    const origin = await c.status();
+    let active = false, running = false, stuck = 0, previous = Infinity;
+    const diagnostic = (p) => "Going to " + [x, z] + " from " + JSON.stringify(p);
+    for (let part = 0; part < 200; ++part) {
+      const p = await c.status(), d = Math.hypot(x - p.x, z - p.z);
+      // A deposit in the House takes a few seconds at the original table.
+      if (p.mode === "house" && p.phase === "home") {
+        if (active) await c.up("w");
+        if (running) await c.up("ShiftLeft");
+        active = running = false;
+        await advance(42);
+        continue;
+      }
+      assert.ok(p.mode === origin.mode && p.phase === "play" && !p.pinned, diagnostic(p));
+      if (d < .024 && p.grounded && !p.climb) {
+        if (active) await c.up("w");
+        if (running) await c.up("ShiftLeft");
+        if (!active && p.speed < .04) return;
+        active = running = false;
+        await advance(30);
+        continue;
+      }
+      const heading = Math.atan2(p.x - x, p.z - z);
+      if (Math.abs(wrap(p.yaw - heading)) > .008) await c.aim(heading, -.13);
+      const fast = dash && d > .22;
+      if (fast !== running) {
+        if (fast) await c.down("ShiftLeft");
+        else await c.up("ShiftLeft");
+        running = fast;
+      }
+      if (!active) await c.down("w");
+      active = true;
+      if (Math.abs(d - previous) < .0001 && !p.climb && !p.stunned) ++stuck;
+      else stuck = 0;
+      assert.ok(stuck < 9, diagnostic(p));
+      previous = d;
+      // Stop a little short. His momentum will finish the step.
+      const n = 120 * (d - (fast ? .18 : .015)) / (fast ? .62 : .21);
+      await advance(Math.min(42, Math.max(4, Math.floor(n))));
+    }
+    assert.fail(diagnostic(await c.status()));
+  };
+}
+
+async function together(test, { invitation = false } = {}) {
   const { createRelay } = await import("../../server/relay.js");
   const { loadAdventures } = await import("../../server/crossing.js");
   const { STATIONS } = await import("../../src/hearth/den.js");
@@ -130,9 +178,16 @@ async function together(test) {
   const both = (f) => Promise.all(all.map(f));
   let room;
   try {
-    const [a, b] = await Promise.all(["keeper", "visitor"].map((name) => player(url, name, browsers)));
+    let a, b, accepted;
+    if (invitation) {
+      a = await player(url, "keeper", browsers);
+      accepted = await host();
+      b = await player(url + "#join=" + accepted, "visitor", browsers);
+    } else {
+      [a, b] = await Promise.all(["keeper", "visitor"].map((name) => player(url, name, browsers)));
+    }
     all.push(a, b);
-    console.log("Two title screens, two sacks, no outgoing socket");
+    console.log(invitation ? "Invitation read before joining" : "Two title screens, two sacks, no outgoing socket");
     async function host() {
       await a.key("h");
       await a.button("host");
@@ -148,13 +203,32 @@ async function together(test) {
       return code;
     }
     async function joinRoom(code = room.code) {
-      await b.key("h");
-      await b.page.locator("[data-code]").fill(code.toLowerCase());
-      await b.key("Enter");
+      if (invitation) {
+        assert.ok((await b.status()).menu);
+        assert.equal(await b.page.locator("[data-code]").inputValue(), code);
+        await b.page.locator('button[type="submit"]').click();
+      } else {
+        await b.key("h");
+        await b.page.locator("[data-code]").fill(code.toLowerCase());
+        await b.key("Enter");
+      }
       await b.locked();
       await both((c) => c.wait(() => !!thief.hearth.model.line.other?.online && !!thief.hearth.visitor));
       assert.equal((await a.status()).id, "a");
       assert.equal((await b.status()).id, "b");
+      for (const c of [a, b]) {
+        const disjoint = await c.read(() => {
+          const personal = new Set();
+          const add = (o) => [].concat(o.material ?? []).forEach((m) => personal.add(m));
+          thief.hands.object.traverse(add);
+          let ok = true;
+          thief.hearth.visitor.traverse((o) => {
+            if ([].concat(o.material ?? []).some((m) => personal.has(m))) ok = false;
+          });
+          return ok;
+        });
+        assert.ok(disjoint, "The other thief must have independent material state");
+      }
     }
     async function advance(steps, players = all) {
       const each = (f) => Promise.all(players.map(f));
@@ -178,6 +252,34 @@ async function together(test) {
       await c.face(STATIONS[id]);
       await c.key("e");
     }
+    // Use each scene's normal Tab handler, hand models and packing code.
+    // The owner sees the inspection, the observer keeps their own hands free.
+    async function inspect(carrier, observer, label, expected) {
+      const [p, q] = await Promise.all([carrier.status(), observer.status()]);
+      await carrier.face([q.x, q.y + .13, q.z]);
+      await observer.face([p.x, p.y + .088, p.z]);
+      await advance(12);
+      await carrier.key("Tab");
+      await advance(76);
+      await carrier.draw(undefined, 2);
+      assert.ok(await carrier.read(() => thief.stash.open > .95), JSON.stringify(await carrier.status()));
+      const remote = () => observer.read(() => {
+        const names = [];
+        thief.hearth.visitor.traverseVisible((n) => { if (n.name) names.push(n.name); });
+        return { names, own: thief.stash.open, other: thief.hearth.views.guest.keep.open };
+      });
+      console.log("Inspecting from across the room", label, await observer.draw(label, 2));
+      const open = await remote();
+      assert.equal(open.own, 0);
+      assert.ok(open.other > .95 && open.names.includes("nest"), "Other sack " + open.other + " · " + open.names.join(", "));
+      if (expected) assert.ok(open.names.includes(expected), open.names.join(", "));
+      await carrier.key("Tab");
+      await advance(70);
+      await carrier.draw();
+      await observer.draw();
+      assert.equal(await carrier.read(() => thief.stash.open), 0);
+      assert.ok(!(await remote()).names.includes("nest"));
+    }
     async function leaveFor(id, players = all) {
       await Promise.all(players.map((p) => pin(p, id)));
       await advance(24, players);
@@ -195,7 +297,8 @@ async function together(test) {
       await both((p) => p.wait(() => thief.hearth.model.line.other?.online && !!thief.hearth.views?.position));
       assert.equal(c.sockets.length, count + 1);
     }
-    await test({ a, b, all, both, relay, host, joinRoom, get room() { return room; }, pin, leaveFor, advance, drop });
+    if (invitation) await joinRoom(accepted);
+    await test({ a, b, all, both, relay, host, joinRoom, get room() { return room; }, pin, inspect, leaveFor, advance, drop });
     all.forEach((c) => c.check());
   } catch (error) {
     for (const c of all) console.error(c.name, await c.status().catch(() => "disconnected"));
@@ -207,4 +310,4 @@ async function together(test) {
   }
 }
 
-module.exports = { together };
+module.exports = { together, navigatorFor };

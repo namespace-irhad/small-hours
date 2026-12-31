@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { CHANGES, createGame } from "../../src/rules.js";
-import { atHome, atWick, houseFinds, houseReceipt, nearFind, packFinds, stepThief, traveller } from "../../src/hearth/house-run.js";
+import { atHome, atWick, handleFind, houseFinds, houseReceipt, nearFind, packFinds, stepThief, traveller } from "../../src/hearth/house-run.js";
 import { arrive, releaseBody, reserved, stepPair } from "../../src/hearth/pair.js";
 
 const idle = { x: 0, z: 0, yaw: 0, pitch: 0 };
@@ -78,6 +78,42 @@ test("two simultaneous hands can claim a trade find only once, with personal fal
   Object.assign(a.game.body.sack, { x: 1.37, z: 1.65 });
   assert.deepEqual(houseReceipt(a, "home", 0).goods, []);
   assert.equal(packFinds(Array(4).fill({ itemId: "silver_spoon" })), null);
+});
+
+test("one chosen small find is tucked, another changes hands with its mass and audible clink", () => {
+  const a = thief("a", ["false_bottom"]), b = thief("b"), finds = houseFinds(17);
+  const [wax, thread, wire] = finds;
+  for (const f of [wax, thread, wire]) {
+    position(a, f.x, f.y, f.z + .04);
+    pair(a, b, finds, 1, { take: true });
+    pair(a, b, finds, 6);
+  }
+  assert.deepEqual(a.picks, [wax, thread, wire]);
+  assert.equal(a.carried, 18);
+  assert.deepEqual(houseReceipt(a, "caught").goods, ["wax"]);
+  const tuck = { op: "tuck", id: thread.id, version: 0 };
+  assert.ok(handleFind(b, tuck));
+  assert.equal(handleFind(a, tuck), undefined);
+  pair(a, b, finds, 1);
+  assert.deepEqual(houseReceipt(a, "caught").goods, ["red_thread"]);
+  assert.ok(handleFind(a, tuck));
+  position(a, .98, 0, 1.55);
+  position(b, .98, 0, 1.64);
+  const lay = { op: "lay", id: wire.id, version: 0 };
+  assert.equal(handleFind(a, lay), undefined);
+  assert.ok(handleFind(a, lay));
+  pair(a, b, finds, 1, { take: true });
+  assert.equal(wire.owner, null);
+  assert.equal(a.carried, 10);
+  assert.equal(a.game.events.find((e) => e.laid)?.loud, wire.loud);
+  assert.equal(a.game.monster.arousal, b.game.monster.arousal);
+  pair(a, b, finds, 1, {}, { take: true });
+  assert.equal(b.carried, 8);
+  assert.equal(wire.owner, "b");
+  assert.ok(handleFind(b, lay));
+  assert.ok(handleFind(b, { ...lay, op: "tuck", version: 1 }));
+  assert.deepEqual(houseReceipt(a, "home").goods, ["red_thread", "wax"]);
+  assert.deepEqual(houseReceipt(b, "home").goods, ["copper_wire"]);
 });
 
 test("the original crust is reserved at reach, held in one sack, then committed to one shared supper", () => {

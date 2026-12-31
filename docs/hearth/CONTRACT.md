@@ -24,4 +24,10 @@ The relay runs one instance of the pure factory per active body with a common se
 
 Each actor in the salt has a separate timed Trace. Both frames include both sets of marks and the state of the same sluice. For the foundry the relay uses the sibling's exported `makeHollow` on a shared view of the connected graph. It advances once per tick with the nearest reachable actor and keeps that target during a strike. Both bodies can draw attention, move a shutter, or distract it. A disconnect retains this exact simulation, including pressure history, controls, reach, carried objects and breath. A new socket uses the matching baseline for the scenery and a read-only frame to restore the personal, transient state.
 
+## Looking in the sack
+
+Each thief has a separate existing hand and figure instance. The receiver calls the game's own `createStash` with a fresh linen mouth, a new pile and independent object transforms. At the House, `lean` precedes `update`, followed by hands and figure. For a combined build the optional `hearth:travel` module resolves to Adventures’ `travellingBag`. The standalone build resolves it to an empty adapter. The crossing uses its own proxy shapes and the same floor and gangway as the first-person view.
+
+The selected item index travels with the opening amount. The remote hand uses the pile in that thief's own space. The viewer keeps their own camera, pointer and selection. On a reconnect the receiver starts afresh with the server's current bag. No pose clips or new character animations belong to Hearth.
+
 Adventures v1 integration on the server additionally reads `src/adventures/hollow.js`, the visible fields of `game` and `game.threat` and the `game.open` and `game.until` accessors. Run `node --test test/hearth/crossing.mjs` in the disposable combined tree after any interface change. See [integration notes](INTEGRATION.md) for tested pins.

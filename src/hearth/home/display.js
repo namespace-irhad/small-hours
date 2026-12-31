@@ -130,15 +130,21 @@ function litter(state, coat, finds) {
       [-0.007, 0.001, 0.032]], 0.0011, cord);
     b.knob([-0.031, 0.002, -0.009], 0.0027, brass);
     const obj = b.assemble(f.itemId);
-    obj.position.set(f.x, f.y + 0.0013, f.z);
-    obj.rotation.y = 0.46 * i + 0.17;
     holder.add(obj);
-    state.house.follow(obj, f.x, f.y + 0.02, f.z, 0.067);
     return obj;
   });
   return { holder, show(items) {
     holder.visible = true;
-    pieces.forEach((obj, i) => { obj.visible = !items[i].owner; });
+    pieces.forEach((obj, i) => {
+      const f = items[i];
+      obj.visible = !f.owner;
+      if (!obj.visible || (obj.userData.id === f.id && obj.userData.version === f.version)) return;
+      obj.userData.id = f.id;
+      obj.userData.version = f.version;
+      obj.position.set(f.x, f.y + 0.0013, f.z);
+      obj.rotation.y = f.turn ?? .46 * i + .17;
+      state.house.follow(obj, f.x, f.y + .02, f.z, .067);
+    });
   } };
 }
 

@@ -16,7 +16,7 @@ const one = (stock) => {
 
 // One modal work surface. Escape goes back to the room, not to the title.
 // The sealed drawer remains inaccessible from an expedition.
-export function table({ state, model, clear, apply, withdraw, speak, cue = () => {} }) {
+export function table({ state, model, clear, apply, withdraw, lining, speak, cue = () => {} }) {
   const host = document.createElement("div");
   host.id = "hearth-table";
   host.hidden = true;
@@ -61,8 +61,9 @@ export function table({ state, model, clear, apply, withdraw, speak, cue = () =>
     cancelDrag();
     revision = model.profile.revision;
     stock = currentStock(model);
-    // After a sale leave the slip empty until the next deliberate selection.
+    // Leave the stamped slip in place until the next deliberate selection.
     if (!selection(stock, view.sel)) view.sel = view.sel === false ? false : one(stock);
+    if (model.mode === "house") view.held = model.cargo.map(({ id, itemId, version }) => ({ id, itemId, version }));
     if (!model.profile.meals) view.meal = false;
     if (atLine()) {
       speak.draw(header, main);
@@ -98,7 +99,7 @@ export function table({ state, model, clear, apply, withdraw, speak, cue = () =>
       releasing = true;
       document.exitPointerLock();
     }
-    Object.assign(view, { station, sel: null, meal: false,
+    Object.assign(view, { station, sel: null, meal: false, receipt: null,
       panel: station === "chart" ? "book" : station === "bed" ? "gear" : "piles" });
     draw();
   }
@@ -126,10 +127,16 @@ export function table({ state, model, clear, apply, withdraw, speak, cue = () =>
     if (atLine()) return speak.act(action, element, { close, draw, hint, root });
     if (out()) {
       if (action === "retreat") {
-        footer.innerHTML = 'Lose unprotected finds? <button data-action="confirm">Withdraw</button><button data-action="stay">Stay</button>';
+        footer.innerHTML = 'Leave all finds behind? <button data-action="confirm">Withdraw</button><button data-action="stay">Stay</button>';
       } else if (action === "confirm") {
         close();
         withdraw();
+      } else if (model.mode === "house" && (action === "lay" || action === "tuck")) {
+        const item = view.held.findLast((f) => f.itemId === view.sel?.itemId);
+        if (!item) return draw("Check the lining again.");
+        const problem = lining({ op: action, id: item.id, version: item.version });
+        if (problem) return draw(problem);
+        close();
       } else hint();
       return;
     }
@@ -176,7 +183,10 @@ export function table({ state, model, clear, apply, withdraw, speak, cue = () =>
       const n = model.profile.sales + 1;
       return change({ type: "sell", from, at, itemId, quantity },
         "Receipt " + String(n).padStart(3, "0") + " · " + FINDS[itemId].title + " ×" + quantity +
-        " · +" + FINDS[itemId].price * quantity, () => { view.sel = false; });
+        " · +" + FINDS[itemId].price * quantity, () => {
+          view.sel = false;
+          view.receipt = model.profile.receipts.at(-1);
+        });
     }
   }
 

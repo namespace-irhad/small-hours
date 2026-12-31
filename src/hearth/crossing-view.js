@@ -28,7 +28,7 @@ export function crossingView(g) {
   const index = (it) => g.items.indexOf(it);
   const which = g.intent?.item ? index(g.intent.item) : -1;
   return {
-    state: state.pack(g), time: [digits(g.night.clock), digits(g.night.day), digits(g.keep.open)],
+    state: state.pack(g), time: [digits(g.night.clock), digits(g.night.day), digits(g.keep.open), g.keep.over ?? -1],
     motion: motion.pack(p), purse: purse.pack(p.purse), body: body.pack(b),
     sack: point.pack(b.sack), crumb: item.pack(g.crumb),
     act: p.act && { ...p.act, item: index(p.act.item) }, climb: p.climbing,
@@ -44,7 +44,7 @@ export function crossingView(g) {
 export function showCrossing(g, v) {
   const { player: p, body: b, threat: t } = g;
   state.read(g, v.state);
-  [g.night.clock, g.night.day, g.keep.open] = v.time;
+  [g.night.clock, g.night.day, g.keep.open, g.keep.over = -1] = v.time;
   motion.read(p, v.motion);
   purse.read(p.purse, v.purse);
   body.read(b, v.body);

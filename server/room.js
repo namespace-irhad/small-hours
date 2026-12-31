@@ -3,6 +3,7 @@ import { CHANGES } from "../src/rules.js";
 import { controls, wish } from "../src/hearth/input.js";
 import { focus, spawn, walkDen } from "../src/hearth/den.js";
 import { departure, recover, seat as place } from "../src/hearth/ledger.js";
+import { handleFind } from "../src/hearth/house-run.js";
 import { CUT, MEMORY_SECONDS, STEP, VERSION, kit, readDecor, readStory, routes } from "../src/hearth/wire.js";
 import { houseNight } from "./house.js";
 
@@ -142,6 +143,11 @@ export class Room {
       this.finish(s.id, "retreat");
       return;
     }
+    if (m.type === "lining" && s.ticket?.id === "house" && s.ticket.token === m.token) {
+      const problem = handleFind(s.actor, m);
+      if (problem) s.note(problem);
+      return;
+    }
     if (s.actor) return;
     if (m.type === "ack" && s.pending && m.token === s.pending.token) {
       s.pending = null;
@@ -155,10 +161,12 @@ export class Room {
       // A guest's personal sale must never change the wrong side of the hatch.
       // Replaying a profile cannot undo a clue or unseat one from the lens.
       if (s.id === "a") {
-        const next = readDecor(m.home);
-        next.soldIds = [...new Set([...this.home.soldIds, ...next.soldIds])];
-        Object.assign(this.home, next);
-        this.changed();
+        const { soldIds } = readDecor(m.home);
+        const union = [...new Set([...this.home.soldIds, ...soldIds])];
+        if (union.length !== this.home.soldIds.length) {
+          this.home.soldIds = union;
+          this.changed();
+        }
       }
       return;
     }
@@ -191,7 +199,7 @@ export class Room {
     if (!id || !this.destinations.includes(id) || !team.every((s) => s.vote === id && !s.pending)) return;
     this.run = {
       token: secret(), id, seed: randomInt(0x100000000), change: randomInt(CHANGES),
-      home: departure(this.home, []), joined: new Set(),
+      home: departure(this.home, []), joined: new Set(), marked: false,
     };
     this.night = id === "house" ? houseNight(this.run) : this.adventures(this.run);
     this.projection = 0;
@@ -216,6 +224,13 @@ export class Room {
     if (!s?.actor) return;
     s.pending = this.night.leave(id, result);
     recover(this.home, s.pending.clues);
+    if (s.pending.result === "home") {
+      // One stroke for a successful party, even if only the visitor escaped.
+      // Supper is a public memory of the food. Only the carrier can spend it.
+      if (!this.run.marked) this.home.wins[this.run.id] = Math.min(1e9, this.home.wins[this.run.id] + 1);
+      this.run.marked = true;
+      this.home.meals = Math.min(1e9, this.home.meals + s.pending.food);
+    }
     s.actor = s.ticket = null;
     s.pose = spawn(id);
     s.keys = controls(s.pose);

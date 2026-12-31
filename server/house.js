@@ -1,6 +1,7 @@
 // The relay runs the same checked-in Blood WebAssembly as the page. Clients
 // submit controls only. Claims, locations, threats and receipts are outputs.
 import { createGame } from "../src/rules.js";
+import { FINDS } from "../src/hearth/catalog.js";
 import { arrive, releaseBody, stepPair } from "../src/hearth/pair.js";
 import { atHome, houseFinds, houseReceipt, stepThief, traveller } from "../src/hearth/house-run.js";
 import { encoder } from "../src/hearth/state.js";
@@ -38,8 +39,11 @@ export function houseNight(run) {
     }
     for (const actor of actors.values()) {
       if (actor.message) tell(actor.id, actor.message), actor.message = "";
-      for (const { id } of actors.values()) {
+      for (const { id, game: { player } } of actors.values()) {
         for (const event of actor.game.events) {
+          if (id !== actor.id && event.laid && Math.hypot(event.x - player.x, event.y - player.y, event.z - player.z) < .72) {
+            tell(id, "Set down nearby · " + FINDS[event.laid].title);
+          }
           if (id === actor.id || audible.has(event.type)) tell(id, { ...event, from: actor.id });
         }
       }
@@ -79,7 +83,11 @@ export function houseNight(run) {
     for (const { id, game } of actors.values()) bodies.push({ id, patch: patch(seat.baselines, id, game) });
     // The order in the lining matters for the false bottom.
     const cargo = seat.actor.picks.map((item) => finds.indexOf(item));
-    return { bodies, claims: finds.map((item) => item.owner), cargo };
+    const laid = [];
+    finds.forEach(({ version, x, y, z, turn }, i) => {
+      if (version) laid.push([i, version, x, y, z, turn]);
+    });
+    return { bodies, claims: finds.map((item) => item.owner), cargo, laid: laid.length ? laid : undefined };
   }
 
   return { actors, enter, update, leave, frame, dispose() { actors.clear(); } };

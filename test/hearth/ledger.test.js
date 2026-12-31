@@ -129,6 +129,30 @@ test("invalid grids, excessive weight and overlap never spill into saved stock",
   for (const name of Object.keys(POCKETS)) assert.equal(validGrid(name, []), false);
 });
 
+test("a public chalk stroke outlives a spent meal and a guest win stays out of the keeper's purse", () => {
+  let p = ok(newProfile(), settle([key], { food: 2 }));
+  delete p.chalk; // The first v2 drawers contained only personal marks.
+  assert.ok(validProfile(p));
+  const past = publicHome(p);
+  p = ok(p, sale(p, key));
+  p = ok(p, { type: "buy", itemId: "felt_wraps", meal: true });
+  assert.equal(p.meals, 1);
+  assert.equal(publicHome(p).meals, past.meals);
+  const chalk = { wins: { ...past.wins, cellar: 1 }, served: 5 };
+  const owner = ok(p, { type: "home", home: p.home, chalk });
+  assert.equal(publicHome(owner).wins.cellar, 1);
+  assert.equal(owner.wins.cellar, 0);
+  assert.equal(owner.meals, 1);
+  assert.equal(publicHome(owner).meals, 5);
+  fail(owner, { type: "home", home: p.home, chalk });
+  fail(owner, { type: "home", home: p.home, chalk: p.chalk });
+  const guest = ok(newProfile(), { ...settle([], { id: "cellar", food: 3 }), owner: false });
+  assert.equal(guest.wins.cellar, 1);
+  assert.equal(publicHome(guest).wins.cellar, 0);
+  assert.equal(guest.meals, 3);
+  assert.equal(publicHome(guest).meals, 0);
+});
+
 test("departure freezes the owner's story and sales, keeping guest history and gear private", () => {
   let owner = ok(newProfile(), settle([key])), guest = newProfile();
   owner = ok(owner, sale(owner, key));

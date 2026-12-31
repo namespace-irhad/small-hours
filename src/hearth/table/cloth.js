@@ -51,10 +51,37 @@ function cloth(from, grid, sel) {
     aria-label="${title}">${stacks.join("")}</div></div></section>`;
 }
 
+const patternFor = (id) => Object.keys(GEAR).find((key) => GEAR[key].parts.includes(id));
+
+function slip(receipt, profile) {
+  const { itemId, quantity, paid } = receipt, id = patternFor(itemId);
+  return `<aside class="paper slip"><i class="topseal"></i><small>Brass hatch &nbsp; · &nbsp; No. ${number(receipt.number)}</small>
+    <hr>${icon(itemId)}<h2>${FINDS[itemId].title} ×${quantity}</h2>
+    <p>+${coins(paid)}</p><strong>Paid</strong>
+    <p>In hand &nbsp; · &nbsp; ${coins(profile.coins)}</p><hr>
+    <button data-action="inspect-gear" data-id="${id}">${GEAR[id].title} &nbsp; ›</button>
+    </aside>`;
+}
+
+function loose(model, stack) {
+  if (model.mode !== "house") {
+    return "<p>Tap Tab to open the sack. Point at a piece and click to lift it out.</p>";
+  }
+  const { itemId } = stack;
+  const piece = model.cargo.find((f) => f.itemId === itemId);
+  const tuck = small(itemId) && model.equipped.includes("false_bottom");
+  const safe = tuck && model.cargo.find((f) => small(f.itemId))?.itemId === itemId;
+  const warning = piece?.loud > .05 ? "It will ring against the floor." : "It will land softly.";
+  return `<p>${warning} Anyone can pick it up with E.</p>
+    <div class="operations">${btn("lay", "Lay one down", model.haveSack === false)}
+    ${tuck ? btn("tuck", safe ? "Tucked" : "Tuck one in", safe || model.haveSack === false) : ""}</div>`;
+}
+
 function details(model, view, stock) {
   const { sel, station } = view, stack = selection(stock, sel);
   const out = model.mode !== "home", sale = station === "hatch";
   if (!stack) {
+    if (sale && sel === false && view.receipt) return slip(view.receipt, model.profile);
     const empty = !Object.values(stock).some((grid) => grid.some(Boolean));
     const help = out ? "Carry marked finds back with the sack. Throwing food will leave the lining intact." :
       empty ? "Look for a piece of red thread on the kitchen floor. Take the find and come home through the wall." :
@@ -68,16 +95,19 @@ function details(model, view, stock) {
   const item = FINDS[stack.itemId], qty = sel.quantity, worth = qty * item.price;
   const [w, h] = dimensions({ ...stack, turned: stack.turned !== sel.turn });
   const multiple = stack.quantity > 1;
-  const buttons = out ? "" :
+  const buttons = out ? loose(model, stack) :
     `<div class="operations">${btn("transfer", sel.from === "lining" ? "To drawer" : "To lining")}
       ${btn("pin", stack.kept ? "Unpin" : "Pin")}
       ${w !== h ? btn("turn", sel.turn ? "Straighten" : "Turn") : ""}</div>`;
   const bill = sale ? btn("sell", stack.kept ? "Pinned for keeping" : "Sell " + qty + " · " + coins(worth), stack.kept, "trade") : "";
-  const desc = out ? `<p>Stack holds ${item.stack}. Each weighs ${item.grams} g.</p>` : "";
+  const pattern = patternFor(stack.itemId);
+  const use = out ? `<p class="ink">${item.use}</p>` :
+    `<button class="ink pattern-link" data-action="inspect-gear" data-id="${pattern}"
+      title="See ${GEAR[pattern].title}">${item.use} &nbsp;›</button>`;
   return `<aside class="paper"><i class="topseal"></i>
     <h2>${item.title}</h2>
     <div class="spec">${w} × ${h} &nbsp;·&nbsp; ${item.grams} g &nbsp;·&nbsp; ${coins(item.price)}${item.stack > 1 ? " each" : ""}</div>
-    <p>${item.detail}</p><p class="ink">${item.use}</p>${desc}
+    <p>${item.detail}</p>${use}
     <div class="quantity">${multiple && !out ? btn("less", "−", qty <= 1) : ""}
       <span>${multiple && !out ? qty + " of " + stack.quantity : "Stack " + stack.quantity + " / " + item.stack}</span>
       ${multiple && !out ? btn("more", "+", qty >= stack.quantity) : ""}</div>${buttons}${bill}</aside>`;
@@ -85,10 +115,12 @@ function details(model, view, stock) {
 
 function atRisk(model, stock) {
   const protectedOne = model.equipped.includes("false_bottom") && model.cargo.find((f) => small(f.itemId));
-  const returnWay = model.mode === "house" ? "Hold E by the wick to come home." : "Carry the sack back to the way in.";
+  const returnWay = model.haveSack === false ? "Go back for your sack." :
+    model.mode === "house" ? "Hold E by the wick to come home." : "Carry the sack back to the way in.";
+  const value = model.cargo.reduce((n, it) => n + FINDS[it.itemId].price, 0);
   return `<div class="risk">
     <h3>${ROUTES[model.mode].title}</h3>
-    <p>${pieces(tally(stock.lining))} at stake. ${returnWay}</p>
+    <p>${pieces(tally(stock.lining))} · ${coins(value)}<br>${returnWay}</p>
     <p>${protectedOne ? "If caught, the false bottom saves the " + FINDS[protectedOne.itemId].title.toLowerCase() + "." :
       "Being caught costs tonight’s loose finds."}</p>
     <p>The clock keeps running. Stored goods and fittings are safe.</p>

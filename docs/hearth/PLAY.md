@@ -21,9 +21,13 @@ Open [Small Hours](http://127.0.0.1:4343/) in a desktop browser with WebGL 2. Th
 
 Use **I** to inspect your lining. During a heist the clock keeps running. Tab still handles food. At home **I** or Tab opens both the 5 × 3 lining and the 7 × 5 drawer. The small one takes 120 g, the large one 900 g. Look at the drawers beside the brass hatch and press E for the same inspection.
 
+* In the House, select a find in the lining and choose **Lay one down**. Anyone can tap E to pick it up. Metal makes a sound the giants hear. Stand on firm ground with a free hand. If several pieces share a stitch, this sets down just one.
+* The false bottom catches the first small piece you take. In the House, select another small find and choose **Tuck one in** to switch it. The flap works if caught. Withdrawing or being caught in daylight costs the whole haul.
+* Beyond the House, Tab opens the physical sack with both food and valuables. Click a piece to take it out. A companion can see you checking the bag. Only the thief who gets a piece home can store it, sell it or fit it.
 * Pick a piece to inspect its pattern, mass, price and use. Drag it to a free stitch or pick the destination with a second click. R turns a long piece for the next placement. Shift-click quickly transfers a whole stack.
 * Set the quantity with + or −, then pick a destination for a split. Drop one stack on another of the same kind to combine them. Pinned and unpinned pieces stack separately. Stow all empties the lining before departure. If the drawer is full, make some room at the hatch first.
 * Press E at the round grille to sell a chosen quantity or buy a fitting. Pinned pieces cannot be sold or consumed as parts. Each sale earns stamped coins and a receipt. Choose between paying the full price and supplying two parts with a smaller fee. A meal from a successful food run is worth up to two coins toward a purchase. The last coin must always be paid.
+* Select the underlined use on a find to see the matching pattern before accepting a price. A stamped receipt shows what you were paid. Select a piece again for a new sale.
 * Choose two fittings by the bed. Felt wraps soften ordinary footfalls at a cost to running grip. A false bottom protects a single small find if caught. A climbing spool rigs a line at the kitchen table. Fittings stay yours.
 * Press Escape to return the pointer to the game. Each grid has a keyboard stop. Use Tab to choose a grid, arrow keys to find a piece or a place, then Enter to select it.
 

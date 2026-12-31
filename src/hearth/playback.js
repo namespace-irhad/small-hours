@@ -19,7 +19,9 @@ function visitor(g) {
     player: { ...g.player, purse: {}, bag: [] },
     body: { ...g.body, sack: {}, left: [] },
     items: g.items.map((it) => ({ ...it })),
-    level: { controls: g.level.controls, shortcut: {} },
+    // The second settler reads the same landings and lowered gangway.
+    level: { controls: g.level.controls, shortcut: {}, boxes: g.level.boxes },
+    footing: g.footing,
     threat: { kind: g.threat.kind, head: {}, next: {} },
   };
 }
@@ -96,6 +98,9 @@ export function playback(model, input, local, self, mode = "home", ticket) {
     } else if (mode === "house") {
       const finds = model.finds;
       for (let i = 0; i < finds.length; i++) finds[i].owner = frame.claims[i];
+      for (const [i, version, x, y, z, turn] of frame.laid ?? []) {
+        if (finds[i]?.version < version) Object.assign(finds[i], { version, x, y, z, turn });
+      }
       model.cargo = frame.cargo ? frame.cargo.map((i) => finds[i]) : finds.filter((f) => f.owner === self);
     } else {
       model.cargo = [...local.player.bag, ...local.body.left].filter((i) => i.trade)

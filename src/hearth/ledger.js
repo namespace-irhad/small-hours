@@ -11,6 +11,20 @@ const results = ["home", "caught", "dawn", "retreat"];
 const historical = (r, key) => units(r?.[key]) ? r[key] : 0;
 export const copy = (data) => structuredClone(data);
 
+// Public notches count parties. The personal log counts the nights this
+// thief got home. Early drawers stored only the second figure, so use that
+// as their starting tally and write the new page on the next transaction.
+const counts = (s) => Object.keys(ROUTES).every((id) => units(s?.[id]));
+const validChalk = (s) => counts(s?.wins) && units(s.served);
+export function board(p) {
+  return p.chalk ?? { wins: p.wins, served: Math.max(p.meals, p.voyages.reduce((n, e) => n + e.food, 0)) };
+}
+
+export function addedMark(p, home) {
+  const old = board(p);
+  return home.meals > old.served || Object.keys(ROUTES).some((id) => home.wins[id] > old.wins[id]);
+}
+
 export function newProfile(record) {
   // The existing routes and keepsakes are still read by the old game. Bring
   // across only evidence for the drawing, never sell or duplicate an heirloom.
@@ -18,6 +32,7 @@ export function newProfile(record) {
     v: 2, revision: 0, coins: 0, meals: 0, sales: 0, soldIds: [], gear: [], equippedIds: [],
     stock: { drawer: empty("drawer"), lining: empty("lining") },
     receipts: [], settled: [], voyages: [], wins: { house: 0, cellar: 0, attic: 0 },
+    chalk: { wins: { house: 0, cellar: 0, attic: 0 }, served: 0 },
     earlier: { nights: historical(record, "nights"), safe: historical(record, "safe") },
     home: { storyRevision: 0, clues: [], seated: [] },
   };
@@ -30,7 +45,7 @@ export function validHome(home) {
 
 export function validProfile(p) {
   return p?.v === 2 && [p.revision, p.coins, p.meals, p.sales, p.earlier?.nights, p.earlier?.safe].every((n) => units(n)) &&
-    validHome(p.home) && Object.keys(ROUTES).every((id) => units(p.wins?.[id])) &&
+    validHome(p.home) && counts(p.wins) && (p.chalk === undefined || validChalk(p.chalk)) &&
     names(p.gear, gear, Object.keys(GEAR).length) && names(p.equippedIds, (id) => p.gear.includes(id), KIT_LIMIT) &&
     names(p.soldIds, good, Object.keys(FINDS).length) && names(p.settled, token, STAMP_BOOK) &&
     Array.isArray(p.receipts) && p.receipts.length <= ARCHIVE && p.receipts.every((r) =>
@@ -137,7 +152,11 @@ function settle(p, receipt, owner) {
   if (entry.result === "home") {
     p.wins[entry.id]++;
     p.meals += entry.food;
-    if (owner) recover(p.home, entry.clues);
+    if (owner) {
+      recover(p.home, entry.clues);
+      p.chalk.wins[entry.id]++;
+      p.chalk.served += entry.food;
+    }
   }
   p.settled.push(stamp);
   p.settled = p.settled.slice(-STAMP_BOOK);
@@ -181,19 +200,30 @@ function change(p, action) {
     case "seat":
       if (!seat(p.home)) return "The setting is empty.";
       return;
-    case "home":
-      if (!validHome(action.home) || action.home.storyRevision <= p.home.storyRevision ||
+    case "home": {
+      if (!validHome(action.home) || action.home.storyRevision < p.home.storyRevision ||
         p.home.clues.some((c) => !action.home.clues.includes(c)) ||
         p.home.seated.some((c) => !action.home.seated.includes(c))) return "The drawing has not changed.";
-      p.home = copy(action.home);
+      const changed = action.home.storyRevision > p.home.storyRevision;
+      if (changed) p.home = copy(action.home);
+      if (action.chalk) {
+        const { wins, served } = action.chalk;
+        if (!validChalk(action.chalk) || served < p.chalk.served ||
+          Object.keys(ROUTES).some((id) => wins[id] < p.chalk.wins[id])) return "Check the notches again.";
+        if (!changed && !addedMark(p, { wins, meals: served })) return "The tally has not changed.";
+        p.chalk = copy(action.chalk);
+      } else if (!changed) return "The drawing has not changed.";
       return;
+    }
     default: return "Unknown action.";
   }
 }
 
 export function transact(profile, action) {
   if (action?.revision !== profile.revision) return { ok: false, why: "Check the latest stock before trying again." };
-  const next = copy(profile), why = change(next, action);
+  const next = copy(profile);
+  next.chalk ??= copy(board(profile));
+  const why = change(next, action);
   if (why) return { ok: false, why };
   next.revision++;
   return validProfile(next) ? { ok: true, profile: next } : { ok: false, why: "The drawer could not be balanced." };
@@ -201,7 +231,8 @@ export function transact(profile, action) {
 
 // No visitor's balance, private history, equipment or personal inventory on the wire.
 export function publicHome(profile) {
-  return copy({ ...profile.home, soldIds: profile.soldIds, wins: profile.wins, earlier: profile.earlier, meals: profile.meals });
+  const { wins, served } = board(profile);
+  return copy({ ...profile.home, soldIds: profile.soldIds, wins, earlier: profile.earlier, meals: served });
 }
 export function departure(home, equippedIds) {
   return copy({ storyRevision: home.storyRevision, clues: home.clues, soldIds: home.soldIds, equippedIds });

@@ -24,7 +24,7 @@ const places = [
 
 export function houseFinds(seed) {
   return places.map(([itemId, x, y, z, loud], i) => ({
-    id: "house:" + seed + ":" + i, itemId, quantity: 1, x, y, z, loud, owner: null,
+    id: "house:" + seed + ":" + i, itemId, quantity: 1, x, y, z, loud, owner: null, version: 0,
   }));
 }
 export const atHome = (p) => p.x > HOME.x[0] && p.x < HOME.x[1] && p.z > HOME.z[0] && p.z < HOME.z[1];
@@ -47,19 +47,24 @@ export function nearFind(game, finds, yaw) {
 }
 
 export function packFinds(finds) {
-  const lining = empty("lining");
-  for (const f of finds) if (fit("lining", lining, stackOf(f.itemId))) return null;
-  return lining;
+  const arrange = (items) => {
+    const lining = empty("lining");
+    for (const f of items) if (fit("lining", lining, stackOf(f.itemId))) return null;
+    return lining;
+  };
+  // Never lose space to the order in which the pieces were picked up.
+  // Try long and wide pieces first if the simple sewn rows didn't work.
+  const area = (f) => FINDS[f.itemId].size[0] * FINDS[f.itemId].size[1];
+  return arrange(finds) ?? arrange([...finds].sort((a, b) => area(b) - area(a)));
 }
 
 export function traveller(ticket, game) {
-  return { id: ticket.actorId, ticket, game, using: false, picks: [], carried: 0, meals: 0, message: "", ping: 0 };
+  return { id: ticket.actorId, ticket, game, using: false, picks: [], carried: 0, meals: 0, message: "", plan: null };
 }
 
 function claim(actor, find) {
   if (find.owner) return;
   const item = FINDS[find.itemId];
-  actor.ping++;
   if (!packFinds([...actor.picks, find])) {
     actor.message = "Sack lining full. Carry it home first.";
     return;
@@ -68,6 +73,50 @@ function claim(actor, find) {
   actor.picks.push(find);
   actor.carried += item.grams;
   actor.message = item.title + " \u00b7 in the lining";
+}
+
+// A click names the physical piece and its last known version. The authority
+// supplies the position, noise, inventory and worn kit at the next Blood tick.
+// An old click cannot drop a piece again, even if the same thief got it back.
+export function handleFind(actor, { op, id, version }) {
+  const f = actor.picks.find((f) => f.id === id && f.version === version && f.owner === actor.id);
+  if (!f || actor.plan) return "Check the lining again.";
+  if (op === "tuck") {
+    if (!small(f.itemId) || !actor.ticket.progression.equippedIds.includes("false_bottom")) return "It won't fit under the flap.";
+  } else if (op !== "lay") return "The stitching holds.";
+  actor.plan = { op, f };
+}
+
+function handle(actor, finds, { op, f }) {
+  const { game: g, picks } = actor, p = g.player;
+  if (g.mode !== "play" || !g.body.hasSack || p.act || p.climbing || p.carrying || !p.grounded ||
+    p.purse.looking || g.body.slip) {
+    actor.message = "Stand on firm ground with a free hand and the sack closed.";
+    return;
+  }
+  const title = FINDS[f.itemId].title;
+  if (op === "tuck") {
+    picks.splice(picks.indexOf(f), 1);
+    picks.unshift(f);
+    actor.message = title + " · under the false bottom";
+  } else {
+    // Set it within a toe's reach. Never push pieces through walls, stack two
+    // models in the same place, or spawn a second copy for the other thief.
+    const { x, y, z, yaw } = p;
+    if (finds.some((it) => !it.owner && Math.abs(it.y - y) < 0.04 && Math.hypot(it.x - x, it.z - z) < 0.052)) {
+      actor.message = "Take a step. Another find is in the way.";
+      return;
+    }
+    picks.splice(picks.indexOf(f), 1);
+    actor.carried -= FINDS[f.itemId].grams;
+    Object.assign(f, { owner: null, x, y, z, turn: yaw });
+    actor.message = title + " · at your feet";
+  }
+  f.version++;
+  const loud = op === "tuck" ? .015 : f.loud;
+  g.monster.hear(loud, p);
+  g.events.push({ type: loud > .05 ? "clink" : "stow", x: p.x, y: p.y, z: p.z, loud,
+    weight: FINDS[f.itemId].grams / 100, laid: op === "lay" ? f.itemId : undefined });
 }
 
 function equipment(actor, dt, wish) {
@@ -104,8 +153,10 @@ function equipment(actor, dt, wish) {
 }
 
 export function stepThief(actor, finds, dt, input, allBack = true) {
-  const { game: g } = actor, p = g.player;
+  const { game: g, plan } = actor, p = g.player;
   const wish = { ...input };
+  actor.plan = null;
+  if (plan) wish.take = wish.drop = wish.hold = wish.toss = wish.use = wish.look = false;
   const find = wish.take && !actor.using && !(wish.run && p.speed > 0.1) && nearFind(g, finds, wish.yaw);
   if (find) {
     claim(actor, find);
@@ -122,6 +173,7 @@ export function stepThief(actor, finds, dt, input, allBack = true) {
   }
   if (g.mode === "over") wish.take = false;
   const waiting = equipment(actor, dt, wish);
+  if (plan) handle(actor, finds, plan);
   if (find && find.owner === actor.id) {
     const { x, y, z, loud, itemId } = find;
     g.monster.hear(loud, find);

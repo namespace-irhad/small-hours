@@ -118,6 +118,9 @@ function crossing(run, createAdventure, makeHollow) {
     for (const actor of actors.values()) {
       const peer = actors.get(actor.id === "a" ? "b" : "a");
       actor.sim.update(STEP, inputs[actor.id]);
+      // Only the chosen piece travels, never the player's pointer position.
+      const { player, items, keep } = actor.game, slot = inputs[actor.id].over;
+      keep.over = player.purse.looking && !player.act && player.bag.includes(items[slot]) ? slot : -1;
       food(actor.game, peer?.game);
       if (actor.game.mode !== "play") actor.done ??= actor.sim.outcome;
     }

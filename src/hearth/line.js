@@ -180,6 +180,10 @@ export function createLine({ profile, hear, location = globalThis.location,
     refresh() { if (id) send({ type: "profile", ...profile(id === "a") }); },
     acknowledge(token) { send({ type: "ack", token }); },
     touch(object, { yaw, pitch }) { send({ type: "touch", object, aim: { yaw, pitch } }); },
+    lining({ op, id, version }) {
+      return status === "online" && ticket?.id === "house" &&
+        send({ type: "lining", token: ticket.token, op, id, version });
+    },
     cancel() { send({ type: "cancel" }); },
     retreat() { if (ticket) send({ type: "retreat", token: ticket.token }); },
   };

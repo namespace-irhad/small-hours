@@ -6,53 +6,19 @@ import { loadHands } from "../hands/hands.js";
 import { loadFigure } from "../figure/figure.js";
 import { createBody } from "../body.js";
 import { THIEF } from "../layout.js";
+import { inspection } from "./inspection.js";
 import { LAYER } from "./home/workshop.js";
 
-function copyProp(source) {
-  const out = source.isMesh ? new T.Mesh(source.geometry, source.material) : new T.Group();
-  out.name = source.name;
-  out.position.copy(source.position);
-  out.quaternion.copy(source.quaternion);
-  out.scale.copy(source.scale);
-  out.castShadow = source.castShadow;
-  out.receiveShadow = source.receiveShadow;
-  out.userData.moves = true;
-  // Three.js JSON clones would turn these handles into plain objects.
-  const { end, lid, lean } = source.userData;
-  if (end) out.userData.end = { p: end.p.clone(), q: end.q.clone() };
-  if (lid) out.userData.lid = lid.clone();
-  if (lean) out.userData.lean = lean.clone();
-  for (const child of source.children) out.add(copyProp(child));
-  return out;
-}
-
-async function actor(state) {
+async function actor(state, source) {
   const hands = await loadHands(), figure = await loadFigure(hands);
   figure.faceless(false);
-  const air = state.house.traveller(hands.object, 1.7);
   const camera = new T.PerspectiveCamera(68, 1, .006, 14), body = createBody();
   camera.rotation.order = "YXZ";
-  const root = new T.Group(), food = new Map();
+  const root = new T.Group();
   root.name = "The other thief";
   root.add(hands.object);
-  for (const [name, source] of state.room.food) {
-    const prop = copyProp(source);
-    food.set(name, prop);
-    root.add(prop);
-  }
-  const folded = Object.freeze({ open: 0, raised: 0 });
-  function props(g) {
-    for (const obj of food.values()) obj.visible = false;
-    for (const it of g.items) {
-      const obj = food.get(it.name);
-      if (!obj) continue;
-      obj.visible = !!(it.inHand || g.player.carrying === it);
-      if (!obj.visible && !it.bagged) {
-        obj.position.set(it.x, it.y, it.z);
-        obj.rotation.set(0, it.turn ?? 0, 0);
-      }
-    }
-  }
+  const receiver = await inspection(state, source, hands, root);
+  const air = state.house.traveller(hands.object, 1.7);
   let current;
   function draw(mode, g, dt, clock) {
     const atHome = mode === "home", house = mode === "house";
@@ -61,6 +27,7 @@ async function actor(state) {
     if (current !== g || root.parent !== scene) {
       current = g;
       scene.add(root);
+      receiver.enter(mode, g, scene);
       root.userData.mask = null;
       if (!house) root.traverse((o) => o.layers.set(atHome ? LAYER : 0));
       body.forget();
@@ -78,24 +45,24 @@ async function actor(state) {
     camera.position.set(p.x, p.y + THIEF.eye + figure.dip(), p.z);
     camera.position.add(motion.offset).add(lean.offset);
     camera.rotation.set(p.pitch + motion.pitch + lean.pitch, p.yaw + motion.yaw + lean.yaw, motion.roll);
-    props(g);
-    // The legacy hands read the page's current first-person sack inspector.
-    // Scope a closed receiver to this synchronous call so opening my sack
-    // cannot move another actor's hands to my screen-space handles.
-    const own = state.stash;
-    try {
-      state.stash = folded;
-      hands.update(dt, camera, g, clock, food);
-    } finally { state.stash = own; }
-    figure.update(dt, camera, g, look);
+    const standing = receiver.draw(dt, camera, g, clock);
+    figure.update(dt, camera, g, look, standing);
   }
-  return { root, draw, hide() { current = null; root.removeFromParent(); } };
+  return {
+    root, draw, restore: receiver.restore,
+    hide() {
+      if (current) receiver.hide();
+      current = null;
+      root.removeFromParent();
+    },
+  };
 }
 
 export function guest(state, warn) {
+  const source = state.stash;
   let ready, loading;
   function prepare() {
-    loading ??= actor(state).then((a) => { ready = a; }).catch((error) => {
+    loading ??= actor(state, source).then((a) => { ready = a; }).catch((error) => {
       console.error("Guest figure", error);
       warn("Could not load your companion’s figure.");
     });
@@ -105,6 +72,7 @@ export function guest(state, warn) {
     get object() { return ready?.root; },
     prepare,
     hide() { ready?.hide(); },
+    restore() { ready?.restore(); },
     draw(mode, g, dt, clock) {
       if (!g) return ready?.hide();
       if (!ready) { prepare(); return; }

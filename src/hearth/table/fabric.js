@@ -179,6 +179,18 @@ svg{display:block;width:100%;height:100%;pointer-events:none;filter:drop-shadow(
 .paper button{border-color:#5f301c9e;color:#4d2312;background:#8747161a}
 .paper button:enabled:hover{background:#9351282c}
 .paper button:focus-visible{outline-color:#4b230d}
+.paper .pattern-link{
+  text-align:left;background:none;box-shadow:none;border:0;padding:0;line-height:1.22;
+  font-size:.95em;text-decoration:underline dotted #82361494;text-underline-offset:.17em;
+}
+.slip{text-align:center;transform:rotate(-1.7deg)}
+.slip .mark{display:block;margin:0 auto .22em;width:3.5em;height:2.45em}
+.slip strong{
+  display:inline-block;text-transform:uppercase;color:#98311b;letter-spacing:.17em;
+  border:.14em double #98311bde;outline:1px solid #98311ba6;outline-offset:.08em;
+  font-size:1.24em;padding:.15em .42em .12em .56em;
+  transform:rotate(-11deg);mix-blend-mode:multiply;opacity:.83;
+}
 .paper .trade{
   color:#ffe6ad;border-color:#370f04;background:linear-gradient(162deg,#8f371e,#742319);
   padding:.49em;width:100%;margin-top:.47em;
