@@ -1,6 +1,7 @@
 // Studio cues drive the real rig inputs. Times in seconds, positions in metres,
 // yaw in radians. A missing field inherits the previous cue. Controls can set
 // a field to null to release a target.
+import { frontDoor, crossHisPath, underGlass } from "./fixtures.js";
 import { createGame } from "../../src/rules.js";
 import { BOXES, WALLS } from "../../src/layout.js";
 
@@ -42,6 +43,13 @@ export const clips = {
     name: "Stop and listen", actor: "walker", duration: 14,
     cues: [{ t: 0.3, speed: 0.45 }, { t: 3.7, speed: 0 }, { t: 5.1, ...listen }, { t: 9.4, ...idle }, { t: 10.5, speed: 0.45 }],
   },
+  hark: {
+    name: "A sound to the left", actor: "walker", duration: 7,
+    cues: [
+      { t: 0.4, ...listen, look: [-1.12, 0.33, -1.03] },
+      { t: 2.3, look: [-0.83, 0.19, -1.29], blend: 0.36 }, { t: 4.9, ...idle },
+    ],
+  },
   sniff: {
     name: "Sniff and release", actor: "walker", duration: 8,
     cues: [{ t: 0.5, act: "sniff", alert: 0.55, look: [-0.8, 1.2, -1] }, { t: 5.8, ...idle }],
@@ -67,12 +75,24 @@ export const clips = {
     ],
   },
   jar: {
-    name: "Under the glass", actor: "walker", duration: 9,
+    name: "Transfer between props", actor: "walker", duration: 9,
     cues: [
       { t: 0.3, act: "peer", look: [0.12, 0.84, -0.81], depth: 0.56, fist: true },
       { t: 1.4, prop: [0.23, 1.02, -0.61], fist: false },
-      { t: 3.6, prop: [0.34, 0.86, -0.6] }, { t: 5, ...idle, depth: 0, prop: null },
+      { t: 3.6, prop: [0.34, 0.86, -0.6], blend: 0.8, arc: 0.05 }, { t: 5, ...idle, depth: 0, prop: null },
     ],
+  },
+  glass: {
+    name: "The kitchen jar", actor: "walker", duration: 9,
+    rules: true, glass: true, seed: 18, cues: [],
+  },
+  catch: {
+    name: "Caught at the front door", actor: "walker", duration: 4.25,
+    rules: true, crossing: true, seed: 18, cues: [],
+  },
+  escape: {
+    name: "Step out of his path", actor: "walker", duration: 4.25,
+    rules: true, crossing: true, dodge: true, seed: 18, cues: [],
   },
   house: {
     name: "House • seed 18", actor: "walker", duration: 64,
@@ -89,8 +109,10 @@ export function walkerDriver(clip) {
   if (clip.rules) {
     const game = createGame(clip.seed);
     game.smooth = true;
+    if (clip.glass) return underGlass(game);
+    if (clip.crossing) frontDoor(game, clip.lateral, clip.ahead);
     return dt => {
-      if (dt) game.update(dt, { x: 0, z: 0, yaw: 0 });
+      if (dt) game.update(dt, clip.crossing ? crossHisPath(game.walker, clip.dodge) : { x: 0, z: 0, yaw: 0 });
       return game.walker;
     };
   }
@@ -110,7 +132,15 @@ export function walkerDriver(clip) {
     root.speed = speed;
     root.spin = spin;
   }
-  function world(point) {
+  const paths = {};
+  function sample(key) {
+    const path = paths[key], end = target[key];
+    if (!path) return end;
+    const u = Math.min(1, (time - path.t) / path.blend), t = u * u * (3 - 2 * u);
+    return end.map((v, i) => path.from[i] * (1 - t) + v * t + (i === 1 ? path.arc * Math.sin(Math.PI * t) : 0));
+  }
+  function world(key) {
+    const point = sample(key);
     if (!point) return null;
     const [x, y, z] = point, s = Math.sin(root.heading), c = Math.cos(root.heading);
     return { x: root.x + x * c + z * s, y, z: root.z + z * c - x * s };
@@ -118,7 +148,14 @@ export function walkerDriver(clip) {
   return dt => {
     const end = time + dt;
     const cue = () => {
-      while (i < clip.cues.length && clip.cues[i].t <= time + 1e-9) Object.assign(target, clip.cues[i++]);
+      while (i < clip.cues.length && clip.cues[i].t <= time + 1e-9) {
+        const { t, blend, arc = 0, ...values } = clip.cues[i++];
+        for (const key of ["look", "reach", "prop"]) if (key in values) {
+          const from = sample(key);
+          paths[key] = blend > 0 && from && values[key] ? { from, t, blend, arc } : null;
+        }
+        Object.assign(target, values);
+      }
     };
     cue();
     while (time < end - 1e-10) {
@@ -127,6 +164,6 @@ export function walkerDriver(clip) {
       time = next;
       cue();
     }
-    return { ...target, ...root, look: world(target.look), reach: world(target.reach), prop: world(target.prop) };
+    return { ...target, ...root, look: world("look"), reach: world("reach"), prop: world("prop") };
   };
 }

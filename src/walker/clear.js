@@ -9,6 +9,56 @@ export const PROUD = [[1, 1.8, -2.335, -2.1], [2.2, 2.9, -3.92, -3.665], [-1.6, 
 const BACK = -0.22, AHEAD = 0.5, SLOPE = 0.7; // full weight between these two, beyond them a thing counts less and less
 export function makeRoom(solids) {
   const all = [...solids, ...(solids.length ? PROUD : [])].filter((o) => o.max[1] > 0.12 && o.min[1] < 1.7 && !/^(narrow|beam|embers)/.test(o.name ?? ""));
+  const nearby = [];
+  let lastX = Infinity, lastZ = Infinity;
+  // The actor can turn in a doorway. Retain the jamb behind his elbow.
+  function follow(x, z) {
+    if (Math.abs(x - lastX) < 0.17 && Math.abs(z - lastZ) < 0.17) return;
+    nearby.length = 0;
+    lastX = x;
+    lastZ = z;
+    for (const o of all) {
+      if (o.min[0] < x + 1.5 && o.max[0] > x - 1.5 && o.min[2] < z + 1.5 && o.max[2] > z - 1.5) nearby.push(o);
+    }
+  }
+  // Signed clearance to the expanded box faces. Conservative at corners.
+  function gap(p, radius) {
+    let depth = 0;
+    for (const o of nearby) {
+      const d = Math.max(o.min[0] - p.x, p.x - o.max[0], o.min[2] - p.z, p.z - o.max[2]);
+      if (d < radius - depth) depth = Math.max(depth, radius - Math.max(d, o.min[1] - p.y, p.y - o.max[1]));
+    }
+    return depth;
+  }
+  // Horizontal sweep of an object of radius r. A point pushed out of a thin
+  // door can emerge on its far side. Stop instead at its first face.
+  function sweep(x, z, dx, dz, distance, r, y0, y1) {
+    const ix = 1 / (dx || 1e-12), iz = 1 / (dz || 1e-12);
+    for (const o of nearby) {
+      if (o.min[1] > y1 || o.max[1] < y0) continue;
+      const x0 = (o.min[0] - r - x) * ix, x1 = (o.max[0] + r - x) * ix;
+      if (Math.min(x0, x1) >= distance || Math.max(x0, x1) < 0) continue;
+      const z0 = (o.min[2] - r - z) * iz, z1 = (o.max[2] + r - z) * iz;
+      const near = Math.max(Math.min(x0, x1), Math.min(z0, z1));
+      const far = Math.min(Math.max(x0, x1), Math.max(z0, z1));
+      if (far >= near && near > 0) distance = Math.min(distance, near);
+    }
+    return distance;
+  }
+  // Nudge a vertical capsule around the *rounded* corner of a door.
+  // Choosing just the nearer of two faces there can jump between axes.
+  function slide(p, r, y0, y1) {
+    for (const o of nearby) {
+      const x = p.x - Math.max(o.min[0], Math.min(p.x, o.max[0]));
+      const z = p.z - Math.max(o.min[2], Math.min(p.z, o.max[2]));
+      const y = Math.max(0, o.min[1] - y1, y0 - o.max[1]);
+      const d = x * x + z * z;
+      if (d + y * y >= r * r || d < 1e-9) continue;
+      const k = Math.sqrt((r * r - y * y) / d) - 1;
+      p.x += x * k;
+      p.z += z * k;
+    }
+  }
   // Moves a point (radius r, between the heights y0 and y1) out of what it is in. True if it was.
   function out(p, r, y0, y1) {
     let hit = false; for (let k = 0; k < 3; k++) { let again = false; for (const o of all) { if (o.max[1] < y0 || o.min[1] > y1) continue; const a = p.x - o.min[0] + r, b = o.max[0] + r - p.x, c = p.z - o.min[2] + r, d = o.max[2] + r - p.z, m = Math.min(a, b, c, d); if (m <= 0) continue; again = hit = true; if (m === a) p.x -= a; else if (m === b) p.x += b; else if (m === c) p.z -= c; else p.z += d; } if (!again) break; }
@@ -28,5 +78,5 @@ export function makeRoom(solids) {
       for (let i = 0; i <= nz; i++) { const pz = z0 + ((z1 - z0) * i) / nz; if (x0 > x - R) point(x0, pz); if (x1 < x + R) point(x1, pz); }
     }
     return to;
-  }, { out });
+  }, { out, follow, gap, sweep, slide, nearby });
 }

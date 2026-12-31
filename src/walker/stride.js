@@ -12,6 +12,12 @@ export const walkControls = {
   yield: ["Loading dip", 0, 1.5, 1],
   lean: ["Walking lean", 0.65, 1.3, 1],
   steady: ["Head stabilization", 0, 1.3, 1],
+  damping: ["Lantern drag (1/s)", 1.25, 5.5, 2.35],
+  carry: ["Lamp height (m)", -0.06, 0.08, 0],
+  armLag: ["Arm follow-through", 0.7, 1.45, 1],
+  ear: ["Listening angle (°)", 52, 84, 76],
+  incline: ["Ear tilt", 0.45, 1.24, 1],
+  hearTime: ["Time to attend", 0.8, 1.25, 1],
 };
 
 export function stridePlan(leg, options = {}) {

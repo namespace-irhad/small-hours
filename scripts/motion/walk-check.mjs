@@ -5,20 +5,25 @@ import { clips, walkerDriver, houseSolids } from "./clips.js";
 import { model } from "./models.mjs";
 import { armAngles, degrees, envelopes, left, legAngles, massCenter, recorder, segmentGap, soleCorners, supportError } from "./measure.js";
 import { cadence } from "./cadence.js";
+import { armLimits, armMeter } from "./arms.js";
+import { lampProbe } from "./metal.js";
+import { PROUD } from "../../src/walker/clear.js";
 import { feetReader, wireReader } from "./skin.js";
 
 // Rates are per second, distances are fractions of anatomical leg length
 // unless a channel names millimetres. See the report for approximations.
 export const walkLimits = {
-  ...envelopes,
+  ...envelopes, ...armLimits,
   planSlip: [0, 1e-5], bearingSlip: [0, 0.001], ankleSide: [-24, 24], soleSlip: [0, 0.003], penetration: [0, 0.002], float: [0, 0.004],
   miss: [0, 1e-5], yawWind: [0, 58], shoulderGap: [0, 1], legGap: [0, 1],
   armLegGap: [0, 2], support: [0, 0.29], restSupport: [0, 0.085],
+  earError: [0, 34], breathRate: [0, 0.12], headTurnRate: [0, 320],
   centerSpeed: [0, 2.1], headSpeed: [0, 3.5], wristSpeed: [0, 4.5],
   footSpeed: [0, 5.5], lampSpeed: [0, 4.5], lampTurnRate: [0, 400],
   footSwitchSpeed: [0, 2.8], lampGapMM: [-2, 4], lampCover: [1, 7],
   embedded: [0, 0], flameErrorMM: [0, 1], lampFloorMM: [-2, Infinity],
-  flight: [0, 0], reachErrorMM: [0, 42],
+  lampRoomMM: [-0.5, Infinity], lampStandMM: [-0.5, 1.5], lampDriftMM: [0, 1],
+  lampBodyGap: [0, 2], flight: [0, 0], reachErrorMM: [0, 42],
 };
 
 export function* timeline(duration, rate) {
@@ -41,6 +46,11 @@ export async function walkCheck({ name = "patrol", clip = clips[name], rate = 60
   const leg = body.legs[0].l1 + body.legs[0].l2;
   const feet = skin && feetReader(object, ["limbs", "rag"], leg, dense);
   const wire = skin && wireReader(object);
+  const solids = clip.rules ? [...houseSolids, ...PROUD].filter(o => !/^(narrow|beam|embers)/.test(o.name ?? "")) : [];
+  const metal = lampProbe(lamp, solids);
+  const arms = armMeter(body, solids, skin);
+  const rim = new Vector3(), base = new Vector3();
+  let planted = null;
   const drive = walkerDriver(clip);
   const m = recorder(walkLimits, trace);
   const steady = cadence(clip.steady);
@@ -50,7 +60,8 @@ export async function walkCheck({ name = "patrol", clip = clips[name], rate = 60
   body.place(started);
   let lastPatch = -1, distance = 0, runTime = 0, frames = 0;
   let x = started.x, z = started.z;
-  let still = 0;
+  let still = 0, listening = 0, breath = body.breath;
+  const source = new Vector3(), ears = new Vector3();
   for (const { t, dt, frame } of timeline(clip.duration, rate)) {
     const w = drive(dt);
     const travel = Math.hypot(w.x - x, w.z - z);
@@ -67,6 +78,17 @@ export async function walkCheck({ name = "patrol", clip = clips[name], rate = 60
     const b = body.bones, q = body.turns;
     const support = [];
     m.begin(t, dt, { dt, act: body.act, how: body.how, speed: w.speed, heading: w.heading, x, z });
+    arms(m, w, lamp);
+    listening = body.act === "listen" && w.act === "listen" ? listening + dt : 0;
+    if (listening > 1.72 && w.look) {
+      source.subVectors(w.look, b.head).setY(0);
+      ears.set(1, 0, 0).applyQuaternion(q.head).setY(0);
+      const error = source.angleTo(ears) * degrees;
+      m.row("earError", Math.min(error, 180 - error));
+      m.row("breathRate", Math.abs(body.breath - breath) / dt);
+    }
+    if (trace) m.rows({ listening, breath: body.breath, ear: body.attention?.side ?? 0 });
+    breath = body.breath;
     const stride = body.gait.feet.filter(f => f.swing);
     still = w.speed < 0.005 && !stride.length && (w.act === "none" || w.act === "listen" || w.act === "sniff") ? still + dt : 0;
     m.row("flight", stride.length === 2 ? 1 : 0);
@@ -104,8 +126,6 @@ export async function walkCheck({ name = "patrol", clip = clips[name], rate = 60
         if (contact.bearingSlip != null) m.row("bearingSlip", contact.bearingSlip, side);
         if (contact.slip != null) m.row("soleSlip", contact.slip, side);
       }
-      const armLeg = Math.min(segmentGap(elbow, wrist, hip, knee) - 0.119, segmentGap(elbow, wrist, knee, ankle) - 0.104);
-      m.row("armLegGap", armLeg / leg, side);
       m.row("shoulderGap", (segmentGap(elbow, wrist, b.pelvis, b.chest) - 0.17) / leg, side);
       previous[i] = { swing, pin: !last || last.swing ? { x: f.x, z: f.z } : last.pin, ankle: ankle.clone() };
       if (trace) m.rows({ pitch: pitch * degrees, soleY: f.y, footX: f.x, footZ: f.z, phase: f.swing ? f.swing.t / f.swing.T : -1 }, side);
@@ -140,7 +160,21 @@ export async function walkCheck({ name = "patrol", clip = clips[name], rate = 60
     m.row("flameErrorMM", light.distanceTo(body.lamp(new Vector3())) * 1000);
     const tilt = up.angleTo(new Vector3(0, 1, 0).applyQuaternion(lamp.quaternion));
     m.row("tilt", tilt * degrees);
-    m.row("lampFloorMM", 1000 * (lamp.position.y - 0.228 * Math.cos(tilt) - 0.055 * Math.sin(tilt)));
+    const cage = metal();
+    m.row("lampFloorMM", cage.gap * 1000);
+    if (Number.isFinite(cage.room)) m.row("lampRoomMM", cage.room * 1000);
+    if (name === "peer" && body.how >= 0.95) {
+      planted ??= lamp.position.clone();
+      m.row("lampStandMM", cage.gap * 1000);
+      m.row("lampDriftMM", lamp.position.distanceTo(planted) * 1000);
+    } else planted = null;
+    rim.set(0, -0.11, 0).applyMatrix4(lamp.matrixWorld);
+    base.set(0, -0.216, 0).applyMatrix4(lamp.matrixWorld);
+    m.row("lampBodyGap", Math.min(
+      segmentGap(rim, base, b.pelvis, b.chest) - 0.195,
+      segmentGap(rim, base, b.thigh_L, b.shin_L) - 0.146,
+      segmentGap(rim, base, b.shin_L, b.foot_L) - 0.121,
+    ) / leg);
     if (wire && (dense || t - lastPatch >= 0.09999)) {
       lastPatch = t;
       const grip = wire(lamp);

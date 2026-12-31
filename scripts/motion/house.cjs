@@ -52,7 +52,7 @@ async function frame(page, options) {
   return { report, image: Buffer.from(jpeg, "base64") };
 }
 
-async function checkHouse(file, folder) {
+async function checkHouse(file, folder, after) {
   if (folder) await mkdir(folder, { recursive: true });
   await openPage(file, async page => {
     await loadRooms(page);
@@ -100,6 +100,7 @@ async function checkHouse(file, folder) {
     assert.equal(input.z, -1);
     assert.ok(input.elapsed > 0 && input.elapsed <= 0.0251);
     assert.ok(input.speed > 0);
+    if (after) await after(page, folder);
   }, { query: "?manual&test&seed=18", width: 640, height: 360, timeout: 180000 });
 }
 
