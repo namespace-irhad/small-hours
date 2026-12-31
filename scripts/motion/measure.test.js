@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Quaternion, Vector3 } from "three";
-import { armAngles, legAngles, recorder, segmentGap, supportError } from "./measure.js";
+import { armAngles, legAngles, recorder, segmentGap, supportError, timeline } from "./measure.js";
 import { sections } from "./skin.js";
-import { walkCheck, timeline } from "./walk-check.mjs";
+import { walkCheck } from "./walk-check.mjs";
 import { clips } from "./clips.js";
 
 const v = (x, y, z) => new Vector3(x, y, z);

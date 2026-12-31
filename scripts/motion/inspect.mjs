@@ -3,6 +3,9 @@
 import { parseArgs } from "node:util";
 import { clips } from "./clips.js";
 import { walkCheck } from "./walk-check.mjs";
+import { sleepCheck } from "./sleep-check.mjs";
+
+const checks = { walker: walkCheck, sleeper: sleepCheck };
 
 const { values } = parseArgs({
   options: {
@@ -16,15 +19,18 @@ const { values } = parseArgs({
     all: { type: "boolean" },
   },
 });
-const names = values.clips === "walker" ? Object.keys(clips).filter(name => clips[name].actor === "walker") : values.clips.split(",");
+const names = Object.hasOwn(checks, values.clips)
+  ? Object.keys(clips).filter(name => clips[name].actor === values.clips)
+  : values.clips.split(",");
 const rates = values.rates.split(",").map(v => /^\d+$/.test(v) ? Number(v) : v);
 const pretty = value => Number(value.toPrecision(5));
 const at = mark => pretty(mark.value) + " @ " + pretty(mark.time) + (mark.side ? " " + mark.side : "");
 
 for (const name of names) {
-  if (clips[name]?.actor !== "walker") throw Error("Unknown take " + name);
+  const actor = clips[name]?.actor, check = checks[actor];
+  if (!check) throw Error("Unknown take " + name);
   for (const rate of rates) {
-    const result = await walkCheck({ name, rate, skin: !values.quick, dense: values.dense, trace: values.trace });
+    const result = await check({ name, rate, skin: !values.quick, dense: values.dense, trace: values.trace });
     const rows = Object.entries(result.measures);
     const failed = rows.filter(([, c]) => c.out);
     if (values.fail && failed.length) process.exitCode = 1;
@@ -33,13 +39,13 @@ for (const name of names) {
       continue;
     }
     const { frames, events, distance, rigMS } = result;
-    console.log(name, rate, "·", frames, "frames ·", pretty(distance), "m ·", events.length, "steps ·",
+    console.log(name, rate, "·", frames, "frames ·", pretty(distance), "m ·", events.length, actor === "sleeper" ? "phases ·" : "steps ·",
       pretty(rigMS), "ms/update ·", failed.length, "flagged channels");
     if (result.steady) {
       const rounded = Object.entries(result.steady).map(([k, v]) => [k, v == null ? v : pretty(v)]);
       console.log("Steady interval", Object.fromEntries(rounded));
     }
-    if (values.quick) console.log("Skin and wire checks skipped");
+    if (values.quick) console.log("Skin checks skipped");
     if (values.all || failed.length) {
       const table = (values.all ? rows : failed).map(([channel, c]) => ({
         channel, min: at(c.min), p50: pretty(c.p50), p95: pretty(c.p95), max: at(c.max),

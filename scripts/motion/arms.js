@@ -14,7 +14,7 @@ export const armLimits = {
 };
 
 const dir = (a, b) => new Vector3().subVectors(b, a).normalize();
-function reference(bones, side) {
+export function reference(bones, side) {
   const b = part => bones[part + "_" + side];
   const arm = dir(b("arm1"), b("fore1")), fore = dir(b("fore1"), b("hand"));
   return { arm, fore, bend: fore.clone().cross(arm).normalize() };
@@ -23,7 +23,7 @@ function reference(bones, side) {
 // Carry the neutral elbow plane along the shortest arc between the bind
 // and posed humerus. Its offset from the observed plane is axial rotation.
 // Run this backwards from the hand for pronation and supination.
-function twist(axis, plane, parent, actual, normal) {
+export function twist(axis, plane, parent, actual, normal) {
   const a = axis.clone().applyQuaternion(parent);
   const swing = new Quaternion().setFromUnitVectors(a, actual);
   return plane.clone().applyQuaternion(parent).applyQuaternion(swing).angleTo(normal) * degrees;

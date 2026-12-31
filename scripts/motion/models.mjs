@@ -8,7 +8,7 @@ import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 
 export const files = {
   walker: "walker/walker", lamp: "walker/lantern",
-  sleeper: "models/monster", hands: "models/hands", thief: "figure/figure", night: "night/night",
+  sleeper: "models/monster", room: "models/room", hands: "models/hands", thief: "figure/figure", night: "night/night",
 };
 
 export async function model(key) {

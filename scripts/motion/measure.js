@@ -162,6 +162,7 @@ export function recorder(limits = envelopes, keep = false) {
       if (keep) trace.push(frame = { time, ...state });
     },
     row, trace,
+    cut() { last.clear(); },
     rows(values, side) {
       for (const [key, value] of Object.entries(values)) row(key, value, side);
     },
@@ -191,4 +192,18 @@ export function recorder(limits = envelopes, keep = false) {
       return result;
     },
   };
+}
+
+export function* timeline(duration, rate) {
+  const pattern = rate === "jitter" ? [1 / 24, 1 / 90, 1 / 60, 1 / 120, 1 / 30, 1 / 75]
+    : rate === "hitch" ? [0.1, 1 / 60, 1 / 60, 1 / 60, 1 / 120, 1 / 30, 1 / 60]
+    : rate === "paused" ? [1 / 60, 1 / 60, 1 / 60, 1 / 60, 0.0001, 0.0001, 0.0001, 0.0001]
+    : [1 / rate];
+  if (pattern.some(dt => !(dt > 0 && dt <= 0.1))) throw Error("Invalid rig rate " + rate);
+  let t = 0, frame = 0;
+  while (t < duration - 1e-9) {
+    const dt = Math.min(duration - t, pattern[frame % pattern.length]);
+    t += dt;
+    yield { t, dt, frame: ++frame };
+  }
 }

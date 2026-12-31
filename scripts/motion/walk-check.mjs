@@ -3,7 +3,7 @@ import { makeBody } from "../../src/walker/body.js";
 import { REST } from "../../src/walker/rest.js";
 import { clips, walkerDriver, houseSolids } from "./clips.js";
 import { model } from "./models.mjs";
-import { armAngles, degrees, envelopes, left, legAngles, massCenter, recorder, segmentGap, soleCorners, supportError } from "./measure.js";
+import { timeline, armAngles, degrees, envelopes, left, legAngles, massCenter, recorder, segmentGap, soleCorners, supportError } from "./measure.js";
 import { cadence } from "./cadence.js";
 import { armLimits, armMeter } from "./arms.js";
 import { lampProbe } from "./metal.js";
@@ -25,20 +25,6 @@ export const walkLimits = {
   lampRoomMM: [-0.5, Infinity], lampStandMM: [-0.5, 1.5], lampDriftMM: [0, 1],
   lampBodyGap: [0, 2], flight: [0, 0], reachErrorMM: [0, 42],
 };
-
-export function* timeline(duration, rate) {
-  const pattern = rate === "jitter" ? [1 / 24, 1 / 90, 1 / 60, 1 / 120, 1 / 30, 1 / 75]
-    : rate === "hitch" ? [0.1, 1 / 60, 1 / 60, 1 / 60, 1 / 120, 1 / 30, 1 / 60]
-    : rate === "paused" ? [1 / 60, 1 / 60, 1 / 60, 1 / 60, 0.0001, 0.0001, 0.0001, 0.0001]
-    : [1 / rate];
-  if (pattern.some(dt => !(dt > 0 && dt <= 0.1))) throw Error("Invalid rig rate " + rate);
-  let t = 0, frame = 0;
-  while (t < duration - 1e-9) {
-    const dt = Math.min(duration - t, pattern[frame % pattern.length]);
-    t += dt;
-    yield { t, dt, frame: ++frame };
-  }
-}
 
 export async function walkCheck({ name = "patrol", clip = clips[name], rate = 60, rig = {}, skin = true, dense = false, trace = false, inspect } = {}) {
   const object = await model("walker"), lamp = await model("lamp");
