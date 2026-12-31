@@ -2,6 +2,8 @@
 // timestamps prints and shared events. Never use the render clock for a decision.
 export { THIEF } from "../plan/kitchen.js";
 export const RATE = 120, STEP = 1 / RATE, DAWN = 600 * RATE;
+export const span = Object.freeze({ sluice: 8.5, iris: 17, wick: 15 });
+export const remaining = (g, name) => clamp((g.until(name) - g.tick) / (RATE * span[name]));
 export const clamp = (n, a = 0, b = 1) => Math.max(a, Math.min(n, b));
 export const mix = (a, b, t) => a + (b - a) * t;
 export function smooth(a, b, x) {

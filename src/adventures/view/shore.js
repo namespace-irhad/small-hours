@@ -3,6 +3,8 @@ import { random, smooth } from "../measure.js";
 import { dimensions } from "./fixtures.js";
 import { tide } from "./tide.js";
 import { harbour } from "./harbour.js";
+import { sluice } from "./sluice.js";
+import { keel } from "./wreck.js";
 
 const tau = 2 * Math.PI;
 const flat = (mesh) => { mesh.rotation.x = Math.PI / 2; return mesh; };
@@ -65,8 +67,12 @@ function iron(k, o, b) {
   for (const s of [-1, 1]) {
     k.box(o, m.edge, s * (width * .5 - .009), h, 0, .008, .002, length, .0006);
     k.box(o, m.black, s * (width * .5 - .018), h, 0, .004, .001, length, .0004);
+    k.box(o, m.trim, s * (width * .5 - .047), h + .0001, 0, .002, .00058, length);
     for (let j = .054; j < length; j += .126)
       k.peg(o, m.iron, s * (width * .5 - .028), h, j - length / 2, .0058, .004, 6);
+    for (let j = 0; j < 6; j++)
+      k.box(o, j === 0 ? m.trim : m.brass, 0, h + .0006,
+        s * (length * .5 - .015 - .012 * j), width - .055, .00079, j < 3 ? .005 : .0022).rotation.y = .13;
   }
   for (let i = .086; i < length; i += .195)
     k.box(o, m.iron, 0, h, i - length * .5, width * .56, .0012, .003);
@@ -124,17 +130,47 @@ function coast(k, root, b, roll) {
   }
 }
 
-function keel(k, o, w, h, d) {
-  const m = k.mat;
-  k.box(o, m.oak, 0, h * .5, 0, w, h, d, .016);
-  for (let i = 0; i < 8; i++) k.box(o, i % 2 ? m.pine : m.wood,
-    0, h - .006, (i - 3.5) * d / 8, w, .013, d / 8 - .003, .0025);
-  for (const s of [-1, 1]) {
-    k.box(o, m.red, 0, .046, s * d / 2, w - .012, .028, .006);
-    for (let j = 0; j < 6; j++) {
-      const u = (j - 2.5) * (w - .091) / 5;
-      k.orb(o, m.iron, u, .046, s * d / 2, .0062, 8);
+// Same tide lines as the cliff, cut into much smaller steps. The upper
+// seam is bright from wear. The low rust line runs round all four sides.
+function cutSalt(k, o, b, roll) {
+  const { w, h, d } = dimensions(b), m = k.mat, altar = b.name === "altar";
+  const map = [
+    [0, .37], [.07, .62], [.12, .47], [.16, .76], [.24, .85], [.27, .38],
+    [.29, .54], [.35, .83], [.44, .69], [.49, .78], [.63, 1.06],
+    [.76, .77], [.791, .44], [.827, .54], [.889, .96], [.97, 1.15], [1, .94],
+  ];
+  for (let side = 0; side < 4; side++) {
+    const width = side % 2 ? d : w, length = side % 2 ? w : d;
+    const edge = k.group(o);
+    edge.rotation.y = side * Math.PI / 2;
+    const n = Math.ceil(width / .027);
+    const face = new T.PlaneGeometry(width, h, n, map.length - 1);
+    const p = face.attributes.position, tint = new Float32Array(p.count * 3);
+    for (let i = 0; i <= n; i++) {
+      const x = (i / n - .5) * width;
+      const layer = Math.sin(16.3 * x + b.max[1]) * .009 + Math.sin(.74 + 51.7 * x) * .002;
+      const end = !i || i === n;
+      for (let j = 0; j < map.length; j++) {
+        const u = (map.length - 1 - j) * (n + 1) + i;
+        const [f, shade] = map[j];
+        const bend = end ? 0 : layer * Math.sin(Math.PI * f) + .002 * (roll() - .5);
+        const fleck = end ? 0 : (roll() - .5) * .0027;
+        p.setXYZ(u, x, f * (h - .009) + bend, length / 2 + fleck);
+        const v = shade * (.69 + .61 * roll()) * (altar ? .73 : 1.);
+        const rust = smooth(.7, .39, f) * .11;
+        tint.set([v * (.89 + rust), v, v * (1.07 - rust)], u * 3);
+      }
     }
+    face.setAttribute("color", new T.BufferAttribute(tint, 3));
+    face.computeVertexNormals();
+    k.mesh(edge, face, m.strata);
+  }
+  k.box(o, m.salt, 0, h - .006, 0, w, .012, d, .0018);
+  if (altar) {
+    for (const y of [.199, .264])
+      k.box(o, m.brass, 0, y, 0, w + .005, .009, d + .005, .002);
+    for (const s of [-1, 1])
+      k.box(o, m.copper, .217 * s, h, .142, .248, .0018, .005);
   }
 }
 
@@ -144,6 +180,7 @@ export function shore(k, scenery, root, g) {
   m.strata = k.metal(0xe9efe5, .62, .043, 2.93, 1.4);
   m.strata.vertexColors = true;
   m.stone = k.metal(0xa0aca9, .59, .1);
+  m.trim = k.bare(0x8dd1d4, 1.13);
   m.glass = k.metal(0x528583, .19, .23, 1.38, .67);
   m.pearls = k.metal(0xb0d5ca, .21, .075, 1.68, .68);
   for (const b of g.level.boxes) {
@@ -161,24 +198,12 @@ export function shore(k, scenery, root, g) {
           flat(k.ring(o, m.linen, 0, h - y, 0, b.radius, .008, 24, 6));
         break;
       case "breakwater": coast(k, scenery, b, roll); break;
-      case "ledge": case "cutSalt": {
-        const altar = b.name === "altar";
-        k.box(o, altar ? m.stone : m.salt, 0, h / 2, 0, w, h, d, .011);
-        k.box(o, m.salt, 0, h - .016, 0, w, .031, d, .005);
-        if (altar) {
-          for (const y of [.2, .265])
-            k.box(o, m.brass, 0, y, 0, w + .006, .009, d + .006, .003);
-          flat(k.ring(o, m.edge, 0, h + .0004, .142, .092, .0024, 58));
-          flat(k.ring(o, m.brass, 0, h + .0004, .142, .077, .0028, 58));
-          for (const s of [-1, 1])
-            k.box(o, m.copper, .217 * s, h, .142, .248, .0018, .005);
-        }
-        break;
-      }
+      case "ledge": case "cutSalt": cutSalt(k, o, b, roll); break;
       default: k.box(o, m.wood, 0, h / 2, 0, w, h, d, .005);
     }
   }
   for (const hoop of g.level.hoops) vow(k, scenery, hoop);
   harbour(k, root, g);
-  return tide(k, root, g);
+  const water = tide(k, root, g), gate = sluice(k, scenery, root, g);
+  return () => { water(); gate(); };
 }

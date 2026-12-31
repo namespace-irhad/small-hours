@@ -36,16 +36,28 @@ async function acrossSalt(page, c) {
   await c.time(0.55);
   await c.go(0, 1.67);
   await c.go(0, -0.13);
-  await c.aim(3.1, -0.36);
+  await c.aim(3.1, -0.23);
   const here = await c.sample();
   assert.ok(here.active && here.warning && here.hasSack);
+  if (output) await c.frame(null, .087);
   await c.frame("trace");
   await c.go(0, -1.51);
+  if (output) await c.frame(null, .087);
   assert.deepEqual((await c.use("tide_ring", "ring")).bag, ["wax", "tide_ring"]);
   await c.go(0.24, -1.55);
   await c.use("sluice");
   assert.ok(await c.read(() => thief.adventures.game.open("sluice")));
   await c.go(0, -1.50);
+  if (mode === "cellar") {
+    await c.go(0, -1.19);
+    await c.face({ x: .34, y: .14, z: -1.423 });
+    assert.ok(await c.read(() => {
+      const g = thief.adventures.game;
+      return g.open("sluice") && g.threat.marks.length === 0 && !g.threat.active;
+    }));
+    if (output) await c.frame(null, .087);
+    await c.frame("sluice");
+  }
   await c.go(0, 2.51, { run: true });
   await c.use("arch");
   const o = await c.read(() => thief.adventures.current.outcome);

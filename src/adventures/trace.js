@@ -9,9 +9,19 @@ const LENGTH = DELAY + 1;
 const stamp = (g, material) => material === "brine" || (material === "crust" && g.player.load >= HEAVY);
 
 export function makeTrace(g) {
+  const valve = g.level.controls.find((c) => c.action === "wash");
   const x = new Float64Array(LENGTH), z = new Float64Array(LENGTH), y = new Float64Array(LENGTH);
-  const pressure = new Float32Array(LENGTH);
-  let last = 0, lastStep = 0, covered = false, sounding = false;
+  const pressure = new Float32Array(LENGTH), steps = new Float32Array(LENGTH);
+  let last = 0, lastStep = 0, pulse = 0, covered = false, sounding = false, iron = false, close = false;
+  function sever() {
+    pressure.fill(0);
+    steps.fill(0);
+    trace.active = trace.warning = trace.marking = false;
+    trace.marks.length = 0;
+    trace.near = Infinity;
+    covered = sounding = close = false;
+    pulse = 0;
+  }
   const trace = {
     kind: "trace", active: false, marking: false, warning: false, marks: [],
     delay: DELAY, lead: WARNING, head: pt(0, 0, 0), next: pt(0, 0, 0), radius: 0,
@@ -20,26 +30,32 @@ export function makeTrace(g) {
       if (event.type === "step" || event.type === "land") lastStep = event.loud;
     },
     wash() {
-      pressure.fill(0);
+      sever();
       trace.washAt = g.tick;
-      trace.active = false;
-      trace.warning = false;
-      trace.marking = false;
-      trace.marks.length = 0;
-      sounding = false;
     },
     update() {
       const p = g.player, t = g.tick, i = t % LENGTH;
+      if (g.until("sluice") - t === RATE) g.sound("drain", valve, .16, "rail");
       const material = g.space.surface(p), damp = stamp(g, material);
+      // A dry support buys time. Iron cuts the old path away altogether.
+      // He has to put his weight on it. A rail beside him is no shelter.
+      const safe = p.grounded && !p.climbing && material === "rail";
+      if (safe && !iron && trace.marks.length) {
+        g.sound("sever", p, .22, material);
+        sever();
+      }
+      iron = safe;
       const ink = p.grounded && !p.climbing && damp && !g.open("sluice");
       const heavy = ink && material === "crust";
       if (heavy && !trace.broke) g.sound("crack", p, 0.29, "crust");
       trace.broke = heavy;
-      pressure[i] = 0;
+      pressure[i] = steps[i] = 0;
+      pulse = Math.max(lastStep, pulse * Math.exp(-STEP / .23));
       if (ink) {
         x[i] = p.x; y[i] = p.y; z[i] = p.z;
+        steps[i] = lastStep;
         pressure[i] = clamp(0.23 + 0.65 * p.load + (g.running ? 0.31 : 0) +
-          (g.gear.has("felt_wraps") ? 0 : 0.15) + 0.6 * lastStep);
+          (g.gear.has("felt_wraps") ? 0 : 0.15) + 0.6 * pulse);
         // Waiting in one place deepens that print. A stationary player still
         // sees the next crystals in time, without filling the floor with dots.
         if (!trace.marking || lastStep || t - last > 1.45 * RATE) {
@@ -63,14 +79,21 @@ export function makeTrace(g) {
       trace.radius = 0.095 + 0.083 * pressure[at];
       const near = trace.active ? flat(p, trace.head) : Infinity;
       const warn = trace.warning ? flat(p, trace.next) : Infinity;
-      trace.near = Math.min(near, warn);
+      const low = Math.abs(p.y - trace.head.y) < .09;
+      trace.near = Math.min(low ? near : Infinity, Math.abs(p.y - trace.next.y) < .09 ? warn : Infinity);
       if (trace.warning && !covered) g.sound("crystal", trace.next, 0.27, "brine");
       if (trace.active && !sounding) g.sound("split", trace.head, 0.47, "brine");
+      // Its second tread lands where the real sound came from, even if
+      // the player is facing the other way or has stopped walking.
+      if (steps[at]) g.sound("retread", trace.head, .083 + .57 * steps[at], "brine");
+      const urgent = ink && trace.near < .355;
+      if (urgent && !close) g.sound("shear", near < warn ? trace.head : trace.next, .29, "brine");
+      close = urgent;
       covered = trace.warning;
       sounding = trace.active;
       const fright = clamp(1 - trace.near / 0.82) * (ink ? 1 : 0.37);
       p.fear += (fright - p.fear) * (1 - Math.exp(-STEP * (fright > p.fear ? 12 : 1.5)));
-      if (ink && near < trace.radius && Math.abs(p.y - trace.head.y) < 0.09 &&
+      if (ink && near < trace.radius && low &&
           g.space.clear(pt(p.x, p.y + 0.054, p.z), pt(trace.head.x, trace.head.y + 0.054, trace.head.z), 0.008)) {
         g.strike();
       }

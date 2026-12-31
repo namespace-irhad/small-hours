@@ -12,9 +12,11 @@ WASD or arrows move. The mouse turns the view. Hold Shift to run or Space to cro
 
 ## The Standing Sea
 
-The far wedding band frames the smaller ring. The white dry bank holds a light load. Wet salt records where you stand. Look back for your prints and listen for glass. Crystals rise before the split arrives. A little over six seconds in the same patch is too long. Step onto solid iron, take the high timber walk or use the sluice to wash away the tracks.
+The far wedding band frames the smaller ring. The white dry bank holds a light load. Wet salt records where you stand. Look back for your prints and listen for a second set of footsteps. Crystals rise before the split arrives. A little over six seconds in the same patch is too long. Step onto the striped iron to cut the old trail, take the high timber walk or use the sluice to wash away the tracks.
 
 Follow the gap between the broken rails to the two lips of salt. Climb to the altar and take the ring. Even the dry crust cracks under its weight. Turn the wheel on the right, then make for the light where you came in. Another arch lies where the western rail ends. If the first touch tears away the sack, an immediate E can recover it. Keep moving.
+
+Watch the glass gauge beside the outlet or listen for three last drops. A companion holding the wheel can keep the salt washed. Alone, you have eight and a half seconds before it starts recording again. At the upturned boat, follow the red end below the painted hull for a low way through. Climb from the wood beside it to reach the bread on top.
 
 ## The Noon Foundry
 
@@ -37,3 +39,13 @@ The ten-minute night runs on simulation time. Only a successful return banks foo
 Browser checks need Playwright for Node and Chromium. Neither is a game dependency. Expose an existing Playwright via `NODE_PATH`, if necessary. Set `CHROMIUM` to an executable path to use an installed browser, `WIDTH` and `HEIGHT` for viewport size and `SWIFTSHADER=1` for a software WebGL check on a trusted local build. The test opens only a loopback server. Outside the plain `live` launch the checks use the game's existing `?test&manual` clock, advancing `live` between selected `step` pictures. They sample gameplay without teleporting or granting items. `CAPTURE_DIR` writes optional JPEG samples outside the source tree. Software render times do not predict GPU frame rate.
 
 See [the interface](CONTRACT.md) for the optional isolated Hearth integration test and the difference between a tentative pickup and a receipt.
+
+## With Hearth
+
+In a disposable combined checkout follow Hearth's local relay instructions. Use two independent browser profiles on the same loopback origin. The little models in the workbench replace the seals. A trip needs both pins. The keeper owns the shared home.
+
+1. As the keeper, go out alone to the Sea. Pass the broken rail onto the low wooden block just right of centre. Take the bent brass key. Leave by the lit arch. In the burrow open the speaking line with H and host a night. Join from the second profile with its code.
+2. Leave the key in the drawer. Look closely at the hatch from both sides of the room. Its grille should be empty. Select the blue model together and immediately back up to the arch and return. Leave both memories untouched.
+3. At the keeper's hatch select the bent key and sell it. Turn to the hatch in both profiles. Both see the matching bent tooth behind the grille. The little paper receipt, five coins and sale history belong only to the keeper.
+4. Choose the Sea together again. As the visitor, climb the straight route through the ring. Take the small band and stay on the stone. As the keeper, stand still in the wet salt long enough for both strikes. Let the visitor reload the page and enter through the title within the reconnection window. The visitor should still be on the same stone with the ring.
+5. Turn the wheel, cross to the first lit arch and use E to bring the ring home. Both thieves see it in the shared home. The loss of the other sack changes neither the memory nor the guest's sale history. With both pieces recovered, use the round setting to see the shore.

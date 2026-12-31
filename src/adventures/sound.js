@@ -121,6 +121,12 @@ export function score(ctx, run, volume) {
         knock(e, .56, 414, 2.33, { hiss: true, rise: .26 });
         knock(e, .29, 1589, 2.88, { hiss: true, rise: .58 });
         break;
+      case "drain":
+        for (const i of [0, 1, 2]) {
+          knock(e, .13, 869 - i * 187, .46, { after: i * .33, end: 133 });
+          knock(e, .16, 361, .32, { after: i * .33, hiss: true });
+        }
+        break;
       case "iris": case "wick":
         knock(e, .34, 271, .71, { hiss: true });
         knock(e, .122, 142, .97, { end: 83 });
@@ -132,6 +138,21 @@ export function score(ctx, run, volume) {
       case "crystal":
         bell(e, 1404, .049);
         knock(e, .117, 3912, .84, { rise: .27, hiss: true });
+        break;
+      case "retread":
+        knock(e, v * .73, 2079, .187, { hiss: true, q: 1.8 });
+        knock(e, v * .41, 468, .426, { rise: .028, end: 313 });
+        break;
+      case "sever":
+        knock(e, .125, 2012, .39, { end: 132, rise: .019 });
+        knock(e, .182, 1719, .44, { hiss: true });
+        bell(e, 645, .033);
+        break;
+      case "shear":
+        for (let i = 0; i < 3; i++) {
+          knock(e, .086, 661 + 127 * i, .41, { rise: .083, after: .168 * i, end: 1718 + i * 241 });
+          knock(e, .12, 2381, .26, { rise: .068, after: .168 * i, hiss: true });
+        }
         break;
       case "split":
         knock(e, .29, 1204, .83, { hiss: true, q: .4 });
@@ -150,7 +171,17 @@ export function score(ctx, run, volume) {
         knock(e, .136, 207, .91, { end: 49 });
         knock(e, .37, 427, .72, { hiss: true });
         break;
-      case "turn": case "home":
+      case "turn":
+        if (sea) {
+          // A fog signal with the same fifth as the two bells on the door.
+          for (const h of [1, 1.499, 2.003, 2.995]) {
+            knock(e, .125 / h, 94 * h, 3.4, { rise: .259, end: 91 * h });
+            knock(e, .081 / h, 94 * h, 1.93, { after: 1.48, rise: .166, end: 85 * h });
+          }
+          knock(e, .36, 172, 2.73, { hiss: true, rise: .12 });
+        } else bell(e, 357, .116);
+        break;
+      case "home":
         for (const i of [0, 1, 2]) knock(e, .052, 287 * out([0, 7, sea ? 12 : 14][i]),
           1.2, { after: i * .21, rise: .041 });
         break;

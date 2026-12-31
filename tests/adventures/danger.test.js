@@ -44,10 +44,29 @@ test("doubling back through the split rips the sack off, crossing the rail avoid
   assert.equal(a.game.slipped, true);
   assert.equal(a.game.body.hasSack, false);
   s.go(0, 0.66); s.go(-0.37, 0.233); s.go(-0.84, 0.154);
+  assert.equal(b.game.threat.active, false);
+  assert.equal(b.game.threat.warning, false);
+  assert.equal(b.game.threat.marks.length, 0);
   s.wait(8);
   assert.equal(b.game.space.surface(b.game.player), "rail");
   assert.equal(b.game.slipped, false);
   assert.equal(b.game.threat.active, false);
+});
+
+test("the second tread sounds at the original footprint, 6.5 seconds later", () => {
+  const a = start("cellar"), g = a.game, steps = new Map();
+  let echoed = 0;
+  for (let i = 0; i < 14 * RATE; i++) {
+    a.update(STEP, { z: -1 });
+    for (const e of g.events) {
+      if (e.type === "step" && e.surface === "brine") steps.set(g.tick, here(e));
+      if (e.type === "retread") {
+        assert.deepEqual(here(e), steps.get(g.tick - DELAY));
+        echoed++;
+      }
+    }
+  }
+  assert.ok(echoed > 5);
 });
 
 test("a stolen ring also breaks the dry salt underfoot, a light passage leaves no prints", () => {

@@ -3,7 +3,34 @@
 // its temporal history. A small set of mip levels spreads overexposed points
 // in the image. The scene is always linear until this last pass.
 import * as T from "three";
-import { clamp, smooth } from "../measure.js";
+import { clamp, flat, smooth } from "../measure.js";
+
+// The lens catches a glancing reflection from the side of an oncoming cut.
+// A danger behind the player is still legible with the volume turned down.
+// Ignore footprints upstairs or below the deck, and the approach to a
+// player on iron or dry ground where there can be no contact.
+function glance(g, value, dt) {
+  const p = g.player, h = g.threat;
+  let near = null, distance = Infinity;
+  if (h.marking && !g.immune) {
+    if (h.active && Math.abs(p.y - h.head.y) < .09) {
+      near = h.head;
+      distance = flat(p, h.head);
+    }
+    if (h.warning && Math.abs(p.y - h.next.y) < .09 && flat(p, h.next) < distance) {
+      near = h.next;
+      distance = flat(p, h.next);
+    }
+  }
+  const amount = 1 - smooth(.125, .52, distance);
+  const speed = 1 - Math.exp(-dt * (amount > value.z ? 14 : 6));
+  value.z += (amount - value.z) * speed;
+  if (!amount || distance < .001) return;
+  const x = (near.x - p.x) / distance, z = (near.z - p.z) / distance;
+  const s = Math.sin(p.yaw), c = Math.cos(p.yaw);
+  value.x += (x * c - z * s - value.x) * speed;
+  value.y += (-s * x - c * z - value.y) * speed;
+}
 
 export function glass(renderer, scene, eye, g) {
   const floating = renderer.extensions.has("EXT_color_buffer_float");
@@ -18,6 +45,7 @@ export function glass(renderer, scene, eye, g) {
     image: { value: target.texture }, scale: { value: size },
     stops: { value: sea ? 1.17 : 1 }, stamp: { value: 0 }, shade: { value: 0 },
     chill: { value: 0 }, caught: { value: 0 }, sun: { value: 0 },
+    salt: { value: new T.Vector3() },
   };
   const material = new T.ShaderMaterial({
     uniforms: u, depthTest: false, depthWrite: false,
@@ -26,6 +54,7 @@ export function glass(renderer, scene, eye, g) {
     fragmentShader: `varying vec2 vUv;
       uniform sampler2D image;
       uniform vec2 scale;
+      uniform vec3 salt;
       uniform float stops, stamp, shade, chill, caught, sun;
       float speck(vec2 p){
         return fract(52.982 * fract(dot(p,vec2(.06711056, .00583715)) + stamp * .6789)) - .5;
@@ -49,6 +78,15 @@ export function glass(renderer, scene, eye, g) {
         light *= stops * (1. - .22 * far - .08 * chill);
         light += vec3(.55, .23, .081) * sun * .28;
         light *= mix(vec3(1.), vec3(.43, .61, .59), smoothstep(.12, 1.52, far) * chill);
+        if (salt.z > .006) {
+          float edge = max(abs(centre.x), abs(centre.y));
+          float side = smoothstep(-.45, .96, dot(centre, salt.xy));
+          float ray = smoothstep(.76,.996, edge) * side;
+          vec2 cut = abs(fract(uv * scale * vec2(.024,.018) + centre.yx * 5.) - .5);
+          float chip = smoothstep(.32,.49,max(cut.x,cut.y));
+          vec3 cold = vec3(.062,.49,.68);
+          light += cold * (ray * (.28 + chip * .27) + edge * side * .057) * salt.z;
+        }
         gl_FragColor = vec4(max(light, vec3(.00008)), 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -73,6 +111,7 @@ export function glass(renderer, scene, eye, g) {
       u.chill.value = clamp(g.player.fear * 0.62 + (g.pinned ? 0.44 : 0) + (held ? 0.4 : 0));
       u.caught.value = held ? smooth(0, 1.4, g.since) : 0;
       u.sun.value = g.night.day * g.night.day;
+      if (sea) glance(g, u.salt.value, dt);
       renderer.info.reset();
       renderer.setRenderTarget(target);
       renderer.render(scene, eye);

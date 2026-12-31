@@ -156,7 +156,7 @@ export function cargo(kit, root, g, room) {
   }
   const signal = kit.group(root);
   const dot = kit.bare(kit.sea ? 0x99e8ff : 0xffc154, 3.8);
-  const lost = g.level.pickups[0];
+  const lost = g.items.find((it) => it.memory);
   for (let i = 0; i < 11; i++) kit.orb(signal, dot, 0, 0, 0, .00144, 6);
   function update() {
     const now = g.night.clock;
@@ -174,7 +174,9 @@ export function cargo(kit, root, g, room) {
         blob.rotation.set(-Math.PI / 2, it.turn, 0, "YXZ");
       }
     }
-    signal.visible = !g.changed && g.items.some((it) => it.memory && !it.inHand);
+    // The room's light changes for everyone, but a companion's theft is
+    // never the reason your own ring vanishes. Follow it if set down.
+    signal.visible = !!lost && !lost.inHand && !lost.bagged && !lost.away && !lost.flying;
     if (signal.visible) {
       signal.position.set(lost.x, lost.y, lost.z);
       for (let i = 0; i < signal.children.length; i++) {

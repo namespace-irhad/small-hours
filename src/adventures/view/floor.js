@@ -2,7 +2,7 @@
 // brine(). Each shadow below a hoist is the capsule used by shadowWays().
 // A control only repaints a few strips. No scene reads or GPU queries.
 import * as T from "three";
-import { clamp, random } from "../measure.js";
+import { RATE, clamp, random, remaining } from "../measure.js";
 import { brine } from "../places/sea.js";
 import { waterfront, windowLight } from "./tide.js";
 
@@ -94,7 +94,10 @@ const salt = `
   float split = (1. - smoothstep(.055, .28, ridge)) * smoothstep(.19, .59, stone.r);
   float crack = 1. - smoothstep(.018, .134, ridge);
   float fizz = smoothstep(.53, .79, fine.r + .37 * (fibre.g - .5)) * split;
+  float heel = (1. - smoothstep(.042,.172,distance(weight.xy, vWay.xz))) * weight.z;
+  float splinter = (1. - smoothstep(.041, .24, ridge)) * heel;
   vec3 bed = vec3(.96, .925, .863) * white * (1. - .58 * crack - .28 * split);
+  bed *= 1. - .83 * splinter;
   vec3 water = mix(vec3(.002,.021,.043), vec3(.085,.228,.209), grains + .31 * (stone.r - .5));
   water *= (.61 + .37 * field.g + .16 * field.b) * (1. - .7 * crack);
   float foam = (1. - abs(2. * edge - 1.)) * (.37 + 1.37 * fibre.b);
@@ -103,7 +106,7 @@ const salt = `
   diffuseColor.rgb *= field.a;
   float grit = (.3 * stone.g + .42 * fine.g + .24 * fibre.b) * mix(.0031, .00079, wet);
   float relief = grit + (.38 * field.g - .45 * crack - .6 * split) * mix(.0028, .00076, wet);
-  relief += .0016 * (foam + fizz) - .0015 * edge;
+  relief += .0016 * (foam + fizz) - .0015 * edge - .0014 * splinter;
   float polish = mix(.74, .29, wet) + (stone.r - .61) * .24 + .21 * split;`;
 
 const ash = `
@@ -142,11 +145,18 @@ const waterlight = `
   vec3 windows = warmWindows(textureLod(houses, townUV(far), 3.45).rgb);
   float film = wet * field.a * (1. - .6 * split) * (.46 + .85 * breeze);
   totalEmissiveRadiance += (vec3(.003,.016,.021) + vec3(.017,.054,.069) * wash + windows * .38 * wash) * film;
+  totalEmissiveRadiance += (.25 + .74 * wet) * vec3(.018,.128,.213) * splinter;
   if (tide > 0.) {
-    float outwards = distance(vWay.xz, vec2(.346, -1.623));
-    float lap = max(0., 1. - abs(outwards - (1. - tide) * 12.) * 3.4);
-    totalEmissiveRadiance += vec3(.31, .9, .76) * lap * (stone.r + .4);
-    totalEmissiveRadiance += vec3(.05, .12, .18) * smoothstep(.0, .12, tide);
+    float outwards = distance(vWay.xz, tap.xy);
+    float front = outwards - 1.59 * tap.z;
+    float spread = smoothstep(.04, .31, tap.z) * smoothstep(.0,.11,tide);
+    float lap = max(0., 1. - abs(front + .23 * (stone.r - .5)) * 3.4);
+    float crest = .7 + .3 * sin(21. * front + 3.1 * stone.r);
+    float wave = .5 + .5 * sin(outwards * 34. - 8. * t + stone.r * 2. + 1.13 * fine.g);
+    float lace = smoothstep(.74,.96, wave) * (.28 + fine.r) * (.54 + fibre.g);
+    float bubble = (.42 + .81 * fibre.g) * (1. - smoothstep(.01,.29,outwards));
+    totalEmissiveRadiance += vec3(.39,.94,.86) * (.17 + .96 * crest) * lap * (stone.r + .4);
+    totalEmissiveRadiance += vec3(.061,.155,.214) * spread * (.58 + .69 * lace + 4.8 * bubble);
   }`;
 
 const soot = `
@@ -169,11 +179,13 @@ export function makeFloor(kit, root, g) {
   world.generateMipmaps = true;
   world.needsUpdate = true;
   const at = { value: 0 }, tide = { value: 0 };
+  const tap = { value: new T.Vector3() }, weight = { value: new T.Vector3() };
+  const wheel = sea && g.level.controls.find((c) => c.action === "wash");
   const m = kit.own(new T.MeshStandardMaterial({ metalness: sea ? 0.07 : 0.26, roughness: 0.8 }));
   m.customProgramCacheKey = () => sea ? "salt-bed" : "ash-yard";
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, {
-      pits: { value: kit.map }, site: { value: world }, t: at, tide,
+      pits: { value: kit.map }, site: { value: world }, t: at, tide, tap, weight,
       span: { value: new T.Vector2(bounds.x, bounds.z) },
       houses: { value: sea ? waterfront(kit) : null },
     });
@@ -186,7 +198,7 @@ export function makeFloor(kit, root, g) {
         uniform sampler2D site, pits;
         uniform float t, tide;
         uniform vec2 span;
-        ${sea ? "uniform sampler2D houses;" + windowLight : ""}`)
+        ${sea ? "uniform sampler2D houses; uniform vec3 tap, weight;" + windowLight : ""}`)
       .replace("#include <color_fragment>", `#include <color_fragment>
         vec4 field = texture2D(site, .5 + .5 * vWay.xz / span);
         vec4 stone = texture2D(pits, vWay.xz * .86);
@@ -207,7 +219,11 @@ export function makeFloor(kit, root, g) {
   ground.castShadow = false;
   return () => {
     at.value = g.night.clock;
-    tide.value = sea ? clamp((g.until("sluice") - g.tick) / (8.5 * 120)) : 0;
+    if (sea) {
+      tide.value = remaining(g, "sluice");
+      tap.value.set(wheel.x - .044, wheel.z + .412, (g.tick - g.threat.washAt) / RATE);
+      weight.value.set(g.player.x, g.player.z, +g.threat.broke);
+    }
     if (field?.paint()) world.needsUpdate = true;
   };
 }

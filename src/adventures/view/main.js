@@ -4,6 +4,7 @@ import { workshop } from "./craft.js";
 import { night, motes } from "./night.js";
 import { makeFloor } from "./floor.js";
 import { fixtures } from "./fixtures.js";
+import { setting as memorySetting } from "./enamel.js";
 import { shore } from "./shore.js";
 import { works } from "./works.js";
 import { danger } from "./dangers.js";
@@ -68,6 +69,7 @@ export function makeView(state, run) {
   const floor = makeFloor(kit, scene, g);
   const devices = fixtures(kit, setting, scene, g);
   const place = (sea ? shore : works)(kit, setting, scene, g);
+  const remember = memorySetting(kit, setting, g);
   kit.batch(setting);
   const signs = danger(kit, scene, g);
   const air = motes(kit, scene, g);
@@ -143,6 +145,7 @@ export function makeView(state, run) {
     floor();
     devices(dt);
     place(dt);
+    remember();
     signs(camera);
     film.draw(dt, title);
   }

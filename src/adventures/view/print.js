@@ -68,6 +68,44 @@ export function print(w, h, draw, seed = 7, wear = 1) {
   return map;
 }
 
+// Stamp the same device onto both ends of a trip. Its centre is (192, 135).
+export function device({ g, line, circle, roll }, sea, gold) {
+  if (sea) {
+    for (let k = 0; k < 4; k++) {
+      const pts = [];
+      for (let i = 0; i < 53; i++) {
+        const y = 62 + i * 2.6, x = 176 - 13 * k + Math.sin(y * 0.115 + k * 0.65) * 6;
+        pts.push(x + roll() * 3, y + 5 * k);
+      }
+      line(pts, k ? "#70acab" : gold, 6 - k);
+    }
+    g.save();
+    g.translate(236, 132);
+    g.rotate(0.22);
+    line([-30, 34, -30, -35, 30, -35, 30, 34, -30, 34], gold, 9);
+    line([-30, -3, 30, -3], gold, 6);
+    line([0, -35, 0, 34], gold, 5);
+    g.restore();
+    line([100, 201, 284, 201], "#75bab9", 5);
+    for (let k = 0; k < 9; k++) {
+      const x = 155 + roll() * 110;
+      line([x, 207 + 7 * roll(), x + 8 + roll() * 19, 208], gold, 2);
+    }
+  } else {
+    circle(188, 144, 39, "#f5b157");
+    circle(188, 144, 27, gold, 4);
+    for (let i = 0; i < 7; i++) {
+      const a = (i - 3) * 0.45;
+      line([188 + Math.sin(a) * 49, 144 - Math.cos(a) * 49,
+        188 + Math.sin(a) * 78, 144 - Math.cos(a) * 78], gold, 7);
+    }
+    line([103, 157, 129, 186, 177, 196, 209, 196, 248, 180, 283, 151], gold, 10);
+    line([123, 185, 104, 200], gold, 14);
+    circle(265, 200, 7, "#ff9842");
+    circle(282, 181, 4, "#ff9842");
+  }
+}
+
 // The ocean breaks against the *side* of this window. The other die is
 // stamped with seven rays coming out of a pouring spoon.
 export function seal(sea) {
@@ -82,40 +120,7 @@ export function seal(sea) {
       const a = i / 48 * turn;
       circle(192 + 168 * Math.cos(a), 192 + 168 * Math.sin(a), i % 4 ? 1.4 : 2, gold);
     }
-    if (sea) {
-      for (let k = 0; k < 4; k++) {
-        const pts = [];
-        for (let i = 0; i < 53; i++) {
-          const y = 62 + i * 2.6, x = 176 - 13 * k + Math.sin(y * 0.115 + k * 0.65) * 6;
-          pts.push(x + roll() * 3, y + 5 * k);
-        }
-        line(pts, k ? "#70acab" : gold, 6 - k);
-      }
-      g.save();
-      g.translate(236, 132);
-      g.rotate(0.22);
-      line([-30, 34, -30, -35, 30, -35, 30, 34, -30, 34], gold, 9);
-      line([-30, -3, 30, -3], gold, 6);
-      line([0, -35, 0, 34], gold, 5);
-      g.restore();
-      line([100, 201, 284, 201], "#75bab9", 5);
-      for (let k = 0; k < 9; k++) {
-        const x = 155 + roll() * 110;
-        line([x, 207 + 7 * roll(), x + 8 + roll() * 19, 208], gold, 2);
-      }
-    } else {
-      circle(188, 144, 39, "#f5b157");
-      circle(188, 144, 27, gold, 4);
-      for (let i = 0; i < 7; i++) {
-        const a = (i - 3) * 0.45;
-        line([188 + Math.sin(a) * 49, 144 - Math.cos(a) * 49,
-          188 + Math.sin(a) * 78, 144 - Math.cos(a) * 78], gold, 7);
-      }
-      line([103, 157, 129, 186, 177, 196, 209, 196, 248, 180, 283, 151], gold, 10);
-      line([123, 185, 104, 200], gold, 14);
-      circle(265, 200, 7, "#ff9842");
-      circle(282, 181, 4, "#ff9842");
-    }
+    device({ g, line, circle, roll }, sea, gold);
     letters(sea ? "STANDING" : "NOON", 192, 254, 32, gold);
     letters(sea ? "SEA" : "FOUNDRY", 192, 290, sea ? 36 : 30, gold);
     line([169, 310, 214, 310], "#bc8543", 4);

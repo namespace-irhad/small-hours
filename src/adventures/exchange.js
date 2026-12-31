@@ -1,10 +1,9 @@
 // JSON in, JSON out. No transport, player profiles or wallet here. A host can
 // pass the shared controls and claims to a reconnecting player. Only an actor
 // who actually owns a pickup may bank it. No network message grants a result.
-import { RATE, clamp, finite, here } from "./measure.js";
+import { RATE, clamp, finite, here, span } from "./measure.js";
 import { carry, entry, loseClaim } from "./sack.js";
 
-const names = { sluice: 8.5, iris: 17, wick: 15 };
 const validActor = (a) => typeof a === "string" && /^[a-zA-Z0-9_.:-]{1,96}$/.test(a);
 const validTick = (t) => Number.isSafeInteger(t) && t >= 0 && t <= 600 * RATE;
 const first = (a, b) => a.tick < b.tick || (a.tick === b.tick && a.actorId < b.actorId);
@@ -38,7 +37,7 @@ export function exchange(g, actorId, onEvent, world) {
       if (!levers.has(e.name)) return false;
       const before = controls.get(e.name);
       if (before && !first(before, e)) return false;
-      const until = e.closed ? e.tick : e.tick + names[e.name] * RATE;
+      const until = e.closed ? e.tick : e.tick + span[e.name] * RATE;
       const was = g.open(e.name);
       controls.set(e.name, { tick: e.tick, actorId: e.actorId, until });
       if (!was && g.open(e.name)) {
