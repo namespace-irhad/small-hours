@@ -4,6 +4,7 @@
 // The journey contributes only what can stand on the current landing.
 import { Group, MathUtils } from "three";
 import { createStash } from "../stash.js";
+import { finishPacking } from "./travel-bag.js";
 import { settler } from "../settle.js";
 
 function landings(g) {
@@ -52,5 +53,5 @@ export function wornBag(root, state, g, food) {
     }
   };
   pack.arrange = dt => pack.update(dt, view, g.night.clock);
-  return pack;
+  return finishPacking(pack, g, food);
 }

@@ -85,6 +85,11 @@ async function crossing(t) {
   assert.equal((await a.profile()).coins, 5);
   assert.deepEqual(await b.profile(), guestBefore);
   assert.deepEqual(await a.home(), await b.home());
+  await a.page.locator("[data-action=panel][data-id=gear]").click();
+  await a.page.locator("[data-action=inspect-gear][data-id=cord]").click();
+  await a.page.locator("[data-action=wind][data-id=coins]").click();
+  assert.equal((await a.profile()).coins, 2);
+  assert.equal((await a.profile()).cord, true);
   await a.key("Escape");
   await a.locked();
   await advance(12);
@@ -93,6 +98,11 @@ async function crossing(t) {
   await advance(6);
   assert.deepEqual(await b.profile(), guestBefore);
   assert.deepEqual((await b.home()).soldIds, ["brass_key"]);
+  await b.face([1.597, .237, 3.878]);
+  await advance(6);
+  await b.draw("echo-after-rejoin");
+  assert.ok(await b.read(() => thief.hearth.object.getObjectByName("the wrong side").visible));
+  assert.equal(await b.read(() => thief.hearth.object.getObjectByName("Change on the tray").visible), false);
   await a.aim(-1.466, .01);
   await a.down("s");
   await advance(248);
@@ -109,6 +119,11 @@ async function crossing(t) {
   // The keeper is caught out on the flats. The other carrier can still
   // bring back the ring. Both see the same revision at the end.
   await keeper.go(0, 1.18);
+  await a.key("f");
+  await advance(6);
+  assert.ok(await a.read(() => thief.hearth.model.cord === "lit" &&
+    thief.adventures.root.getObjectByName("The way back").visible));
+  assert.equal(await b.read(() => !!thief.adventures.root.getObjectByName("The way back")), false);
   await visitor.go(0, -1.51);
   await visitor.use("tide_ring");
   await visitor.go(.24, -1.55);
@@ -117,6 +132,7 @@ async function crossing(t) {
   await visitor.escape();
   await advance(145);
   assert.equal((await a.profile()).voyages.at(-1).result, "caught");
+  assert.equal((await a.profile()).cord, undefined);
   assert.deepEqual((await a.home()).clues, ["tide_ring"]);
   assert.deepEqual(await a.home(), await b.home());
   await pin(b, "lens");
@@ -125,6 +141,11 @@ async function crossing(t) {
   assert.equal((await b.status()).projection, 0);
   assert.equal((await a.home()).storyRevision, 2);
   assert.deepEqual((await b.profile()).home.clues, []);
+  await advance(42);
+  await b.draw("lift");
+  const moving = await b.read(() => thief.hearth.object.getObjectByName("Tide ring").position.x);
+  assert.ok(moving > -.116 && moving < 0, "ring should be on the arm · " + moving);
+  await advance(142);
   console.log("Keeper caught, visitor carried the ring");
 
   await t.leaveFor("attic");
@@ -155,13 +176,20 @@ async function crossing(t) {
   assert.deepEqual((await a.profile()).home.clues, ["tide_ring", "sun_crumb"]);
   await b.aim(2.77, .06);
   await pin(a, "lens");
-  await advance(138);
+  await advance(246);
   await a.aim(Math.PI, .08);
   const times = await both(async (c) => (await c.status()).projection);
   assert.ok(times[0] > 8 && times[0] === times[1]);
   assert.equal((await a.home()).storyRevision, 4);
   assert.deepEqual(await a.home(), await b.home());
   console.log("Two pieces fitted", await a.draw("memory", 2));
+  for (const name of ["Tide ring", "Crumb of sun"]) {
+    const item = await a.read(id => {
+      const o = thief.hearth.object.getObjectByName(id);
+      return [o.visible, o.position.x, o.position.y, o.rotation.x];
+    }, name);
+    assert.deepEqual(item, [true, 0, 0, 0]);
+  }
   await drop(a, 2);
   await advance(24);
   assert.deepEqual(await a.home(), await b.home());

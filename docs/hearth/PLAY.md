@@ -103,4 +103,4 @@ If a second grab ends one thief’s night, listen for the spill. Look for the se
 
 ### The other two models
 
-In a [combined checkout](INTEGRATION.md), the blue watch leads to The Standing Sea. The melting sun leads to The Noon Foundry. Look for two missing settings in the round brass case below the drawing. Bring the impressions through the arch alive. Look at the case and use **E** once for each recovered piece. When both are fitted, the shutter can be lifted again. The keeper saves the room for future nights. The same journey works solo.
+In a [combined checkout](INTEGRATION.md), the blue watch leads to The Standing Sea. The melting sun leads to The Noon Foundry. Look for two missing settings in the round brass case below the drawing. Bring the impressions through the arch alive. They rest in bottle caps on either side of the watch. Look at the case and use **E** once for each recovered piece. Stay by the table as the brass rulers unfold. When both are fitted, either player can lift the shutter again with **E**. The keeper saves the room for future nights. The same journey works solo.

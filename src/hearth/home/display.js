@@ -8,6 +8,7 @@ import { pinLight } from "./glint.js";
 import { openPockets } from "./pocket.js";
 import { tracks } from "./traces.js";
 import { aperture, lint } from "./optics.js";
+import { MEMORY_SECONDS } from "../wire.js";
 
 // Four lamps is the house's shader contract. Borrow them for the exposure of
 // this room only. Restore every lamp before the house's next visibility pass.
@@ -107,6 +108,7 @@ function room(state, coat) {
       const levels = build(clock, model.online, company);
       const lightOnWall = aperture(model.projection);
       coat.glints.set(levels[0], levels[1], levels[2], lightOnWall);
+      coat.tide.value = MEMORY_SECONDS - model.projection;
       draught(clock, lightOnWall, state.renderer.domElement.height);
       pins(clock);
       shelf(model, clock);

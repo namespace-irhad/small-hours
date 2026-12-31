@@ -69,6 +69,7 @@ async function check(page, output) {
   assert.deepEqual((await model()).home.seated, ["tide_ring"]);
   assert.equal((await model()).projection, 0);
   await c.aim(Math.PI, .068);
+  await c.time(1.62);
   await picture("partial");
 
   await through("attic");
@@ -86,7 +87,7 @@ async function check(page, output) {
   assert.equal((await model()).projection, 0);
   await touch("lens");
   await c.aim(Math.PI, .068);
-  await c.time(1.47);
+  await c.time(2.12);
   const both = await model();
   assert.ok(both.projection > 8);
   assert.equal(both.home.storyRevision, 4);

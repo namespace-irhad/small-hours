@@ -58,12 +58,14 @@ export function fitWornBag(checkout) {
   const kit = "export function travellingBag(kit, root, state, g, food) {";
   const entry = "export function travellingBag(root, state, g, food) {";
   const newer = away.includes(kit);
-  const worn = home.includes("travelling(root, controls, g, props)");
+  const worn = home.includes("travelling(root, controls, g, props");
+  const mounted = home.includes("travelling(root, controls, g, props, adapters)") &&
+    away.includes("import { site }") && newer;
   let bag = away;
   if (newer || worn) {
     if (!existsSync(join(checkout, "src/hearth/travel-bag.js"))) throw Error("Use a Hearth ref with the paired fittings bridge.");
     const head = newer ? kit : entry;
-    const args = newer ? "kit, root, state, g, food, fittings" : "null, root, state, g, food";
+    const args = newer ? "kit, root, state, g, food, fittings" + (mounted ? ", site" : "") : "null, root, state, g, food";
     bag = replace(away, head, 'import { openTravelBag } from "../../hearth/travel-bag.js";\n' + head +
       "\n  const sewn = openTravelBag(" + args + ");\n  if (sewn) return sewn;");
   }

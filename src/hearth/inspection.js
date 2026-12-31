@@ -2,7 +2,7 @@
 // Keep the camera, heap, pickup poses and temporary props on their own actor.
 import * as T from "three";
 import { travellingBag } from "hearth:travel";
-import { benchFor } from "./travel-bag.js";
+import { benchFor, finishPacking } from "./travel-bag.js";
 import { asset } from "../render/load.js";
 import { createStash } from "../stash.js";
 import mouthModel from "hearth:mouth";
@@ -123,7 +123,7 @@ export async function inspection(state, source, hands, root) {
         const kit = benchFor(scene.parent);
         // If a developer assembled the older cuts by hand and skipped the
         // compatibility step, a visitor still has working hands and cloth.
-        if (!kit && sack.travelling) pack = sack.travelling(travel, input, g, food);
+        if (!kit && sack.travelling) pack = finishPacking(sack.travelling(travel, input, g, food), g, food);
         else pack = travellingBag(kit, travel, viewer, kit ? g : { ...g, gear: new Set() }, food);
       } else pack = travellingBag(travel, viewer, g, food);
       airborne = [...g.items, g.crumb];
@@ -195,6 +195,7 @@ export async function inspection(state, source, hands, root) {
       state.stash = pack;
       hands.update(dt, camera, game, clock, food);
     } finally { state.stash = own; }
+    if (pack !== sack && pack !== folded) pack.contents?.();
     return 1 - pack.open;
   }
 

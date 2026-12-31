@@ -1,6 +1,42 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { passage } from "../../src/hearth/passage.js";
+import { finishPacking, openTravelBag, benchFor } from "../../src/hearth/travel-bag.js";
+import { Object3D } from "three";
+
+test("one packing step per frame, with the measured objects still inside after the hand pass", () => {
+  const wax = new Object3D(), key = new Object3D();
+  const food = new Map([["wax", wax], ["key", key]]);
+  const g = { player: { act: { kind: "out", item: { name: "key" } } } };
+  let count = 0;
+  const bag = { nest: new Object3D(), near: [wax, key], arrange() { count++; } };
+  const root = { isScene: true }, kit = {}, site = () => ({}), fittings = () => {};
+  const stash = { travelling(r, input, game, items, adapters) {
+    assert.equal(game, g);
+    assert.equal(items, food);
+    assert.deepEqual(adapters, { site, kit, fittings });
+    return bag;
+  } };
+  const pack = openTravelBag(kit, root, { stash }, g, food, fittings, site);
+  assert.equal(benchFor(root), kit);
+  const fitted = pack.contents;
+  assert.equal(finishPacking(pack, g, food).contents, fitted);
+  wax.position.set(.07, .16, -.11);
+  wax.scale.setScalar(.38);
+  pack.arrange(.05);
+  wax.visible = false;
+  wax.position.set(0, 0, 0);
+  wax.scale.setScalar(1);
+  key.position.y = .33;
+  pack.contents();
+  assert.ok(wax.visible && wax.scale.x === .38 && wax.position.y === .16);
+  assert.equal(key.position.y, .33);
+  pack.nest.visible = wax.visible = false;
+  pack.arrange(.05);
+  pack.contents();
+  assert.equal(wax.visible, false);
+  assert.equal(count, 2);
+});
 
 function setup() {
   let current, receipt = null, paid = 0;

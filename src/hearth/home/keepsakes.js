@@ -3,6 +3,7 @@ import { aperture, project } from "./optics.js";
 import { workshop, HALF, PI, TURN, brass, bronze, iron, silver, cord, linen, tar } from "./workshop.js";
 import { coin, key } from "./pieces.js";
 import { counter } from "./counter.js";
+import { dial } from "./dial.js";
 import { paper, shore, slate } from "./prints.js";
 import { teaForTwo } from "./salvage.js";
 import { cabinet } from "./cabinet.js";
@@ -207,33 +208,8 @@ function drawing(shop) {
     const a = i * TURN / 36, h = i % 3 ? 0.055 : 0.05;
     lens.rod([Math.cos(a) * h, Math.sin(a) * h, 0.016], [Math.cos(a) * 0.058, Math.sin(a) * 0.058, 0.016], 0.0007, brass, "metal", 0.0009, 4);
   }
-  const glass = (color) => new T.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.46, roughness: 0.24, metalness: 0.27 });
-  const ring = new T.Mesh(new T.TorusGeometry(0.044, 0.004, 8, 42), glass(0x44aaaf));
-  const sun = new T.Mesh(new T.IcosahedronGeometry(0.016, 1), glass(0xffae37));
-  lens.add(ring); lens.add(sun);
-  const arm = new T.Group();
-  const handle = new T.Mesh(new T.CylinderGeometry(0.0026, 0.0021, 0.028, 7), glass(0x91521f));
-  handle.position.y = 0.014;
-  const thumb = new T.Mesh(new T.SphereGeometry(0.007, 9, 6), glass(0xb43e1c));
-  thumb.position.y = 0.028;
-  arm.add(handle, thumb);
-  lens.add(arm, [0.061, -0.018, 0.01]);
-  const objects = [["tide_ring", ring, -0.116], ["sun_crumb", sun, 0.116]];
-  return ({ home, projection }) => {
-    const intensity = projectShore(projection);
-    arm.rotation.z = -0.81 - intensity * 1.4;
-    for (const [id, item, x] of objects) {
-      item.visible = home.clues.includes(id);
-      const fitted = home.seated.includes(id);
-      if (fitted) item.position.set(0, 0, 0.021);
-      else {
-        const y = (item === ring ? 0.074 : 0.085) - 0.133;
-        item.position.set(x, Math.cos(0.29) * y - 0.015 * Math.sin(0.29), 0.015 * Math.cos(0.29) + y * Math.sin(0.29));
-      }
-      item.rotation.x = fitted ? 0 : 0.29 - HALF;
-      item.material.emissiveIntensity = 0.25 + 1.58 * intensity;
-    }
-  };
+  const set = dial(lens, b);
+  return ({ home, projection, watch }) => set(home, watch, projectShore(projection));
 }
 
 export function keepsakes(shop, coat) {

@@ -68,8 +68,10 @@ function instruments({ ctx, ears, play }) {
       const start = name === "wind" ? 660 : 988;
       brass(start, .016, .009, .63, output);
       brass(name === "wind" ? 988 : 660, .012, .09, .58, output);
-    } else if (name === "seat") brass(864, 0.016, 0.094, 1.18, output);
-    else if (name === "join" || name === "leave") {
+    } else if (name === "seat") {
+      brass(864, .016, .094, 1.18, output);
+      brass(1296, .013, .82, .7, output);
+    } else if (name === "join" || name === "leave") {
       brass(830, 0.017, 0, 0.77, output);
       brass(name === "join" ? 1246 : 622, 0.013, 0.18, 0.93, output);
     }

@@ -5,6 +5,7 @@ import { focus, renderBody, shoeDust, spawn, walkDen } from "./den.js";
 import { handleFind, houseFinds, houseReceipt, stepThief, traveller } from "./house-run.js";
 import { displays } from "./home/display.js";
 import { underEye } from "./home/shelves.js";
+import { winding } from "./home/dial.js";
 import { denFloor } from "./home/surface.js";
 import { clearGround } from "./scatter.js";
 import { smallSounds } from "./home/small-sounds.js";
@@ -42,7 +43,7 @@ export function createHearth(state, ask, clear) {
     }),
   });
   const model = {
-    planMarks: {},
+    planMarks: {}, watch: winding(),
     mode: "title", menu: false, projection: 0, focus: null, routes: ["house"],
     line, online: false, votes: {}, countdown: 0, finds: [], cargo: [],
     get profile() { return book.profile; },
@@ -66,8 +67,10 @@ export function createHearth(state, ask, clear) {
   function apply(action) {
     const result = book.apply(action);
     if (!result.ok) note(result.why);
-    if (!model.online) room = publicHome(book.profile);
-    else if (result.ok && ["buy", "equip", "sell"].includes(action.type)) line.refresh();
+    if (!model.online) {
+      room = publicHome(book.profile);
+      if (result.ok && action.type === "seat") model.watch.press(room.seated.at(-1));
+    } else if (result.ok && ["buy", "equip", "sell"].includes(action.type)) line.refresh();
     return result;
   }
 
@@ -82,6 +85,7 @@ export function createHearth(state, ask, clear) {
 
   function home() {
     call.clear();
+    model.watch.reset();
     paper.close();
     cord.clear();
     desk.close(false);
@@ -262,6 +266,9 @@ export function createHearth(state, ask, clear) {
 
   function receiveRoom(snapshot) {
     const story = readStory(snapshot.home);
+    if (pictures && model.mode === "home") {
+      for (const id of story.seated) if (!room.seated.includes(id)) model.watch.press(id);
+    } else model.watch.reset();
     room = { ...story, ...readDecor(snapshot.home) };
     // The keeper writes recovered pieces. A visitor sees exactly this room
     // until leaving, without ever importing it into their personal save.
@@ -360,6 +367,7 @@ export function createHearth(state, ask, clear) {
       return false;
     }
     left -= dt;
+    if (model.mode === "home") model.watch.advance(dt);
     if (model.menu) Object.assign(w, IDLE, { yaw: input.yaw, pitch: input.pitch });
     if (model.online) {
       call.update(dt);

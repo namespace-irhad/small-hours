@@ -18,7 +18,7 @@ export function random(seed) {
   };
 }
 
-function surface(maps, key, lights, bounce) {
+function surface(maps, key, lights, bounce, tide) {
   const metal = key === "metal", wax = key === "wax", plain = metal || wax || key === "paint";
   const source = plain ? maps.misc : maps[key];
   const material = new T.MeshStandardMaterial({
@@ -32,11 +32,12 @@ function surface(maps, key, lights, bounce) {
     shader.uniforms.uCloth = shared.uGrain;
     shader.uniforms.uGlints = lights;
     shader.uniforms.uPocket = bounce;
+    shader.uniforms.uTide = tide;
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vTimber;")
       .replace("#include <project_vertex>", "#include <project_vertex>\nvTimber=(modelMatrix*vec4(transformed,1.)).xyz;");
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nuniform sampler2D uCloth; uniform vec4 uGlints; uniform float uPocket; varying vec3 vTimber;")
+      .replace("#include <common>", "#include <common>\nuniform sampler2D uCloth; uniform vec4 uGlints; uniform float uPocket, uTide; varying vec3 vTimber;")
       .replace("#include <roughnessmap_fragment>", `
         vec3 detail = texture2D(normalMap, vNormalMapUv).rgb;
         vec3 fibre = texture2D(uCloth, vNormalMapUv * 4.).rgb;
@@ -62,6 +63,18 @@ function surface(maps, key, lights, bounce) {
         fill += vec3(.87,.383,.142) * warm * (.78 + .22*worldN.y);
         vec3 imageD = vTimber-vec3(.79,.29,4.681);
         fill += vec3(.008,.036,.052)*uGlints.w/(.045+dot(imageD,imageD));
+        // The same breaker as the sound in the room. Inside the beam
+        // a few travelling caustics spill off the picture along the wood.
+        if (uGlints.w > .005) {
+          vec2 q = vec2(33.*imageD.x + 11.*imageD.z,69.*imageD.y-46.*imageD.z);
+          q.x += 1.15*sin(q.y*.29 + .65*uTide);
+          q.y += 1.32*sin(q.x*.61-.86*uTide);
+          float wave = .55*sin(q.y-uTide*2.)+.45*sin(q.x+q.y*.57+1.36*uTide);
+          float ridge = 1.-smoothstep(.006,.162,abs(wave));
+          float flood = (.69-.31*cos(uTide*1.94))*(.27+.73*ridge);
+          float facing = clamp(.45+.42*worldN.y+.18*worldN.z, .15, 1.);
+          fill += vec3(.023,.081,.102)*uGlints.w*flood*facing/(.065+dot(imageD,imageD));
+        }
         float edge = min(min(vTimber.x+.11,1.69-vTimber.x),min(vTimber.z-3.22,4.75-vTimber.z));
         fill *= .56 + .44 * smoothstep(.0,.09,edge);
         // Moon through the two skewed muntins. Trace back to the little
@@ -148,12 +161,13 @@ const cut = (() => {
 export function coats(maps, pocket = 0) {
   const materials = new Map();
   const lights = { value: new T.Vector4(1, 1, 1, 0) };
-  const bounce = { value: pocket };
+  const bounce = { value: pocket }, tide = { value: 0 };
   const coat = (name) => {
-    if (!materials.has(name)) materials.set(name, surface(maps, name, lights, bounce));
+    if (!materials.has(name)) materials.set(name, surface(maps, name, lights, bounce, tide));
     return materials.get(name);
   };
   coat.glints = lights.value;
+  coat.tide = tide;
   return coat;
 }
 

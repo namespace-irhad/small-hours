@@ -1,10 +1,38 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { Vector3 } from "three";
 import { THIEF } from "../../src/layout.js";
 import { FLOOR, FURNITURE, STATIONS, focus, renderBody, shoeDust, spawn, walkDen } from "../../src/hearth/den.js";
 import { SHELF, HOOK, underEye } from "../../src/hearth/home/shelves.js";
 import { IDLE, controls, wish } from "../../src/hearth/input.js";
 import { company } from "../../src/hearth/hints.js";
+import { followSetting, hinges, winding } from "../../src/hearth/home/dial.js";
+
+test("the folding links keep their length and lift each setting clear of the watch", () => {
+  const p = new Vector3(), right = new Vector3(1, 0, 0);
+  const arm = Array.from({ length: 5 }, () => new Vector3());
+  for (const i of [0, 1]) for (let tick = 0; tick <= 120; tick++) {
+    const t = tick / 120, angle = followSetting(i, t, p);
+    if (t > .4 && t < .78) assert.ok(p.z > .06);
+    const low = i ? .016 : .004 + .044 * Math.abs(Math.cos(angle - .29));
+    assert.ok(p.applyAxisAngle(right, -.29).y + .133 - low >= .0689);
+    hinges(i, t, arm);
+    for (let j = 1; j <= 4; j++)
+      assert.ok(Math.abs(arm[j].distanceTo(arm[j-1]) - .046) < 1e-6);
+  }
+  for (const i of [0, 1]) {
+    const watch = winding();
+    const ids = ["tide_ring", "sun_crumb"];
+    watch.press(ids[i]);
+    watch.press(ids[1-i]);
+    watch.advance(.43);
+    assert.ok(watch.progress(i) > .5 && watch.progress(1-i) < 0);
+    watch.advance(.59);
+    assert.ok(watch.progress(i) > 1 && watch.progress(1-i) > 0);
+    watch.reset();
+    assert.ok(watch.progress(0) > 1 && watch.progress(1) > 1);
+  }
+});
 
 test("the drawer gives the right find from both heights and only for its owner", () => {
   const p = { x: 1.02, z: 4.197 };

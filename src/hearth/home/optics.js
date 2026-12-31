@@ -5,7 +5,7 @@ import { shore } from "./prints.js";
 
 export function aperture(left) {
   const elapsed = MEMORY_SECONDS - left;
-  return T.MathUtils.smoothstep(elapsed, 0.09, 1.3) * T.MathUtils.smoothstep(left, 0, 1.68);
+  return T.MathUtils.smoothstep(elapsed, .71, 1.86) * T.MathUtils.smoothstep(left, 0, 1.68);
 }
 
 // Project between two actual openings. The near one is the pinhole in the
