@@ -4,9 +4,10 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "hearth": "node server/relay.js",
     "test:hearth": "node --test test/hearth/*.test.js",
     "build": "ROOMS=walls=rooms/walls,hall=rooms/hall,pantry=rooms/pantry,bedroom=rooms/bedroom node scripts/build.cjs src/main.js src/game.html Small-Hours.html"
   },
-  "dependencies": { "three": "0.188.0" },
+  "dependencies": { "three": "0.188.0", "ws": "8.23.4" },
   "devDependencies": { "esbuild": "0.28.2" }
 }

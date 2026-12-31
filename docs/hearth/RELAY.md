@@ -1,0 +1,38 @@
+# Two hooks, one wick
+
+The optional relay and the single-page game run on the same computer. There is no hosted component. The page makes no connection to play a solo night.
+
+## Run locally
+
+Use Node 24 with npm. From the repository root run these commands.
+
+```sh
+npm ci
+npm run build
+npm run hearth
+```
+
+Open `http://127.0.0.1:4343/` in a current WebGL 2 browser. For two machines on one trusted network, run the server with `HOST=0.0.0.0 PORT=4343 npm run hearth`. Both players open the host computer's LAN address in place of 127.0.0.1. Anyone with access to that network and a room code can occupy the guest hook. The default listener is loopback. This is a small self-hosted game for friends. The relay uses plain HTTP, no account system or public directory. Stop it with Ctrl+C. The running process holds room state in memory.
+
+Saves belong to the current browser origin. A local file, localhost, 127.0.0.1 and a LAN address can each have their own drawer. Test with two separate browser contexts to give both players independent saves.
+
+## Who decides
+
+- The first thief owns the burrow. The server issues a six-character invitation and a different private return key for each seat. A replacement socket needs the key for the same room and takes that seat. The public code cannot resume somebody else's run.
+- Each client submits bounded input, a monotonically increasing sequence and the current run token. Unknown runs, stale controls and out-of-reach interactions do nothing. If input stops, held controls release after half a second. A short press survives exactly one simulation tick.
+- The selection needs matching pins from all connected thieves. Either can unpin during the short departure interval. The owner supplies the home story and the visible sale history. The relay freezes both and each thief's own loadout for that run. The page alone handles its inventory, cash and recipes. The relay never copies these values between devices. Each browser is trusted for its own equipment and home save.
+- The relay simulates 120 fixed steps per second. A house frame contains the changed words of both Blood records from the last frame **sent to that observer**, including the clock, pursuit, sacks, ground marks and the state of the food. The rate is 20 pictures per second. A new connection starts from zero. The page can display the latest local look direction immediately.
+- Both bodies start a tick with the same world. The server locks food at reach and resolves simultaneous hands in seat order. Deposits are serialized against the same cloth orders. Both listeners hear either thief. Each giant retains the more urgent perception and commits one next state. Grabs, the jar, sacks and the opportunity to escape remain personal. While the fist closes, its single target goes through the native sequence. A second grab ends that thief's night. One survivor can still return.
+- The wick works when both active thieves are sheltered. It brings home their own finds. If a sack is left in the house its lining stays behind. A delivered mouthful belongs to the thief who carried it. Both see the shared supper and Blood order bonuses. A co-op night does not replace a personal house record.
+- A completed trip produces one sealed receipt, only for its owner. The browser acknowledges the token after a successful ledger write. Unacknowledged slips are delivered again on reconnect. No new departure while a connected thief has an unacknowledged slip. Acknowledging the same slip twice never produces a second reward.
+- A dropped connection leaves an idle thief in the world for up to 60 seconds with a partner. A lone disconnected party pauses. Return keys, undelivered slips and the home last for up to three minutes after disconnect. A voluntary departure gives up the unfinished trip. When the keeper leaves, a visitor can still finish and acknowledge a return. No permanent online save or cross-device recovery is promised.
+- Only the page at `/` or `/Small-Hours.html` and the same-origin WebSocket at `/hearth` are served. The relay accepts up to 12 rooms. Incoming JSON is limited to 4 KiB per message. It never needs access to the parent directory's HTTP contents, other browser storage, the repository's Git credentials or outside services.
+
+## Reproduce the rule checks
+
+```sh
+npm run test:hearth
+node scripts/hearth-pressure.mjs
+```
+
+The first command includes a real socket pair against an ephemeral loopback port, room isolation, wrong origins, a clock-controlled complete out-and-back, contested wax and food, re-entry, late join and private redelivery. The second runs a fixed input trip and measures CPU time per server tick plus the on-wire JSON payload per observer. This excludes HTTP, TCP and WebSocket framing and says nothing about graphics performance.
