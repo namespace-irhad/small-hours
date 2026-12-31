@@ -17,6 +17,16 @@ Open [Small Hours](http://127.0.0.1:4343/) in a desktop browser with WebGL 2. Th
 * Retrace the path into the wall. Look at the bedroom candle from close by and hold E. A successful outing adds finds to your lining. Nothing sells by itself. If you lose the night, your unprotected finds go with it. Previously stored goods, coins and gear stay safe.
 * Use [the original game](http://127.0.0.1:4343/?classic) to bypass the workbench entirely.
 
+### Packing the lining
+
+Use **I** to inspect your lining. During a heist the clock keeps running. Tab still handles food. At home **I** or Tab opens both the 5 × 3 lining and the 7 × 5 drawer. The small one takes 120 g, the large one 900 g. Look at the drawers beside the brass hatch and press E for the same inspection.
+
+* Pick a piece to inspect its pattern, mass, price and use. Drag it to a free stitch or pick the destination with a second click. R turns a long piece for the next placement. Shift-click quickly transfers a whole stack.
+* Set the quantity with + or −, then pick a destination for a split. Drop one stack on another of the same kind to combine them. Pinned and unpinned pieces stack separately. Stow all empties the lining before departure. If the drawer is full, make some room at the hatch first.
+* Press E at the round grille to sell a chosen quantity or buy a fitting. Pinned pieces cannot be sold or consumed as parts. Each sale earns stamped coins and a receipt. Choose between paying the full price and supplying two parts with a smaller fee. A meal from a successful food run is worth up to two coins toward a purchase. The last coin must always be paid.
+* Choose two fittings by the bed. Felt wraps soften ordinary footfalls at a cost to running grip. A false bottom protects a single small find if caught. A climbing spool rigs a line at the kitchen table. Fittings stay yours.
+* Press Escape to return the pointer to the game. Each grid has a keyboard stop. Use Tab to choose a grid, arrow keys to find a piece or a place, then Enter to select it.
+
 ## Repeatable checks
 
 ```sh
@@ -30,4 +40,4 @@ For the browser test, also install Python Playwright with Chromium. Start the lo
 python3 test/hearth/browser.py --browser /usr/bin/chromium
 ```
 
-The test opens the generated HTML through the server. It enters with the keyboard, disconnects the network after the initial page load, walks out and back, and checks both records. It uses the existing manual game clock, precise look angles and real keyboard inputs. Supply `--out /tmp/hearth-views` for optional pictures. The software WebGL driver is suitable for checking rendering and state, not physical GPU timing.
+The test opens the generated HTML through the server. It enters with the keyboard, disconnects the network after the initial page load, walks out and back, checks both records, transfers wax, pins it and sells it at the grille. It uses the existing manual game clock, precise look angles and real keyboard inputs. Supply `--out /tmp/hearth-views` for optional pictures. The software WebGL driver can check rendering and state. Physical GPU timing requires a separate measurement.

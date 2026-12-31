@@ -100,9 +100,29 @@ def solo(browser, options):
     assert p.get("m.mode === 'home' && m.profile.stock.lining[0].itemId === 'wax' && m.profile.coins === 0")
     assert p.get("m.profile.wins.house === 1 && s.night.record.nights === 1")
     assert p.get("JSON.parse(localStorage.getItem('thief-hearth')).voyages[0].result === 'home'")
+    p.page.keyboard.press("i")
+    p.page.locator("[data-from=lining][data-slot='0']").click(modifiers=["Shift"])
+    assert p.get("m.profile.stock.drawer[0].itemId === 'wax' && m.menu && s.title.mode === 'play'")
+    p.page.locator("[data-action=pin]").click()
+    p.page.keyboard.press("Escape")
+    assert p.get("!m.menu && s.title.mode === 'play' && m.profile.stock.drawer[0].kept")
+    p.walk(124, "w", -1.466, .01)
+    p.walk(20)
+    assert p.get("m.focus === 'hatch'")
+    if options.out:
+        p.draw("buyer")
+    p.walk(1, "e")
+    assert p.page.locator("[data-action=sell]").is_disabled()
+    p.page.locator("[data-action=pin]").click()
+    p.page.locator("[data-action=sell]").click()
+    assert p.get("m.profile.sales === 1 && m.profile.coins === 1 && !m.profile.stock.drawer.some(Boolean)")
+    assert p.get("JSON.parse(localStorage.getItem('thief-hearth')).receipts[0].itemId === 'wax'")
+    p.page.locator("[data-action=panel][data-id=book]").click()
+    assert p.page.get_by_text("No. 001").count() == 1
+    p.page.keyboard.press("Escape")
     assert not p.sockets
     p.close()
-    print("PASS · title, no network, desk, keyboard pickup, wick, one home receipt")
+    print("PASS · title, no network, desk, keyboard pickup, wick, quick transfer, pin, sale and receipt")
 
 
 def main():

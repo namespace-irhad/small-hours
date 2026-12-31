@@ -17,7 +17,7 @@ export function prompt(model, state) {
       if (seated.length < clues.length) return ["E", "Fit the " + (clues.find((v) => !seated.includes(v)) === "tide_ring" ? "tide ring" : "crumb of sun")];
       return ["", seated.length ? "One empty setting" : "Two empty settings"];
     }
-    if (model.menuReady && stations[at]) return ["E", stations[at]];
+    if (stations[at] && (at !== "line" || model.line)) return ["E", stations[at]];
   }
   if (model.mode === "house") {
     const { game: g, input } = state, p = g.player;
@@ -62,11 +62,11 @@ export function hints(state) {
   }
   return (model) => {
     root.hidden = state.title.mode !== "play" || model.mode === "title" || model.menu;
-    if (root.hidden) { say.style.visibility = ""; return; }
+    if (root.hidden) { say.style.visibility = model.menu ? "hidden" : ""; return; }
     const [k, text, detail] = prompt(model, state);
     put(key, k); put(title, text); put(sub, detail);
     put(message, model.note);
-    put(fine, !model.menuReady ? "" : model.mode === "home" ? "I   Drawer     ·     H   Company" : model.cargo.length ? "I   Lining   ·   " + model.cargo.length : "");
+    put(fine, model.mode === "home" ? "I   Drawer" + (model.line ? "     ·     H   Company" : "") : model.cargo.length ? "I   Lining   ·   " + model.cargo.length : "");
     point.hidden = !text;
     say.style.visibility = text || model.mode === "home" ? "hidden" : "";
   };

@@ -5,6 +5,7 @@ import { focus, renderBody, spawn, walkDen } from "./den.js";
 import { houseFinds, houseReceipt, stepThief, traveller } from "./house-run.js";
 import { displays } from "./home/display.js";
 import { hints } from "./hints.js";
+import { table } from "./table/menu.js";
 import { IDLE } from "./input.js";
 import { MEMORY_SECONDS } from "./wire.js";
 
@@ -25,6 +26,7 @@ export function createHearth(state, ask, clear) {
     get note() { return left > 0 ? message : ""; },
     get home() { return room; },
   };
+  const desk = table({ state, model, clear, apply, withdraw });
 
   function note(text, time = 2.8) { message = text; left = time; }
   function apply(action) {
@@ -43,6 +45,7 @@ export function createHearth(state, ask, clear) {
   }
 
   function home() {
+    desk.close(false);
     const starting = model.mode === "title";
     if (!starting) game.begin(game.seed, game.change);
     pose = spawn();
@@ -58,6 +61,7 @@ export function createHearth(state, ask, clear) {
   // The original pause menu can start a new night. Let its rise finish in the
   // sleeping nook, leaving no pending heist, goods or held key in the new one.
   function reset() {
+    desk.close(false);
     clear();
     first = true;
     left = 0;
@@ -74,6 +78,13 @@ export function createHearth(state, ask, clear) {
     note(receipt.result === "home" ? (n ? "Home · " + n + (n === 1 ? " find" : " finds") + " in the lining" : "Home again") :
       receipt.result === "caught" ? (n ? "Caught · one small find saved" : "Caught · the lining is empty") :
       receipt.result === "dawn" ? "Daylight · the sack is lost" : "Back empty-handed", 4);
+  }
+
+  function withdraw() {
+    if (!active) return;
+    const receipt = houseReceipt(active, "retreat");
+    home();
+    settle(receipt);
   }
 
   function start(ticket) {
@@ -102,6 +113,7 @@ export function createHearth(state, ask, clear) {
 
   function use(at) {
     if (["house", "cellar", "attic"].includes(at)) return choose(at);
+    if (["drawer", "hatch", "line", "chart", "bed"].includes(at)) return desk.open(at);
     if (at === "lens") {
       if (room.seated.length < room.clues.length) apply({ type: "seat" });
       if (room.seated.length === 2) model.projection = MEMORY_SECONDS;
@@ -112,6 +124,7 @@ export function createHearth(state, ask, clear) {
     if (state.title.mode !== "play") return;
     if (model.mode === "title") home();
     left -= dt;
+    if (model.menu) Object.assign(w, IDLE, { yaw: input.yaw, pitch: input.pitch });
     if (model.mode === "home") {
       game.events.length = 0;
       walkDen(pose, dt, w);
