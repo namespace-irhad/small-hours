@@ -99,7 +99,7 @@ test("equal travel with a full sack widens support and slows the transfer", asyn
 });
 
 test("sneak, run and lateral reversal keep knee, ankle and sole support", async () => {
-  for (const name of ["sneak", "scurry", "sidle", "weave"]) {
+  for (const name of ["sneak", "scurry", "sidle", "change"]) {
     const report = await read(name, "jitter");
     check(report, [...bounds, ...marks]);
     if (report.steady) check(report, seam);

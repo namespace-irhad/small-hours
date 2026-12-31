@@ -1,12 +1,16 @@
 // Independent witnesses for the thief. Read the deformed skin rather
 // than reusing the hand solver's contact samples or the cloth anchors.
 import { Matrix4, Vector3 } from "three";
+import { intersections } from "./intersections.js";
 import { shapeOf } from "../../src/hands/shape.js";
 
 export const touchLimits = {
   fingerFloorMM: [-0.5, Infinity], kneeFloorMM: [-0.5, Infinity],
   sleeveFloorMM: [-0.5, Infinity], hemGapMM: [0, 3],
   gripGapMM: [0, 2], pairGapMM: [0, 3], objectDepthMM: [0, 1],
+  headDepthMM: [0, 0.6], clothDepthMM: [0, 1.5], sleeveDepthMM: [0, 1.5],
+  knobGapMM: [0, 1.5], knobPairMM: [0, 2], braceGapMM: [0, 1.5],
+  dishSpeed: [0, 7.5], dishSwitch: [0, 0.22],
 };
 
 function select(mesh, pattern, cell, inside = () => true) {
@@ -45,31 +49,49 @@ function above(patch, s, ground) {
   return y * 1000;
 }
 
-export function touchReader(figure, hands, dense = false) {
+export function touchReader(figure, hands, dense = false, name) {
+  const collide = name ? intersections(figure, hands, dense) : null;
   const fingers = select(hands.object.getObjectByName("arms"), /^(?:f([1-5])\d|hand|m4|m5)_([LR])$/, dense ? 0 : 0.00175);
   const sleeves = select(hands.object.getObjectByName("sleeves"), /^(?:fore([12])|arm[12])_([LR])$/, dense ? 0 : 0.0028);
   const knees = select(figure.object.getObjectByName("cloth"), /^(?:shin|thigh)()_([LR])$/, dense ? 0 : 0.0025,
     p => p.y > 0.031 && p.y < 0.067);
   const at = figure.at, b = hands.bones;
   const back = new Matrix4(), local = new Vector3(), lip = new Vector3();
-  let shape;
+  const lidCheck = name === "pie" ? intersections(figure, hands, dense) : null;
+  const lidLocal = new Matrix4();
+  let shape, rim, lid, knob;
   return (m, game, item, ground) => {
     const p = game.player, y = p.y;
     const a = p.act, u = a?.t;
     const kind = a?.kind;
     const taking = kind === "loot" && u >= 0.23 && u <= 0.76;
+    const lowering = hands.task?.vessel?.down ?? 0;
     const holding = p.carrying && !p.carrying.dragging;
     const pull = p.carrying?.dragging && item?.visible && !item.userData.end;
-    const grip = item?.visible && (taking || holding || pull || kind === "seize" && u >= 0.54);
+    const vessel = name === "nuts" || name === "pie" || name === "honey";
+    const grip = item?.visible && (taking || holding || lowering || pull || kind === "seize" && u >= (vessel ? 0.26 : 0.54));
     const lift = taking && u >= 0.381 && u <= 0.695;
-    const test = !!grip;
+    const cover = kind === "lid";
+    const test = !!grip || cover;
     // Wait for the hand to take the burden before inspecting its grip.
     // This condition also works with the earlier motion as the control.
     const bearing = game.body.hasSack && p.load > 0.76 && !a && !p.carrying && !p.climbing
       && !game.body.slip && (hands.task?.hold ?? 1) > 0.99;
-    if (test) {
-      shape ??= shapeOf(item);
-      back.copy(item.matrixWorld).invert();
+    if (cover) {
+      lid ??= item.children[1];
+      knob ??= shapeOf(lid);
+      rim ??= shapeOf(item.children[0]);
+      back.copy(item.children[0].matrixWorld).invert();
+      lidLocal.copy(lid.matrixWorld).invert();
+      collide?.(m, rim, back);
+      lidCheck?.(m, knob, lidLocal);
+    } else if (test) {
+      // Honey leans inside its placement node. The animated first
+      // link of a string moves relative to all the others.
+      const solid = item.userData.lean || item.userData.end ? item.children[0] : item;
+      shape ??= shapeOf(solid);
+      back.copy(solid.matrixWorld).invert();
+      collide?.(m, shape, back);
     }
     if (bearing) hands.bagHem(-1.97, lip);
     for (const s of ["L", "R"]) {
@@ -89,7 +111,13 @@ export function touchReader(figure, hands, dense = false) {
         if (hem) gap = Math.min(gap, v.distanceToSquared(lip));
         if (test) {
           local.copy(v).applyMatrix4(back);
-          const d = shape.away(local) * item.scale.x;
+          let d;
+          if (cover) {
+            const base = rim.away(local);
+            const top = knob.away(local.copy(v).applyMatrix4(lidLocal));
+            depth = Math.max(depth, -base, -top);
+            d = s === "R" ? top : base;
+          } else d = shape.away(local) * item.scale.x;
           depth = Math.max(depth, -d);
           digits[digit] = Math.min(digits[digit], Math.abs(d));
         }
@@ -100,9 +128,16 @@ export function touchReader(figure, hands, dense = false) {
         const [first, second] = digits.sort((a, b) => a - b);
         m.row("surfaceMM", first * 1000, s);
         m.row("objectDepthMM", depth * 1000, s);
-        if (lift && (s === "R" || u < 0.438) || holding && !a || pull && hand.key.startsWith("drag") && s === "R") {
+        if (cover && s === "R" && u >= 0.292 && u <= 0.463) {
+          m.row("knobGapMM", first * 1000);
+          m.row("knobPairMM", second * 1000);
+        }
+        if (cover && s === "L" && u >= 0.252 && u <= 0.33) m.row("braceGapMM", first * 1000);
+        if (lift && (s === "R" || u < 0.438) || holding && (!a || u >= 0.7) || lowering && lowering <= 0.81 || pull && hand.key.startsWith("drag") && s === "R") {
           m.row("gripGapMM", first * 1000, s);
           m.row("pairGapMM", second * 1000, s);
+          if (lowering) m.row("placeGapMM", first * 1000, s);
+          if (hand.target) m.row("wristError", hand.target.q.angleTo(hands.turns["hand_" + s]) * 180 / Math.PI, s);
         }
       }
     }

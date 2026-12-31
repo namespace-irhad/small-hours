@@ -23,9 +23,9 @@ async function prop(clip) {
     mesh.castShadow = mesh.receiveShadow = true;
     piece.name = name;
     piece.add(mesh);
-    return piece;
+    return { item: piece };
   }
-  const goods = ["nuts", "apple", "pear", "honey", "pie", "egg", "spoon"].includes(name);
+  const goods = ["nuts", "apple", "pear", "honey", "pie", "egg", "spoon", "sausages", "fish", "wheel"].includes(name);
   const objects = await (goods ? loadGoods() : loadThings());
   const item = objects.get(name);
   if (!item) throw Error("Unknown prop " + name);
@@ -35,10 +35,10 @@ async function prop(clip) {
     if (!o.isMesh) return;
     o.material = new MeshStandardMaterial({ map: o.material.map, roughness: 0.64 });
   });
-  return item;
+  return { item, animate: goods && objects.update, lid: name === "pie" && objects.loose.get("lid") };
 }
 
-function scenery(clip, object) {
+function scenery(clip, object, player) {
   if (!clip.surface) return;
   const floor = new Group(), material = new MeshStandardMaterial({ color: 0x70543b, roughness: 0.93 });
   const box = (a, b) => {
@@ -48,7 +48,7 @@ function scenery(clip, object) {
     o.receiveShadow = true;
     floor.add(o);
   };
-  const [x, , z] = clip.player;
+  const { x, z } = player;
   box([x - 1.25, -0.018, z - 1.25], [x + 1.25, 0, z + 1.25]);
   for (const b of BOXES) if (clip.surface.includes(b.name)) box(b.min, b.max);
   object.add(floor);
@@ -56,7 +56,7 @@ function scenery(clip, object) {
 }
 
 export async function thiefActor(clip, rig = {}, { bind, legsOnly = false } = {}) {
-  const [hands, item] = await Promise.all([loadHands({ motion: rig }), prop(clip)]);
+  const [hands, { item, animate, lid } = {}] = await Promise.all([loadHands({ motion: rig }), prop(clip)]);
   const figure = await loadFigure(hands), drive = thiefDriver(clip);
   figure.setMotion?.(rig);
   const camera = new PerspectiveCamera(68, 1, 0.006, 14);
@@ -66,9 +66,9 @@ export async function thiefActor(clip, rig = {}, { bind, legsOnly = false } = {}
   if (item) {
     food.set(clip.item, item);
     object.add(item);
+    if (lid) object.add(lid);
   }
   figure.faceless(false);
-  const floor = scenery(clip, object);
   // The unobstructed side for a left-hip bag is the right profile.
   const profile = "right";
   const mark = new Vector3();
@@ -76,6 +76,7 @@ export async function thiefActor(clip, rig = {}, { bind, legsOnly = false } = {}
   const random = () => (seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296;
   const body = createBody({ random });
   let current = drive(0), eyeY = current.game.player.y + THIEF.eye, sway = 0, tilt = 0;
+  const floor = scenery(clip, object, current.game.player);
   const { sin, cos, min, max, abs } = Math;
   let updateMS = 0, armMS = 0;
   const step = dt => {
@@ -105,6 +106,7 @@ export async function thiefActor(clip, rig = {}, { bind, legsOnly = false } = {}
         item.position.set(it.x, it.y, it.z);
         item.rotation.set(0, it.turn, 0);
       }
+      if (animate) animate(dt, current.simulation, t);
     }
     const before = performance.now();
     if (!legsOnly) hands.update(dt, camera, game, t, food);

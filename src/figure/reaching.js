@@ -2,6 +2,7 @@
 // reachability, the action clock, the object and the player's position.
 // This controller works in the turning frame of the chest, in metres.
 import { Vector3 } from "three";
+import { carrying } from "./carrying.js";
 import { Y, clamp, damp, leg, max, min, mix, smooth } from "./motion.js";
 
 const clearance = 0.018; // leave the near edge and a toe clear
@@ -11,7 +12,8 @@ const use = (t, low, high, release, off) => smooth(low, high, t) * smooth(off, r
 export function reaching(plan) {
   const from = new Vector3(), l = new Vector3(), r = new Vector3();
   const w = { by: 0, low: 0, pitch: 0, height: 0, x: 0, z: 0, turn: 0, roll: 0,
-    brace: 0, spread: 0, step: 0, stepTime: 0, support: 0, drag: 0, carry: 0 };
+    brace: 0, spread: 0, step: 0, stepTime: 0, support: 0, drag: 0, carry: 0, chin: 0 };
+  const supportDish = carrying(plan, w);
   let set = false;
   function reset() {
     set = false;
@@ -20,8 +22,13 @@ export function reaching(plan) {
   function update(dt, p, s, task) {
     const a = p.act, name = a?.kind, t = a?.t ?? 0;
     const picking = name === "loot" || name === "seize" || name === "lid" || name === "full";
-    const active = !!p.carrying || picking || task?.light;
+    const active = !!p.carrying || picking || task?.light || task?.vessel;
     w.brace = 0;
+    if (task?.vessel && s.grounded && !s.climb && !s.hop && !s.still) {
+      set = true;
+      return supportDish(dt, p, s, task);
+    }
+    w.chin = damp(w.chin, 0, 21, dt);
     if (task?.lower && !picking && !p.carrying && s.grounded) {
       // Curve the loaded shoulder round the ribs. Keep the outside
       // leg underneath him until the strap has cleared that shoulder.

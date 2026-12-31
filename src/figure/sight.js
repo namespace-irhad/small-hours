@@ -39,7 +39,7 @@ export function sight() {
     if ((a || p.carrying) && p.grounded && w.by > 0) {
       aim.copy(rest).applyQuaternion(pose.q.head).negate().add(pose.at.head).sub(seen)
         .applyAxisAngle(Y, -yaw);
-      let forward = clamp(-aim.z + 0.004, 0, 0.035);
+      let forward = clamp(-aim.z + 0.004, 0, 0.035 - 0.021 * w.carry);
       let on = smooth(0, 0.8, w.by);
       if (a?.kind === "loot") {
         // At the longest reach the leading shoulder has to be well

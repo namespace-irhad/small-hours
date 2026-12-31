@@ -6,6 +6,9 @@ import { PI, X, Y, Z, bind, clamp, cos, damp, delta, leg, max,
 
 const upper = delta("waist", "chest"), lower = delta("hips", "waist");
 const cervical = delta("chest", "neck"), skull = delta("neck", "head").normalize();
+// 43.40 mm sternum to collar, 14.52 mm collar to skull. The
+// intermediate cervical bend shortens the arc slightly in a fold.
+const headSpan = 0.97 * delta("chest", "head").length();
 const shoulder = new Vector3(0, 0.133, 0.009).sub(bind.chest);
 const standing = new Vector3(0, 0.172, 0);
 const face = bind.head.clone().sub(standing);
@@ -114,11 +117,17 @@ export function balance(at, q, gait, legs, rests, plan) {
     // Absorb residual height here, never by jolting the camera.
     const excess = max(0, at.head.distanceTo(at.chest) - 0.061);
     at.head.y -= step("crown", min(0.009, excess), 11) * (1 - r);
-    if (by > 0) {
+    // Recover the head with the rising chest. At release the camera
+    // has often returned before the shoulders clear the load.
+    const bent = max(by, smooth(0.009, 0.12, by) * smooth(0.13, 0.39, lean));
+    if (bent > 0) {
       // The visible head comes with the reach. The view retains its
       // established path so the player can see past the working hand.
-      point.set(0, 0.051, -0.006).applyAxisAngle(X, -lean * 0.665).applyQuaternion(base).add(at.chest);
-      at.head.lerp(point, by);
+      // Project a cervical arc from the sternum. Keep a little
+      // extension in reserve to clear a pot advancing under the chin.
+      const pitch = lean * 0.805 + 0.04 - w.chin / headSpan;
+      point.set(0, headSpan * cos(pitch), -headSpan * sin(pitch)).applyQuaternion(base).add(at.chest);
+      at.head.lerp(point, bent);
     }
     // The visible head follows fast input within the reach of the
     // neck. Root motion, pointer movement and the eye are untouched.
@@ -133,16 +142,24 @@ export function balance(at, q, gait, legs, rests, plan) {
     // The collar keeps its space beneath the jaw. The eye still
     // receives the exact original nod, including while crouching.
     at.neck.y = min(at.neck.y, at.head.y - 0.012);
-    if (by) {
-      // His chin must be able to travel past the top of the collar
-      // while looking down. Share the turn across both neck joints.
-      turn.copy(q.chest).slerp(q.head, 0.72);
-      neck.copy(skull).applyQuaternion(turn).multiplyScalar(-0.0157).add(at.head);
-      at.neck.lerp(neck, by * 0.89);
+    if (bent) {
+      // Use the whole neck to turn the face up. Drawing the neck
+      // straight down from the skull pulls the cowl through the coat.
+      const pitch = lean * 0.89 - 0.82 * w.chin / headSpan;
+      neck.set(0, 0.042 * cos(pitch), -0.042 * sin(pitch)).applyQuaternion(base).add(at.chest);
+      at.neck.lerp(neck, bent);
+      const flex = q.chest.angleTo(q.head);
+      if (flex > 1.14) q.head.slerp(q.chest, bent * (1 - 1.14 / flex));
     }
     point.subVectors(at.head, at.neck).normalize();
     axis.copy(skull).applyQuaternion(base);
     q.neck.setFromUnitVectors(axis, point).multiply(base);
+
+    if (bent) {
+      turn.copy(q.chest).slerp(q.head, 0.54);
+      turn.multiply(bend.setFromAxisAngle(X, 0.104 * lean + 0.033 + 0.46 * w.chin / headSpan));
+      q.neck.slerp(turn, bent);
+    }
 
     // Shoulder offsets in eye space are consumed by the arms on the
     // following frame. Their world roots must travel with the shirt.

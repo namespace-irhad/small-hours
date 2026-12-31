@@ -10,12 +10,13 @@ import { LOOT, THROW } from "../rules.js";
 import { REST } from "./rest.js";
 import { armMotion } from "./elbow.js";
 import { bearing } from "./bearing.js";
+import { dishHands } from "./dish.js";
 import { holdCoin } from "./token.js";
 import { sackLoad } from "../figure/motion.js";
 import { materials } from "./look.js";
 import { makeSack } from "../sack.js";
 import { slowly, grip, shapeOf } from "./grip.js";
-import { ARMS, carried, full, gentle, sides, string } from "../holds.js";
+import { ARMS, full, gentle, sides, string } from "../holds.js";
 import { WAYS, drawn, endFirst, foodAt as moved, hugs, kindOf, makeStow, onTop, opened, pack, reach, sackFor, stowAt, tight, under } from "../packing.js";
 
 const { sin, cos, min, max, abs, exp, atan2, acos, sqrt, PI } = Math;
@@ -125,7 +126,8 @@ export async function loadHands() {
   }
   const shapes = {}, sizes = Object.fromEntries([...FOOD, { name: "crumb", size: [0.013, 0.012, 0.013] }].map((f) => [f.name, f]));
   let knob = null;
-  const knobs = {}, settle = gentle(), bears = heavy(), turnOf = (o) => o.userData.end?.q ?? o.quaternion;
+  const vessel = { at: V() };
+  const knobs = {}, settle = gentle(), turnOf = (o) => o.userData.end?.q ?? o.quaternion;
 
   // ---- the space of his body: at his eyes, turned the way he stands
   const body = new Matrix4(), bodyBack = new Matrix4(), bodyTurn = new Quaternion(), bodyTurnBack = new Quaternion(), eye = V();
@@ -266,6 +268,7 @@ export async function loadHands() {
     const p = G.spot.clone().multiplyScalar(F.s).applyQuaternion(F.q).add(F.p).add(G.arm.clone().applyQuaternion(F.q)).addScaledVector(G.out.clone().applyQuaternion(F.q), off);
     return { p, q: F.q.clone().multiply(G.rot), curl: G.curl, thumb: G.thumb };
   }
+  const dish = dishHands({ left, right, restPose, between, shaped, onFood, toBody, ease, FINGERS });
   const hemAngle = 2.75, around = 1.45, hem = V(), hemF = V(0.42, -0.3, -0.85).normalize();
   function onHem(hand) { // four fingers over the near edge into the sack, the thumb outside
     const p = toBody(bag.hem(hemAngle, hem).clone()), way = hand.along ? hemF.clone().multiplyScalar(0.8).add(hand.along).normalize() : hemF, a = pose(V(), way.clone(), V(0.16, -0.95, 0.05), hand, FINGERS.hem);
@@ -513,7 +516,15 @@ export async function loadHands() {
         const an = 2 * acos(clamp(h.w, -1, 1)), si = sqrt(max(1e-9, 1 - h.w * h.w)); wv.set(h.x, h.y, h.z).multiplyScalar(an / si);
         o.p.set(dp); o.w.set(wv);
         now.curl.flat().concat(now.thumb).forEach((x, i) => { o.c[i].x = x - (i < 20 ? want.curl[i >> 2][i & 3] : want.thumb); o.c[i].v = 0; });
-        o.p.kick(hand.vel.p);
+        if (hand.key === "hold" && key === "rest") {
+          // His elbows open as the dish takes its weight. Keep the
+          // returning forearms outside the rising knees.
+          hand.soft = 0.246;
+          wv.copy(hand.vel.p);
+          wv.x = hand.k * clamp(hand.k * wv.x, 0.126, 0.19);
+          wv.y = clamp(wv.y, 0.112, 0.158);
+          o.p.kick(wv);
+        } else o.p.kick(hand.vel.p);
       }
       hand.key = key;
     }
@@ -578,7 +589,7 @@ export async function loadHands() {
     // ---- the sack: at his hip, or drawn round to the front and open
     const kind = act?.kind;
     // Known before he needs it: how everything here is shaped, and where the ham is held.
-    if (!shapes.ready) { shapes.ready = true; for (const [name, o] of food) if (sizes[name]) { shapes[name] = shapeOf(o); shapes[name].exact(shapes[name].mid); shapes[name].push(shapes[name].mid.clone(), 0, 0); if (name === "ham") planHam(name, food); if (!shapes[name]) continue; const s = shapes[name], r = s.size.length() / 2; for (let i = 0; i < 1500; i++) s.push(V(sin(i) * r, sin(i * 1.7) * r, sin(i * 2.3) * r).add(s.mid), 0.0012, 0.9); } }
+    if (!shapes.ready) { shapes.ready = true; for (const [name, o] of food) if (sizes[name] && !ARMS.has(name)) { shapes[name] = shapeOf(o); shapes[name].exact(shapes[name].mid); shapes[name].push(shapes[name].mid.clone(), 0, 0); if (name === "ham") planHam(name, food); if (!shapes[name]) continue; const s = shapes[name], r = s.size.length() / 2; for (let i = 0; i < 1500; i++) s.push(V(sin(i) * r, sin(i * 1.7) * r, sin(i * 2.3) * r).add(s.mid), 0.0012, 0.9); } }
     let open = 0, front = 0, spread = 0;
     const pack = globalThis.thief?.stash, packs = !!pack?.open;
     bag.object.visible = !(pack?.open > 0.35) && game.body.hasSack;
@@ -613,7 +624,8 @@ export async function loadHands() {
     // ---- what they do
     let key = "rest", out = null;
     const inArms = p.carrying && ARMS.has(p.carrying.name) && game.mode === "play" ? p.carrying.name : null;
-    settle(game, food, dt);
+    const lowering = settle(game, food, dt);
+    task.vessel = null;
     if (kind) {
       // The rules show one and the same object for every movement: a new one starts over.
       if (plan?.kind !== kind || plan.name !== act.item.name || act.t < plan.last) {
@@ -688,29 +700,35 @@ export async function loadHands() {
     const lying = ham ?? game.items.find((i) => i.dragging && !i.home);
     if (lying?.name === "ham" && hamRise.x > 0.001 && !lying.home) { const o = food.get(lying.name); o.quaternion.multiply(turn(V(0, 1, 0), 0.05 * sin(pace) * clamp(p.speed / 0.08) * hamRise.x * 5)).multiply(turn(V(0, 0, 1), hamRise.x)); o.position.y += 0.02 * hamRise.x; }
     // In both arms: the hands stay at its sides, whichever way it lay.
-    const arms = kind === "lid" || (kind === "seize" && ARMS.has(act.item.name)) ? act.item.name : kind ? null : inArms;
+    const arms = kind === "lid" || (kind === "seize" && ARMS.has(act.item.name))
+      ? act.item.name : kind ? null : inArms ?? lowering?.name;
     if (arms) {
-      const o = food.get(arms), G = sides(arms, food, both), C = carried(arms, food, both), firm = bears.go(kind || !p.carrying ? 0 : 1, 0.16, dt), F = { p: toBody(o.position.clone()), q: o.userData.lean?.clone() ?? new Quaternion(), s: 1 };
-      out = {};
-      for (const hand of both) {
-        const goal = onFood(hand, blend(G[hand.s], C[hand.s], clamp(firm)), F);
-        if (!plan) { out[hand.s] = goal; continue; }
-        const S = plan.start[hand.s], late = hand === left ? 0.05 : 0;
-        if (kind === "lid" && hand === right) {
-          // By the knob from above, up, to the side, down.
-          const top = pose(V(), V(-0.25, -0.5, -0.83), V(-0.1, -0.85, 0.5), hand, FINGERS.hook), knobAt = toBody(o.userData.lid.clone());
-          top.p.copy(knobAt).add(V(0, 0.004, 0)).sub(hand.palm.clone().applyQuaternion(top.q));
-          const e = ease(0.02, 0.27, act.t), off = ease(0.86, 1, act.t);
-          let h = { p: S.p.clone().lerp(top.p, e), q: S.q.clone().slerp(top.q, e), curl: S.curl, thumb: S.thumb };
-          h.p.y += 0.02 * sin(PI * e);
-          h = shaped(shaped(h, FINGERS.open, ease(0.02, 0.18, act.t)), FINGERS.hook, ease(0.2, 0.3, act.t));
-          out.R = off ? between(h, restPose(hand, p), off) : h;
-          continue;
-        }
-        const e = ease(0.02 + late, 0.6 + late, act.t), side = V(hand.k * 0.02, 0.006, 0.006).multiplyScalar(1 - ease(0.42, 0.62 + late, act.t));
-        let h = { p: S.p.clone().lerp(goal.p.clone().add(side), e), q: S.q.clone().slerp(goal.q, ease(0.05, 0.55, act.t)), curl: S.curl, thumb: S.thumb };
-        h = shaped(shaped(h, FINGERS.open, ease(0.05, 0.4, act.t)), goal, ease(0.5, 0.68, act.t));
-        out[hand.s] = kind === "lid" ? between(h, restPose(hand, p), ease(0.88, 1, act.t)) : h;
+      const o = food.get(arms), grips = sides(arms, food, both);
+      // The handles are the near arc of the actual pot. Its tilt
+      // travels in the yaw frame of the goods, even during a turn.
+      const q = new Quaternion();
+      if (o.userData.lean) {
+        const room = bodyTurnBack.clone().multiply(o.quaternion);
+        q.copy(room).multiply(o.userData.lean).multiply(room.invert());
+      }
+      const F = { p: toBody(o.position.clone()), q, s: 1 };
+      const off = lowering ? ease(0.805, 1, lowering.t) : 0;
+      key = "hold";
+      vessel.at.copy(o.position);
+      vessel.name = arms;
+      vessel.open = kind === "lid";
+      vessel.down = lowering?.t ?? 0;
+      vessel.press = vessel.open ? 0.42 * ease(0.14, 0.3, act.t) * (1 - ease(0.48, 0.6, act.t))
+        : (kind ? ease(0.52, 0.73, act.t) : 1) * (1 - off);
+      vessel.weight = sizes[arms].weight;
+      task.vessel = vessel;
+      if (vessel.open) {
+        F.lid = o.userData.lid;
+        out = dish.open(plan, p, F, act.t);
+      } else {
+        out = {};
+        for (const hand of both)
+          out[hand.s] = dish.palms(hand, grips[hand.s], F, plan, act?.t, off, arms === "pie");
       }
     } else if (kind === "seize") {
       planHam(act.item.name, food);
@@ -760,6 +778,11 @@ export async function loadHands() {
       const want = out?.[hand.s] ?? restPose(hand, p), own = key === "drag-1" && hand === left ? "rest" : key;
       // Dragging: the shoulders work, a haul at every step.
       if (key.startsWith("drag") && out?.[hand.s]) { const haul = 0.5 + 0.5 * sin(2 * pace + 0.4 * hand.k), work = clamp(p.speed / 0.05); hand.load = mix(hand.load, 0.45 + 0.5 * haul * work, 1 - exp(-dt * 8)); hand.ahead.lerp(V(0, -0.004 - 0.003 * haul * work, 0.005 * haul * work), 1 - exp(-dt * 8)); }
+      else if (task.vessel) {
+        const demand = vessel.weight * vessel.press * (hand === left && arms === "honey" ? 1.5 : 1);
+        hand.load = mix(hand.load, demand, 1 - exp(-dt * 22));
+        hand.ahead.multiplyScalar(exp(-dt * 16));
+      }
       else if (kind !== "loot") hand.ahead.multiplyScalar(exp(-dt * 9)), (hand.load *= exp(-dt * 9));
       follow(hand, own, want, dt);
       // A little unrest in free air, none on a thing.

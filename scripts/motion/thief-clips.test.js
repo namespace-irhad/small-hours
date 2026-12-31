@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { thiefDriver, thiefClips } from "./thief-clips.js";
+import { clips } from "./clips.js";
+import { sleeperClips } from "./sleeper-clips.js";
 import { timeline } from "./measure.js";
 
 test("the equal-speed load comparison leaves every rules tick unchanged", () => {
@@ -42,4 +44,12 @@ test("the tap survives display updates shorter than one simulation step", () => 
   }
   assert.ok(heardTake);
   assert.deepEqual(game.player.bag.map(i => i.name), ["coin"]);
+});
+
+test("motion study names preserve independent takes for all three characters", () => {
+  for (const [id, clip] of Object.entries({ ...thiefClips, ...sleeperClips }))
+    assert.equal(clips[id], clip, id + " missing or shadowed");
+  assert.equal(clips.weave.actor, "walker");
+  assert.equal(clips.change.actor, "thief");
+  assert.equal(Object.keys(thiefClips).some(id => Object.hasOwn(sleeperClips, id)), false);
 });

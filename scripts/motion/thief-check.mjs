@@ -9,6 +9,7 @@ import { reference, twist } from "./arms.js";
 import { feetReader } from "./skin.js";
 import { touchLimits, touchReader } from "./touch.js";
 import { sightLimits, sightReader } from "./sight.js";
+import { cowlReader } from "./cowl.js";
 import { cadence } from "./cadence.js";
 import { thiefClips } from "./thief-clips.js";
 
@@ -37,6 +38,7 @@ export const thiefLimits = {
   shoulderMM: [0, 16], twist: [0, 110], roll: [0, 110],
   armThighMM: [-1, Infinity], armHeadMM: [-0.6, Infinity], armChestMM: [-1, Infinity],
   wristTurnRate: [0, 970], armTurnRate: [0, 920],
+  cowlP98: [0, 1.85],
   ...touchLimits, ...sightLimits,
 };
 
@@ -127,10 +129,11 @@ export async function thiefCheck({ name = "prowl", clip = thiefClips[name], rate
   let feet, arms, touch;
   const actor = await thiefActor(clip, rig, { legsOnly, bind(figure, hands) {
     if (skin) feet = feetReader(figure.object, ["skin"], length, dense);
-    if (skin && !legsOnly) touch = touchReader(figure, hands, dense);
+    if (skin && !legsOnly) touch = touchReader(figure, hands, dense, clip.item);
     if (!legsOnly) arms = armSamples(hands, figure.at);
   } });
   const { figure, hands } = actor, b = figure.at, q = figure.q;
+  const cowl = dense && skin && !legsOnly ? cowlReader(figure) : null;
   const view = legsOnly ? null : sightReader(actor, dense);
   const land = groundPlane(clip, actor.state.player.y), ledge = ledgeReader(clip);
   const m = recorder(thiefLimits, trace), rhythm = cadence(clip.steady);
@@ -181,6 +184,8 @@ export async function thiefCheck({ name = "prowl", clip = thiefClips[name], rate
       kneesGapMM: b.shin_L.distanceTo(b.shin_R) * 1000 - 19.4,
       shinGapMM: segmentGap(b.shin_L, b.foot_L, b.shin_R, b.foot_R) * 1000 - 12,
     });
+    if (actor.item && ["nuts", "honey", "pie"].includes(clip.item))
+      m.follow("dish", actor.item.position, length, null, changed);
     m.follow("center", center, length, null, changed);
     m.follow("pelvis", b.hips, length, null, changed);
     m.follow("head", b.head, length, null, changed);
@@ -275,6 +280,7 @@ export async function thiefCheck({ name = "prowl", clip = thiefClips[name], rate
     arms?.(m, q, neck, changed);
     touch?.(m, game, actor.item, land);
     view?.(m, dt, p, frame);
+    cowl?.(m, frame);
     if (inspect) inspect({ actor, game, dt, t, frame, m, step });
     prevRoot.copy(p);
     prevMass.copy(center);

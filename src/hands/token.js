@@ -6,7 +6,7 @@
 // Two editable keys in the plane of the coin, mirrored for the left.
 // Wrist in mm from its centre. Yaw, pitch, roll and finger angles in
 // radians. Fitted to skinned thumb and finger pads, including the board.
-import { Euler, Quaternion, Vector3 } from "three";
+import { gripKey } from "./grip-keys.js";
 
 const side = {
   wrist: [23.081, 8.379, 10.829], turn: [-0.042, -0.024, 0.2], thumb: 0.436,
@@ -24,13 +24,5 @@ const under = {
 };
 
 export function holdCoin(hand, shape, local, rising) {
-  const { k } = hand, key = rising ? under : side;
-  const [x, y, z] = key.wrist, [yaw, pitch, roll] = key.turn;
-  const turn = new Quaternion().setFromEuler(new Euler(pitch, k * yaw, k * roll, "YXZ"));
-  const f = new Vector3(0, 0, -1).applyQuaternion(turn);
-  const d = new Vector3(-k, 0, 0).applyQuaternion(turn);
-  const rot = hand.aim(f, d, new Quaternion()).premultiply(local);
-  const arm = new Vector3(k * x, y, z).multiplyScalar(0.001).applyQuaternion(local);
-  const out = new Vector3(k, 0, 0).applyQuaternion(local);
-  return { spot: shape.mid.clone(), arm, rot, out, curl: key.curl, thumb: key.thumb };
+  return gripKey(hand, rising ? under : side, shape.mid, local);
 }

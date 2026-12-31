@@ -45,7 +45,7 @@ export const thiefClips = {
   ], { player: [-3.21, 0, 2.86] }),
   retreat: make("Back away", 5.45, [move(0.55, 1), stop(4.33)],
     { player: [-3.13, 0, 1.79], steady: [1.55, 4.27] }),
-  weave: make("Change feet mid-step", 6.12, [
+  change: make("Change feet mid-step", 6.12, [
     move(0.52, -1), at(1.75, { low: true }), at(3, { run: true }),
     at(3.55, { low: false }), at(4.08, { run: false }), stop(4.83),
   ], { ...full }),
@@ -73,15 +73,38 @@ export const thiefClips = {
   crock: retrieve("nuts", 0.1, "Carry the bowl with both hands", {
     cues: [at(0.73, { take: true }), move(2.05, 1), stop(2.57), at(3.12, { take: true })], duration: 4.03,
   }),
+  pot: retrieve("honey", 0.081, "Hold a tilting pot", {
+    cues: [at(0.65, { take: true }), at(2.32, { turn: 2.8 }), at(2.81, { turn: 0 }),
+      at(3.52, { take: true })], duration: 4.65,
+  }),
+  pie: retrieve("pie", 0.13, "Gather up the pie", {
+    cues: [at(0.68, { take: true }), at(2.31, { turn: -0.76 }), at(3.21, { turn: 0 }),
+      at(3.65, { take: true })], duration: 4.77,
+  }),
+  cover: retrieve("pie", 0.12, "Take off the lid", {
+    cues: [at(0.68, { take: true, hold: true }), at(1.28, { hold: false })], duration: 3.7,
+  }),
+  draw: retrieve("ham", 0, "Take the bone and brace", {
+    dx: 0.198, yaw: Math.PI / 2, surface: ["tabletop"],
+    cues: [at(0.78, { take: true }), move(2.18, 1), stop(3.07), at(3.64, { take: true })], duration: 4.66,
+  }),
   pull: retrieve("ham", 0.14, "Brace and drag the ham", {
     cues: [at(0.78, { take: true }), move(2.18, 1), stop(4.13), at(4.68, { take: true })], duration: 5.58,
+  }),
+  trail: retrieve("ham", 0, "Turn away with the ham", {
+    dx: 0.198, yaw: Math.PI / 2, surface: ["tabletop"],
+    cues: [at(0.78, { take: true }), at(2.24, { turn: -2.36 }), at(3.57, { turn: 0 }),
+      move(3.86, -1), stop(4.56), at(5.17, { take: true })], duration: 6.14,
+  }),
+  unhook: retrieve("sausages", 0, "Bring down the string", {
+    dx: -0.128, dy: -0.08, yaw: -Math.PI / 2, surface: ["shelf-4"],
   }),
 };
 
 export function thiefDriver(clip) {
   const game = createGame(clip.seed ?? 18), p = game.player;
   const item = clip.item && game.items.find(i => i.name === clip.item);
-  const [x, y, z] = item ? [item.x + (clip.dx ?? 0), item.y, item.z + clip.dz] : clip.player;
+  const [x, y, z] = item ? [item.x + (clip.dx ?? 0), item.y + (clip.dy ?? 0), item.z + clip.dz] : clip.player;
   const yaw = clip.yaw ?? (clip.dz < 0 ? Math.PI : 0);
   const input = { x: 0, z: 0, yaw, pitch: clip.pitch ?? -0.1, run: false, low: false,
     turn: 0, load: clip.load, fill: clip.fill };
