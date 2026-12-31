@@ -41,3 +41,17 @@ python3 test/hearth/browser.py --browser /usr/bin/chromium
 ```
 
 The test opens the generated HTML through the server. It enters with the keyboard, disconnects the network after the initial page load, walks out and back, checks both records, transfers wax, pins it and sells it at the grille. It uses the existing manual game clock, precise look angles and real keyboard inputs. Supply `--out /tmp/hearth-views` for optional pictures. The software WebGL driver can check rendering and state. Physical GPU timing requires a separate measurement.
+
+## Take a second thief
+
+Start the [local relay](RELAY.md). Open the same game address on both devices. Press **H** at home, or walk over to the linked thimbles and use **E**.
+
+1. The keeper chooses **Host a night**. Read the six-character code aloud or copy the invitation. Put down the receiver with Escape.
+2. The visitor enters the code and chooses **Join by code**. An invitation fills in the code. It does not silently open a socket. The visitor sees the keeper's room. Each has a separate inventory, gear, coins and receipts.
+3. Face a route model. **E** sets your pin and **E** again lifts it. Matching pins start the countdown. Opening the drawer or using the line also lifts your pin. A solo player at the desk can leave immediately without touching the thimbles.
+4. Both can pick things up, draw danger and retreat. A find belongs to one carrier. In the House, the wick works once both active thieves have returned to shelter. Elsewhere, each must reach the way out. The clock keeps running online while you consult the lining or the slats.
+5. **H** shows the state of the other hook. Choose **Play alone…** to leave voluntarily. Leaving while out forfeits your current finds. An interrupted line tries to resume automatically for the same tab. See [what survives a disconnect](RELAY.md).
+
+### The other two models
+
+In a [combined checkout](INTEGRATION.md), the blue watch leads to The Standing Sea. The melting sun leads to The Noon Foundry. Look for two missing settings in the round brass case below the drawing. Bring the impressions through the arch alive. Look at the case and use **E** once for each recovered piece. When both are fitted, the shutter can be lifted again. The keeper saves the room for future nights. The same journey works solo.

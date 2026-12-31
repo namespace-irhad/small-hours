@@ -36,3 +36,15 @@ node scripts/hearth-pressure.mjs
 ```
 
 The first command includes a real socket pair against an ephemeral loopback port, room isolation, wrong origins, a clock-controlled complete out-and-back, contested wax and food, re-entry, late join and private redelivery. The second runs a fixed input trip and measures CPU time per server tick plus the on-wire JSON payload per observer. This excludes HTTP, TCP and WebSocket framing and says nothing about graphics performance.
+
+## Two complete browsers
+
+Build first. The optional browser test needs Node Playwright and Chromium. It starts an isolated loopback relay on a free port, drives two Chromium processes and closes both and the relay when finished.
+
+```sh
+CHROMIUM=/usr/bin/chromium node test/hearth/together.cjs
+```
+
+Omit `CHROMIUM` for a Playwright-managed browser. The test uses the public HTML entry point with the game's manual clock, real keyboard events and pointer lock. Both clients pass the original title and take the sack before the first socket opens. It checks the six-character code and invitation, hidden seat keys, a partner visible on the rug, placing and lifting pins, shared House clock and giants, and two hands on one find. It severs a real TCP connection, checks the resumed lining and brings both thieves back to a second night. It compares two independent browser saves. Set `CAPTURE_DIR` outside the repository for two optional JPEGs.
+
+The test clock advances both browsers between graphics samples and asks the relay to execute its normal 120 Hz steps. This makes a simultaneous input tick reproducible. Do not use this test's virtual client times for latency.

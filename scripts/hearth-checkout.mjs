@@ -11,7 +11,7 @@ const run = (args, options = {}) => execFileSync("git", args, { cwd, maxBuffer: 
 const sha = (ref) => run(["rev-parse", "--verify", "--end-of-options", ref + "^{commit}"]).toString().trim();
 const base = sha("d12b0b2203dc235f712e1566465571b2ba6959e8");
 const snapshots = {
-  hearth: sha("HEAD"),
+  hearth: sha(process.argv[4] ?? "HEAD"),
   adventures: sha(process.argv[2] ?? "origin/feat/small-hours-adventures"),
   motion: sha(process.argv[3] ?? "origin/feat/small-hours-motion"),
 };

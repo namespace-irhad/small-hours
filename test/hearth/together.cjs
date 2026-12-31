@@ -1,0 +1,105 @@
+// Two real clients. One closed loop through the original kitchen and back.
+// All distances are elapsed keyboard holds, never position injections.
+const assert = require("node:assert/strict");
+const { together } = require("./players.cjs");
+
+together(async (t) => {
+  const { a, b, both, host, joinRoom, pin, leaveFor, advance, drop } = t;
+  const code = await host();
+  await joinRoom(code);
+  await advance(12);
+  assert.ok((await a.status()).peer && (await b.status()).peer);
+  await b.aim(1.25);
+  await a.aim(-1.92, -.37);
+  await advance(18);
+  console.log("In the same burrow", await a.draw("company", 2));
+  await pin(a, "house");
+  await advance(36);
+  assert.equal(t.room.run, null);
+  assert.equal((await b.status()).votes.a, "house");
+  // A player can lift a pin from the desk.
+  await pin(a, "house");
+  await advance(12);
+  assert.equal((await b.status()).votes.a, "");
+  await leaveFor("house");
+  const token = t.room.run.token;
+  const clock = async () => {
+    const [av, bv] = await both((p) => p.read(() => {
+      const g = thief.game;
+      return [g.night.clock, g.monster.arousal, g.monster.heard?.x, g.walker.x, g.walker.z, g.walker.alert];
+    }));
+    assert.deepEqual(av, bv);
+    return av[0];
+  };
+  assert.ok(await clock() < .2);
+  console.log("Match and release the pins. Both entered the same House night");
+
+  async function walk(frames, key, visitorOnly = false) {
+    const run = (fn) => visitorOnly ? fn(b) : both(fn);
+    if (key) await run((c) => c.down(key));
+    await advance(2 * frames);
+    if (key) await run((c) => c.up(key));
+  }
+  await walk(40, "a", true);
+  await walk(40);
+  await walk(125, "w");
+  await walk(228, "d");
+  await walk(208, "w");
+  await both((c) => c.aim(0, -.78));
+  await walk(20);
+  await both((c) => c.key("e"));
+  await walk(13);
+  assert.deepEqual((await a.status()).goods, ["wax"]);
+  assert.deepEqual((await b.status()).goods, []);
+  assert.equal((await a.profile()).stock.lining.some(Boolean), false);
+  assert.equal((await b.profile()).stock.lining.some(Boolean), false);
+  for (const p of [a, b]) assert.equal(await p.read(() => thief.hearth.model.finds[0].owner), "a");
+  const before = await clock();
+  console.log("One wax, no banked finds, both clocks at", before);
+
+  await drop(a, 0);
+  await advance(12);
+  assert.equal(t.room.run.token, token);
+  assert.deepEqual((await a.status()).goods, ["wax"]);
+  assert.ok(await clock() > before);
+  await a.key("i");
+  assert.equal((await a.status()).menu, true);
+  assert.equal(await a.page.locator("[data-action=sell]").count(), 0);
+  await a.key("Escape");
+  await a.locked();
+  console.log("Reconnected with cargo intact. No sale in the kitchen");
+
+  await both((c) => c.aim(0, -.08));
+  await walk(203, "s");
+  await walk(230, "a");
+  await walk(104, "s");
+  await both((c) => c.aim(.55, -.43));
+  await walk(27);
+  await walk(64, "e");
+  await advance(12);
+  assert.equal(t.room.run, null);
+  const [keeper, visitor] = await both((p) => p.profile());
+  assert.equal(keeper.stock.lining[0].itemId, "wax");
+  assert.equal(visitor.stock.lining.some(Boolean), false);
+  for (const profile of [keeper, visitor]) {
+    assert.equal(profile.coins, 0);
+    assert.equal(profile.voyages.length, 1);
+    assert.equal(profile.wins.house, 1);
+  }
+  assert.deepEqual(await a.home(), await b.home());
+  console.log("Separate receipts, personal lining, same burrow");
+
+  await leaveFor("house");
+  assert.notEqual(token, t.room.run.token);
+  assert.equal((await a.profile()).stock.drawer[0].itemId, "wax");
+  assert.equal((await a.status()).goods.length + (await b.status()).goods.length, 0);
+  assert.ok(await clock() < .2);
+  await b.aim(1.55, -.2);
+  console.log("Second night", await b.draw("house", 2));
+  await both((c) => c.aim(.55, -.43));
+  await walk(64, "e");
+  await advance(12);
+  assert.equal(t.room.run, null);
+  for (const profile of await both((p) => p.profile())) assert.equal(profile.voyages.length, 2);
+  console.log("PASS · two titles, real code, shared Blood, contested find, reconnect, return and replay");
+}).catch((e) => { console.error(e); process.exitCode = 1; });

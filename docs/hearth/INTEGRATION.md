@@ -44,3 +44,13 @@ node test/hearth/memory.cjs
 ```
 
 This trial uses the real title, keyboard, pointer lock, the physical route models and both maps. It carries wax and the ring through the arch, fits one setting, steals the light and uses the watch case to replay the shore. It checks that there is no additional house night or separate Adventures save. The browser is offline after initial loading. Set `CAPTURE_DIR` to an external path for three small pictures.
+
+## Pinned browser pairing build
+
+Run the script from this branch. An optional third argument selects an exact Hearth commit. For example, these three published revisions applied together and passed 117 combined tests, the sold and kept ledger handoff and the HTML build.
+
+```sh
+node scripts/hearth-checkout.mjs fae66b78108c8cdf0c7d82b7b3a08b9af617b6a6 e977b11489a3354b4063cd63730579daf822ff69 e5d9c6fb60286c7052143bf2c6dd6fb9e02aa0e5
+```
+
+Use the detached directory it prints. At these snapshots the speaking line uses the normal Adventures bridge with an external clock and two observers. House movement, hearing, claims and returns run on the relay with the checked-in Blood code. Motion includes the walker's supporting-foot work.
