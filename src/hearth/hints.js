@@ -55,6 +55,10 @@ export function prompt(model, state) {
       if (seated.length < clues.length) return ["E", "Fit the " + (clues.find((v) => !seated.includes(v)) === "tide_ring" ? "tide ring" : "crumb of sun")];
       return ["", seated.length ? "One empty setting" : "Two empty settings"];
     }
+    if (at === "ticket" && model.aim?.receipt) {
+      const sale = model.aim.receipt;
+      return ["E", "Read the receipt", FINDS[sale.itemId].title + " ×" + sale.quantity + "   ·   No. " + String(sale.number).padStart(3, "0")];
+    }
     if (at === "drawer" && model.aim) {
       const { itemId, from, fitting } = model.aim;
       if (fitting) return ["E", GEAR[fitting].title, model.equipped.includes(fitting) ? "Worn" : "On the hook"];

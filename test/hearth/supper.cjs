@@ -87,7 +87,26 @@ async function supper(t) {
     await a.button("sell");
   }
   assert.equal((await a.profile()).coins, 3);
-  await a.page.locator("[data-action=panel][data-id=gear]").click();
+  await a.key("Escape");
+  await a.locked();
+  await a.face([1.539, .121, 3.919]);
+  await advance(24);
+  assert.equal((await a.status()).focus, "ticket");
+  await a.draw();
+  await advance(156);
+  await a.draw("ticket", 2);
+  assert.deepEqual(await a.read(() => {
+    const root = thief.hearth.object, bill = root.getObjectByName("last receipt");
+    return [bill.visible, bill.userData.number, bill.rotation.x > .5, root.getObjectByName("Change on the tray").count];
+  }), [true, 2, true, 2]);
+  await a.key("e");
+  await advance(12);
+  const slip = a.page.locator(".paper.slip");
+  assert.match(await slip.innerText(), /Copper wire/);
+  await a.page.locator('[data-action=receipt][data-id="1"]').click();
+  assert.match(await slip.innerText(), /Beeswax/);
+  assert.equal((await a.profile()).coins, 3);
+  await slip.locator("[data-action=inspect-gear]").click();
   assert.equal(await a.page.locator("[data-action=buy]").isDisabled(), true);
   await a.page.locator("[data-action=meal]").check();
   await a.button("buy");
@@ -102,6 +121,6 @@ async function supper(t) {
   assert.deepEqual(await b.profile(), theirs);
   assert.deepEqual(await b.home(), await a.home());
   assert.equal((await b.home()).meals, 1);
-  console.log("PASS · invitation, table climb, inspection, reconnect, shared supper, two sales and a meal fitting");
+  console.log("PASS · invitation, table climb, inspection, reconnect, shared supper, two sales, two receipts and a meal fitting");
 }
 together(supper, { invitation: true }).catch((error) => { console.error(error); process.exitCode = 1; });

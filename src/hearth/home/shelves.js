@@ -19,6 +19,10 @@ export function underEye(profile, p, yaw = p.yaw, pitch = p.pitch) {
   const forward = -Math.sin(yaw);
   if (p.x < .71 || p.z < 3.42 || forward < .16) return;
   const across = -Math.cos(yaw), up = Math.tan(pitch), eye = THIEF.eye - .068 * p.low;
+  const slip = profile.receipts?.at(-1), toTray = (1.539 - p.x) / forward;
+  if (slip && toTray > 0 && toTray < .56 &&
+      Math.abs(p.z + toTray * across - 3.919) < .039 &&
+      Math.abs(eye + up * toTray - .121) < .029) return { receipt: slip };
   for (const id in HOOK) {
     if (!profile.gear.includes(id)) continue;
     const [x, y, z] = HOOK[id], range = (1.69 - z - .003 - p.x) / forward;

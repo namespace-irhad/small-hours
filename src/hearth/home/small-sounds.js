@@ -127,7 +127,7 @@ function instruments({ ctx, ears, play }) {
       return pan;
     };
   }
-  const remote = point(), wire = point(), signal = point(), box = point();
+  const remote = point(), wire = point(), signal = point(), box = point(), press = point();
   let through = -1, previous = -1, choir, together;
   function stopBox() {
     if (!choir) return;
@@ -173,7 +173,21 @@ function instruments({ ctx, ears, play }) {
     brass(hz, .034, .007, .47, out);
     brass(hz * 1.49, .021, .066, .62, out);
   }
-  let ownFoot, otherFoot, hooked, pins, seats;
+  let ownFoot, otherFoot, hooked, pins, seats, paid;
+  function counter(model, p) {
+    const { sales, receipts, coins } = model.profile;
+    const slip = receipts.at(-1);
+    if (paid === undefined) paid = sales;
+    if (!slip || paid === sales || model.menu) return;
+    paid = sales;
+    const out = press(1.539, 3.919, p);
+    play("rustle", out, { rate: 1.35, level: .17, late: .07 });
+    for (let i = 0; i < Math.min(coins, slip.paid); ++i) {
+      const late = .29 + .069 * i;
+      play("clink", out, { level: .113 / Math.sqrt(i + 1), rate: 1.55 + .15 * Math.sin(3.7 * i), late });
+    }
+    play("sleeve", out, { rate: 1.29, level: .17, late: .51 });
+  }
   function heel(p, last, out) {
     if (last === undefined || p.foot === last || p.speed < 0.04) return p.foot;
     const soft = Math.hypot((p.x - 0.79) / 0.5, (p.z - 3.995) / 0.316) < 1;
@@ -191,6 +205,7 @@ function instruments({ ctx, ears, play }) {
       return;
     }
     ownFoot = heel(p, ownFoot, ears);
+    counter(model, p);
     otherFoot = other ? heel(other, otherFoot, remote(other.x, other.z, p)) : undefined;
     const [x, , z] = STATIONS.line, line = wire(x, z, p);
     const here = !!model.line.other?.online;

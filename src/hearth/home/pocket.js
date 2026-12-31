@@ -26,6 +26,17 @@ function strip(coat) {
     b.rod([1.105*x, .0011, -.035], [1.107*x, .0011, -.002], .00062, 0xefbd7d, "paint", .0007, 5);
   }
   // A fold over the rim, visible from behind when a companion looks in.
+  b.box([0, -.00123, -.018], [.08, .00053, .037], 0x513224, "sack", .00022);
+  for (const x of [-.035, .035]) {
+    b.disc([x, -.0016, -.031], .0022, .0006, bronze, "metal", [], 10);
+    b.rod([x, -.0016, -.028], [x, -.0016, -.004], .00062, 0xb28a59, "sack");
+  }
+  for (let i = -5; i <= 5; ++i) {
+    b.rod([i*.0058, -.0016, -.032], [i*.0058+.0035, -.0016, -.0321], .00046, linen, "sack", .00041, 4);
+  }
+  // The far side is the dark leather back, with two mending crosses.
+  for (const x of [-.007, .007]) for (const d of [-1, 1])
+    b.rod([x-.004, -.0018, -.017 + .005*d], [x+.004, -.0018, -.017 - .005*d], .00083, cord, "sack");
   b.rod([-.037, .0007, .003], [.037, .0007, .003], .0022, 0xbda075, "sack", .0024, 9);
   b.rod([-.035, -.001, -.002], [.035, -.001, -.002], .00069, 0xd49564, "paint", .0007, 5);
   for (const z of [-.024, -.012]) for (let j = -6; j <= 6; j++) {

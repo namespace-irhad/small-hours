@@ -6,7 +6,7 @@ import { createGame } from "../rules.js";
 import { FINDS } from "./catalog.js";
 import { dressCopy } from "./house-run.js";
 import { STEP } from "./wire.js";
-import { clamp, inside, walkDen } from "./den.js";
+import { inside, walkDen } from "./den.js";
 import { IDLE, wish } from "./input.js";
 
 // Leave room for one more frame when an acknowledgement is already late.
@@ -96,7 +96,9 @@ export function footsteps(houseTicket) {
     while (commands.length && commands[0].seq <= ack) accepted = commands.shift();
     const warm = accepted && accepted.seq === ack && walked * STEP < .5;
     const at = warm ? accepted.time + walked * STEP : commands[0]?.time ?? clock;
-    start = clamp(at, clock - lead, clock);
+    // When the page missed frames the relay may have walked *more* than
+    // our local clock. Never replay those steps while the page catches up.
+    start = Math.max(at, clock - lead);
     source = pose;
     if (!warm) accepted = undefined;
     if (first) return;

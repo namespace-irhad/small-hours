@@ -210,26 +210,28 @@ function gear(model, view) {
     <aside class="paper offer"><i class="topseal"></i>${icon(id)}${offer}</aside></div>`;
 }
 
-function book(model, station) {
+function book(model, { station, readNumber }) {
   const profile = model.profile, home = model.home, atHatch = station === "hatch";
   const nights = profile.voyages.slice().reverse().map((entry, i) =>
     `<li><span>${ROUTES[entry.id].title}<small>${outcome[entry.result]} · ${pieces(entry.goods.length)} · ${entry.food} food</small></span>
       ${entry.trace ? `<button data-action="trace" data-id="${profile.voyages.length - i - 1}">Thread</button>` : ""}
       <span class="cargo">${entry.goods.slice(0, 4).map(icon).join("")}</span></li>`).join("");
+  const opened = atHatch && profile.receipts.find(r => r.number === readNumber);
   const slips = profile.receipts.slice().reverse().map((r) =>
-    `<li>${icon(r.itemId)}<span>${data(r.itemId).title} ×${r.quantity}<small>No. ${number(r.number)}</small></span>
+    `<li>${icon(r.itemId)}<span>${data(r.itemId).title} ×${r.quantity}</span>
+      <button data-action="receipt" data-id="${r.number}" aria-pressed="${r === opened}">No. ${number(r.number)}</button>
       <b>+${r.paid}</b></li>`).join("");
   const tally = Object.keys(ROUTES).map((id) =>
     `<p>${ROUTES[id].title} <b>${home.wins[id] + (id === "house" ? home.earlier.nights : 0)}</b></p>`).join("");
   return `<div class="ledgers">
     <section><h3>${atHatch ? "Your receipts" : "Your crossings"}</h3>
       <ol>${(atHatch ? slips : nights) || "<li>No entries yet.</li>"}</ol></section>
-    <aside class="paper"><i class="topseal"></i><h2>${atHatch ? "The brass hatch" : "Notches at home"}</h2>
+    ${opened ? slip(opened, profile) : `<aside class="paper"><i class="topseal"></i><h2>${atHatch ? "The brass hatch" : "Notches at home"}</h2>
       ${atHatch ? "<p>" + profile.sales + (profile.sales === 1 ? " sale" : " sales") +
       "</p><p>Coins in hand <b>" + profile.coins + "</b></p>" : tally}<hr>
       <p>${atHatch ? "A slip for each sale. Pinned finds stay with you." :
         "Marks belong to the burrow. Your thread is yours."}</p>
-        ${atHatch ? "" : btn("trace", "Unfold the House plan")}</aside></div>`;
+        ${atHatch ? "" : btn("trace", "Unfold the House plan")}</aside>`}</div>`;
 }
 
 export function page(model, view, stock) {
@@ -238,7 +240,7 @@ export function page(model, view, stock) {
     return sheet(entry, outcome[entry?.result]);
   }
   if (view.panel === "gear") return gear(model, view);
-  if (view.panel === "book") return book(model, view.station);
+  if (view.panel === "book") return book(model, view);
   return piles(model, view, stock);
 }
 

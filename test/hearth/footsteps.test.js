@@ -42,3 +42,14 @@ test("an older relay and a broken connection keep ordinary playback", () => {
   assert.equal(actor.step(.02, null, 2), undefined);
   assert.deepEqual(floor, spawn());
 });
+
+test("a page that missed several frames cannot walk those steps twice", () => {
+  const actor = footsteps(), at = spawn(), key = { ...IDLE, x: 1 };
+  actor.arrive(at, { ack: 0, walked: 0 });
+  actor.step(1 / 60, key, 1);
+  actor.arrive({ ...at, x: .87, vx: .21 }, { ack: 1, walked: 42 });
+  let shown;
+  for (let i = 0; i < 19; ++i) shown = actor.step(1 / 60, key, 1);
+  assert.equal(shown.x, .87);
+  assert.ok(actor.step(.05, key, 1).x > .87);
+});

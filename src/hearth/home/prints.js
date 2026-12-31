@@ -2,7 +2,7 @@
 // The shore and its faded drawing share contours, even the two small coats.
 import * as T from "three";
 import { random, PI, TURN } from "./workshop.js";
-import { ROUTES } from "../catalog.js";
+import { FINDS, ROUTES } from "../catalog.js";
 
 function engraving(width, height, make, seed = 11) {
   const canvas = document.createElement("canvas");
@@ -60,6 +60,58 @@ export function paper(map, glow = 0.052) {
     map, alphaTest: 0.39, roughness: 0.88, side: T.DoubleSide,
     emissive: 0xffffff, emissiveMap: map, emissiveIntensity: glow,
   });
+}
+
+// A torn strip of the same atlas stock used at the route desk. The serial,
+// negative in the stamp, and number of coins come from the real receipt.
+export function voucher(slip) {
+  const ink = "#422a18", red = "#982e19";
+  const { itemId: id, paid, number, quantity } = slip;
+  return engraving(256, 320, ({ ctx, sheet, path, circle, text }) => {
+    sheet("#f8dfa1", 2);
+    for (const y of [65, 73, 208]) path([[19, y], [237, y]], "#805831", 2);
+    for (let x = 17; x < 241; x += 14) circle(x, 2, 5, "#311709");
+    text("No. " + String(number).padStart(3, "0"), 128, 39, 32, ink, 223);
+    text(FINDS[id].title, 128, 102, 31, ink, 217);
+    ctx.save();
+    ctx.translate(125, 151);
+    ctx.rotate(-.16);
+    if (id === "brass_key") {
+      circle(-52, 0, 23, null, ink, 8);
+      path([[-28, 0], [75, 0]], ink, 9);
+      path([[45, 3], [45, 27], [37, 25]], ink, 10);
+      path([[64, 3], [64, 22], [75, 31]], ink, 10);
+      path([[-63, -6], [-82, -13], [-94, 4]], red, 4);
+    } else if (id === "silver_spoon") {
+      path([[-26, 0], [76, 0]], ink, 9);
+      ctx.scale(1.35, 1);
+      circle(-37, 0, 20, ink);
+      path([[-46, -7], [-40, -11], [-33, -12]], "#f6cd82", 4);
+    } else if (id === "mirror_shard") {
+      path([[-48, -23], [40, -27], [58, 21], [-27, 32], [-48, -23]], ink, 7);
+      path([[-14, -24], [3, -9], [-8, 3], [12, 22]], ink, 5);
+      path([[3, -9], [26, -3]], ink, 3);
+    } else if (id === "red_thread") {
+      for (const x of [-34, 34]) path([[x, -28], [x, 28]], ink, 8);
+      for (let y = -15; y <= 16; y += 6) path([[-32, y - 3], [29, y + 4]], red, 6);
+      path([[24, 11], [51, 25], [77, 17]], red, 4);
+    } else if (id === "copper_wire") {
+      for (let i = -2; i <= 2; ++i) circle(i * 15, 0, 23, null, ink, 4);
+      path([[39, 20], [76, 1]], ink, 5);
+    } else {
+      circle(0, 2, 30, null, ink, 7);
+      circle(0, 2, 17, null, ink, 5);
+      path([[-2, -3], [8, 8], [22, -3], [56, 12]], ink, 5);
+    }
+    ctx.restore();
+    text(quantity + " × " + FINDS[id].price, 64, 242, 26, ink);
+    text("+" + paid, 64, 279, 42, ink);
+    ctx.translate(178, 257);
+    ctx.rotate(-.19);
+    circle(0, 0, 42, null, red, 6);
+    circle(0, 0, 36, null, red, 2);
+    text("PAID", 0, 0, 27, red, 62);
+  }, number + 78);
 }
 
 export function tag(id) {

@@ -69,7 +69,7 @@ export function table({ state, model, clear, apply, withdraw, lining, speak, ret
     } else if (atLine()) footer.textContent = speak.hint();
     else if (model.waiting) footer.textContent = "Your return is still unsaved. Retry before leaving.";
     else if (model.profile.parcel?.length) footer.textContent = "A parcel is tied to the drawer. Clear space and open it before the next night.";
-    else if (view.panel === "book") footer.textContent = "The last twelve entries";
+    else if (view.panel === "book") footer.textContent = atHatch() ? "Pick a receipt to read the stamp" : "The last twelve entries";
     else if (view.panel === "plan") footer.textContent = "Click the plan for a closer look · Blue chalk marks the wall ways";
     else if (view.panel === "gear") footer.textContent = view.fitting === "cord" ?
       "Press F out on a heist to catch the thread in the light." : "Two fittings can go with you each night.";
@@ -127,9 +127,10 @@ export function table({ state, model, clear, apply, withdraw, lining, speak, ret
       releasing = true;
       document.exitPointerLock();
     }
-    Object.assign(view, { station, sel: null, meal: false, receipt: null, trace: lastTrace(model.profile),
+    Object.assign(view, { station, sel: null, meal: false, receipt: null, readNumber: null, trace: lastTrace(model.profile),
       panel: station === "chart" ? "book" : station === "bed" ? "gear" : station === "plan" ? "plan" : "piles" });
     if (item?.fitting) Object.assign(view, { panel: "gear", fitting: item.fitting });
+    if (item?.receipt) Object.assign(view, { panel: "book", readNumber: item.receipt.number });
     if (item?.itemId) view.sel = pick(model.profile.stock, item.from, item.at);
     draw();
   }
@@ -196,6 +197,14 @@ export function table({ state, model, clear, apply, withdraw, lining, speak, ret
       cue("page");
       view.panel = action === "crossings" ? "book" : id;
       return draw("", '[data-action="panel"][aria-pressed=true]');
+    }
+    if (action === "receipt" && atHatch() && view.panel === "book") {
+      cue("page");
+      const scroll = $(".ledgers ol").scrollTop;
+      view.readNumber = view.readNumber === +id ? null : +id;
+      draw("", `[data-action=receipt][data-id="${+id}"]`);
+      $(".ledgers ol").scrollTop = scroll;
+      return;
     }
     if (action === "inspect-gear") {
       cue("inspect");

@@ -233,6 +233,7 @@ export function createHearth(state, ask, clear) {
   }
 
   function use(at) {
+    if (at === "ticket") return desk.open("hatch", model.aim);
     if (at === "drawer") return desk.open(at, model.aim);
     if (at === "winder") return desk.open(at, { fitting: "cord" });
     if (["hatch", "line", "chart", "bed", "plan"].includes(at)) return desk.open(at);
@@ -331,7 +332,7 @@ export function createHearth(state, ask, clear) {
 
   function lookAt(p, w) {
     model.aim = underEye(model.profile, p, w.yaw, w.pitch);
-    model.focus = model.aim ? "drawer" : focus(p, w.yaw, w.pitch);
+    model.focus = model.aim?.receipt ? "ticket" : model.aim ? "drawer" : focus(p, w.yaw, w.pitch);
     if (w.take) use(model.focus);
   }
 

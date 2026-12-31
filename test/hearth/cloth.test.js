@@ -71,6 +71,10 @@ test("the ledger shows personal sales and voyages with display titles only", () 
   for (const entry of Object.values(ROUTES)) assert.ok(page.includes(entry.title));
   assert.doesNotMatch(page, /cellar|attic/i);
   assert.match(content(m, { panel: "book", station: "hatch" }), /Beeswax ×2/);
+  const reread = content(m, { panel: "book", station: "hatch", readNumber: 1 });
+  assert.match(reread, /data-action="receipt" data-id="1" aria-pressed="true"/);
+  assert.match(reread, /\+2 coins/);
+  assert.doesNotMatch(reread, /data-action="sell"/);
   const slip = content(m, { panel: "piles", station: "hatch", sel: false, receipt: m.profile.receipts.at(-1) });
   assert.match(slip, /No. 001/);
   assert.match(slip, /Beeswax ×2/);

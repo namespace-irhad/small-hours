@@ -2,6 +2,7 @@ import * as T from "three";
 import { aperture, project } from "./optics.js";
 import { workshop, HALF, PI, TURN, brass, bronze, iron, silver, cord, linen, tar } from "./workshop.js";
 import { coin, key } from "./pieces.js";
+import { counter } from "./counter.js";
 import { paper, shore } from "./prints.js";
 import { teaForTwo } from "./salvage.js";
 import { cabinet } from "./cabinet.js";
@@ -48,30 +49,11 @@ function buyer(shop, coat) {
     b.rod([sign * 0.101, 0.103, 0.096], [sign * 0.101, 0.103, 0.181], 0.003, bronze);
   }
   b.box([0, 0.103, 0.147], [0.208, 0.005, 0.078], 0xc29960, "metal");
-  for (let i = 0; i < 4; i++) coin(b, [-0.077 + 0.011 * i, 0.107 + 0.0018 * i, 0.142 + Math.sin(i * 2.4) * 0.011], i * 0.13);
   b.wire([[0.151, 0.145, 0.106], [0.161, 0.126, 0.161], [0.138, 0.106, 0.189], [0.132, 0.057, 0.212]], 0.002, cord);
-  const record = workshop(coat, 56);
-  record.box([0, 0.002, 0], [0.055, 0.003, 0.073], linen, "plaster", 0.001);
-  record.disc([0.012, 0.004, 0.02], 0.009, 0.001, cord, "paint", [], 8);
-  for (let i = 0; i < 5; i++) record.box([-0.004, 0.0038, -0.024 + i * 0.007], [0.032 - 0.007 * Math.cos(i), 0.0004, 0.0014], tar, "paint", 0);
-  const stub = b.add(record.assemble("last receipt"));
-  let count, press = -10, print = false;
+  const receipts = counter(b, coat);
   return (model, clock) => {
-    if (count !== undefined && count !== model.profile.sales) print = true;
-    count = model.profile.sales;
-    if (print && !model.menu) { press = clock; print = false; }
-    // First the card creeps out of the slot. Then it tips over the lip,
-    // lands on the tray and springs once on its folded edge.
-    const t = clock - press;
-    const feed = T.MathUtils.smoothstep(t, 0, .26), drop = T.MathUtils.smoothstep(t, .205, .53);
-    const bounce = t < .5 ? 0 : Math.max(0, Math.sin((t - .5) * 33)) * .012 * Math.exp(-13 * (t - .5));
-    const tip = Math.sin(Math.PI * drop);
-    stub.position.set(.036 + .004 * drop, .191 - .085 * drop + bounce, .131 + .032 * feed - .012 * drop);
-    stub.rotation.set(.76 * tip + .04 * drop, -.21 * drop, -.06 * tip, "YXZ");
-    stub.scale.z = Math.max(.02, feed);
+    const heat = 1.03 + .18 * Math.sin(clock * 2.3) * Math.sin(clock * 6.7) + .78 * receipts(model, clock);
     echo.visible = model.home.soldIds.includes("brass_key");
-    stub.visible = model.profile.sales > 0;
-    const heat = 1.03 + .18 * Math.sin(clock * 2.3) * Math.sin(clock * 6.7) + .78 * (1 - drop);
     coals.color.setRGB(.51 * heat, .09 * heat, .018 * heat);
   };
 }
