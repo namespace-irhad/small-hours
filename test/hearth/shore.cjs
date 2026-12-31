@@ -40,6 +40,7 @@ async function crossing(t) {
   await t.leaveFor("cellar", [a]);
   await advance(73, [a]);
   const already = (await a.status()).clock;
+  const handover = await a.read(() => !!thief.adventures.game.thrower);
   await t.joinRoom(code);
   await advance(12);
   assert.ok(already > .5);
@@ -174,7 +175,76 @@ async function crossing(t) {
   assert.ok((await a.status()).projection > 10);
   assert.equal((await a.home()).storyRevision, 4);
   assert.equal(await a.read(() => JSON.parse(localStorage["thief-hearth"]).home.storyRevision), 4);
+  // A fourth crossing after both settings are fitted. Use the original E
+  // control over the centre of the physical pile. The second actor must see
+  // the lift before they can claim the find at its actual landing.
+  if (handover) await landing(t);
   console.log("PASS · late join, sale, reconnect, sacrifice, two recovered memories, one shared projection and replay");
 }
 
-together(crossing).catch((e) => { console.error(e); process.exitCode = 1; });
+
+// A measurement on the rendered mesh, including the visitor's second skeleton.
+// Compare to the boards under this landing. The House floor lies below them.
+async function sole(actor, other) {
+  const below = await actor.read((peer) => {
+    const root = peer ? thief.hearth.visitor : thief.figure.object;
+    const g = peer ? thief.hearth.views.guest : thief.adventures.game, p = g.player;
+    const board = g.footing.ground(p.x, p.z, p.y);
+    let mesh;
+    root.traverse(o => { if (o.geometry?.userData.shoes) mesh = o; });
+    if (!mesh) return null;
+    const q = thief.camera.position.clone();
+    let y = Infinity;
+    for (let i = 0; i < mesh.geometry.attributes.position.count; ++i) {
+      mesh.getVertexPosition(i, q).applyMatrix4(mesh.matrixWorld);
+      y = Math.min(y, q.y);
+    }
+    return { board, sole: y, error: 1000 * (y - board) };
+  }, other);
+  if (!below) return;
+  console.log(actor.name, "lower shoe, from the boards (mm)", below.error.toFixed(2));
+  assert.ok(Math.abs(below.board - .016) < .001, JSON.stringify(below));
+  assert.ok(Math.abs(below.error) < 5, JSON.stringify(below));
+}
+
+async function landing(t) {
+  const { a, b, advance, both } = t;
+  const keeper = traveller(a, advance), visitor = traveller(b, advance);
+  await t.leaveFor("cellar");
+  await keeper.go(.24, 2.14);
+  await keeper.use("wax");
+  await keeper.go(0, 2.22);
+  await a.aim(0, -.25);
+  await b.face([0, .112, 2.22]);
+  await a.key("Tab");
+  await advance(80);
+  await a.draw("open-wax", 2);
+  await sole(a, false);
+  assert.equal(await a.read(() => thief.stash.over), "cork");
+  await a.key("e");
+  await advance(69);
+  assert.equal((await a.status()).act, "out");
+  assert.equal(await b.read(() => thief.hearth.views.guest.player.act.kind), "out");
+  await b.draw("unclip", 2);
+  await sole(b, true);
+  await advance(112);
+  assert.deepEqual((await a.status()).goods, []);
+  await a.key("Tab");
+  await advance(58);
+  const [seat, floor] = await both(c => c.read(() => {
+    const w = thief.adventures.game.items.find(i => i.cargo === "wax");
+    return [w.x, w.y, w.z, w.away];
+  }));
+  assert.deepEqual(seat, floor);
+  assert.ok(!seat[3]);
+  await visitor.go(seat[0], seat[2] + .075);
+  await visitor.use("wax");
+  await visitor.escape();
+  if ((await a.status()).mode !== "home") await keeper.escape("retreat");
+  assert.deepEqual((await b.profile()).voyages.at(-1).goods, ["wax"]);
+  assert.deepEqual((await a.profile()).voyages.at(-1).goods, []);
+  console.log("Sack on the sill · from the keeper's open sack to the visitor's lining");
+}
+
+const short = process.argv.includes("--landing");
+together(short ? landing : crossing, { invitation: short }).catch((e) => { console.error(e); process.exitCode = 1; });

@@ -21,6 +21,7 @@ const state = fields("tick mode since stride pinned immune slipped running chang
 const mark = fields("tick x y z yaw side heavy strength");
 const dent = fields("tick x y z deep");
 const point = fields("x y z");
+const landing = fields("x y z yaw roof");
 const threat = fields("active marking warning radius broke near washAt connected wake");
 
 export function crossingView(g) {
@@ -29,6 +30,8 @@ export function crossingView(g) {
   const which = g.intent?.item ? index(g.intent.item) : -1;
   return {
     state: state.pack(g), time: [digits(g.night.clock), digits(g.night.day), digits(g.keep.open), g.keep.over ?? -1],
+    gear: g.gear?.size ? [...g.gear] : undefined,
+    laid: g.keep.laid ? landing.pack(g.keep.laid) : undefined,
     motion: motion.pack(p), purse: purse.pack(p.purse), body: body.pack(b),
     sack: point.pack(b.sack), crumb: item.pack(g.crumb),
     act: p.act && { ...p.act, item: index(p.act.item) }, climb: p.climbing,
@@ -45,6 +48,10 @@ export function showCrossing(g, v) {
   const { player: p, body: b, threat: t } = g;
   state.read(g, v.state);
   [g.night.clock, g.night.day, g.keep.open, g.keep.over = -1] = v.time;
+  g.keep.laid = v.laid ? landing.read(g.keep.laid ?? {}, v.laid) : null;
+  // Each actor's fittings are fixed at departure. A visitor has no local
+  // loadout and must not borrow the viewer's spool or false bottom.
+  g.gear ??= new Set(v.gear);
   motion.read(p, v.motion);
   purse.read(p.purse, v.purse);
   body.read(b, v.body);

@@ -202,6 +202,42 @@ for (const sell of [false, true]) test("a real key " + (sell ? "sold" : "kept") 
   assert.ok(a.run.game.items.every((i) => !i.memory));
 });
 
+test("a visitor watches the keeper unclip wax, takes it where it lands and brings it through the arch", () => {
+  const fitted = newProfile();
+  fitted.gear = fitted.equippedIds = ["false_bottom", "spool"];
+  const { a, b, go, steps } = group(fitted);
+  go("cellar");
+  const first = a.travel();
+  first.go(.24, 2.14); first.press("wax"); first.go(0, 2.22);
+  const slot = a.run.game.items.findIndex(i => i.cargo === "wax");
+  const look = { yaw: 0, look: true, over: slot };
+  first.wait(.61, look);
+  a.sync(); b.sync();
+  const seen = b.frame.bodies.find(x => x.id === "a").view;
+  assert.deepEqual(seen.gear, fitted.equippedIds);
+  assert.equal(a.frame.bodies.find(x => x.id === "b").view.gear, undefined);
+  assert.equal(a.mirror.game.keep.over, slot);
+  assert.ok(Math.abs(a.mirror.game.keep.laid.z - a.run.game.keep.laid.z) < .00001);
+  first.tick({ ...look, take: true });
+  first.wait(.56, look);
+  assert.equal(a.run.game.player.act?.kind, "out");
+  assert.ok(b.run.game.items[slot].away);
+  first.wait(.94, look);
+  first.wait(.46);
+  const pos = b.run.game.items[slot], owner = a.run.game.items[slot];
+  assert.ok(!pos.away && !owner.bagged);
+  assert.deepEqual([pos.x, pos.y, pos.z], [owner.x, owner.y, owner.z]);
+  const second = b.travel();
+  second.go(pos.x, pos.z + .075); second.press("wax");
+  assert.ok(owner.away);
+  const back = b.reconnect(), home = back.travel();
+  home.go(0, 2.51); home.press("arch");
+  steps(215);
+  assert.deepEqual(back.receipt.goods, ["wax"]);
+  abandon(a);
+  assert.deepEqual(a.receipt.goods, []);
+});
+
 test("only one carrier of a trade piece. A resumed actor keeps the same bag, clock, controls and owner", () => {
   const { a, b, go, steps } = group();
   go("cellar");

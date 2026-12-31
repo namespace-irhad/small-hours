@@ -1,31 +1,65 @@
-// Compatibility for Character's first worn sack and the older Adventures
-// traveller. Operate on the exact throwaway checkout we just assembled.
-// No files in the independent branches or working checkout are changed.
+// Join the older traveller to the optional worn sack, or the newer traveller
+// to Character's own per-game inspectors. Operate only in the detached tree.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
+function replace(text, marker, value) {
+  if (text.split(marker).length !== 2) throw Error("Check the worn sack bridge at " + marker);
+  return text.replace(marker, value);
+}
+
+// The two new places already provide the two queries used by createPose.
+// Keep each figure's existing gait, grip and pose solver. Route its queries
+// to the active collision floor, including the 16 mm sill on the salt bed.
+export function fitFloor(checkout) {
+  const away = join(checkout, "src/adventures/index.js");
+  if (!existsSync(away) || !readFileSync(away, "utf8").includes("game.footing")) return false;
+  const filename = join(checkout, "src/figure/figure.js");
+  const source = readFileSync(filename, "utf8");
+  if (source.includes("game.footing")) return false;
+  const pose = "const pose = createPose(createGround(BOXES))";
+  const frame = "update(dt, camera, game, input, calm = 1) {";
+  const queries = replace(source, pose, [
+    "const houseFloor = createGround(BOXES);",
+    "  let floor = houseFloor;",
+    "  const pose = createPose({ ground: (...p) => floor.ground(...p), face: (...p) => floor.face(...p) })",
+  ].join("\n"));
+  writeFileSync(filename, replace(queries, frame, frame + "\n      floor = game.footing ?? houseFloor;"));
+  console.log("Linked each figure to the active footing in the disposable checkout");
+  return true;
+}
 
 export function fitWornBag(checkout) {
   const traveller = join(checkout, "src/adventures/view/bag.js");
   const stash = join(checkout, "src/stash.js");
-  const adapter = join(checkout, "src/hearth/worn.js");
-  if (!existsSync(traveller) || !existsSync(join(checkout, "src/sack-open.js"))) return false;
+  if (!existsSync(traveller)) return false;
   const away = readFileSync(traveller, "utf8"), home = readFileSync(stash, "utf8");
-  if (!home.includes("state.inspection = inspection(state)") || !away.includes("nest.children[1]") ||
-      away.includes("return wornBag(")) return false;
-  if (!existsSync(adapter)) throw Error("Use a Hearth ref with src/hearth/worn.js for this sack.");
-  const replace = (text, marker, value) => {
-    if (text.split(marker).length !== 2) throw Error("Check the worn sack bridge at " + marker);
-    return text.replace(marker, value);
-  };
+  if (away.includes("return wornBag(") || away.includes("openTravelBag(")) return false;
+  const kit = "export function travellingBag(kit, root, state, g, food) {";
   const entry = "export function travellingBag(root, state, g, food) {";
-  const bag = replace(away, entry, 'import { wornBag } from "../../hearth/worn.js";\n' + entry +
-    "\n  if (state.stash.inspection) return wornBag(root, state, g, food);");
-  const options = replace(home, "createStash({ things, scene, food, house, hands, input })",
-    "createStash({ things, scene, food, house, hands, input, landing })");
-  const inspector = replace(options, "const search = settler([...BOXES, ...WALLS]);",
-    "const search = landing ?? settler([...BOXES, ...WALLS]);");
+  const newer = away.includes(kit);
+  const worn = home.includes("travelling(root, controls, g, props)");
+  let bag = away;
+  if (newer || worn) {
+    if (!existsSync(join(checkout, "src/hearth/travel-bag.js"))) throw Error("Use a Hearth ref with the paired fittings bridge.");
+    const head = newer ? kit : entry;
+    const args = newer ? "kit, root, state, g, food, fittings" : "null, root, state, g, food";
+    bag = replace(away, head, 'import { openTravelBag } from "../../hearth/travel-bag.js";\n' + head +
+      "\n  const sewn = openTravelBag(" + args + ");\n  if (sewn) return sewn;");
+  }
+  if (!worn && home.includes("state.inspection = inspection(state)") && away.includes("nest.children[1]")) {
+    if (!existsSync(join(checkout, "src/hearth/worn.js"))) throw Error("Use a Hearth ref with the worn bag adapter.");
+    const head = newer ? kit : entry;
+    bag = replace(bag, head, 'import { wornBag } from "../../hearth/worn.js";\n' + head +
+      "\n  if (state.stash.inspection) return wornBag(root, state, g, food);");
+    const options = replace(home, "createStash({ things, scene, food, house, hands, input })",
+      "createStash({ things, scene, food, house, hands, input, landing })");
+    const inspector = replace(options, "const search = settler([...BOXES, ...WALLS]);",
+      "const search = landing ?? settler([...BOXES, ...WALLS]);");
+    writeFileSync(stash, inspector);
+  }
+  if (bag === away) return false;
   writeFileSync(traveller, bag);
-  writeFileSync(stash, inspector);
-  console.log("Linked the worn bag to the active floor in the disposable checkout");
+  console.log("Linked both inspectors to the active floor in the disposable checkout");
   return true;
 }

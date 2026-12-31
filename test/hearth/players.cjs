@@ -268,12 +268,14 @@ async function together(test, { invitation = false } = {}) {
         if (!pack.inspection) return null;
         const at = pack.inspection.centre;
         const edge = angle => hands.bagHem(angle, at.clone());
-        return { same: hands.stash === pack, width: edge(0).distanceTo(edge(Math.PI)),
-          seats: pack.nest.children.length, spread: pack.inspection.spread };
+        const own = hands.stash.forGame?.(thief.adventures?.game ?? thief.game) ?? hands.stash;
+        return { same: (hands.inspector ?? own) === pack, width: edge(0).distanceTo(edge(Math.PI)),
+          seats: pack.nest.children.map(o => o.name), spread: pack.inspection.spread };
       });
       if (worn) {
         console.log("Worn opening", worn);
-        assert.ok(worn.same && worn.spread > .95 && worn.seats === 0);
+        assert.ok(worn.same && worn.spread > .95);
+        assert.deepEqual(worn.seats, worn.seats.length ? ["mouth-centre", "bed"] : []);
         assert.ok(worn.width > .068 && worn.width < .14);
       }
       const remote = () => observer.read(() => {

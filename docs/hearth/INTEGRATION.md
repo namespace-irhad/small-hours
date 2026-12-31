@@ -87,3 +87,26 @@ The next four-way run started at Hearth `f41dcf69a556095b14b31e52b58762e59ca4c15
 With these refs, `scripts/hearth-worn.mjs` prints **Linked the worn bag to the active floor**. It injects an optional landing argument in the copy of `createStash` and selects the same worn cloth for the old travelling view. These edits exist only inside the temporary directory. Keep the four refs together when reproducing. If a newer traveller already uses that cloth directly, inspect its own landing and hand ownership, then retire this compatibility step. The build omits the redundant legacy mouth asset on the worn path. The base House, the normal three-ref build and the optional fourth path each keep their own source files intact.
 
 The House trip passed with a companion observing the physical sack next to the giant, reconnect, a meal and the purchase of felt wraps. The salt and foundry trip passed with a late visitor, a reconnecting key carrier, private sale, a captured keeper, both recovered pieces and two shared projections. The two in-game frames are the [keeper looking into the sack](preview/key-in-the-sack.jpg) and the [visitor watching](preview/from-the-visitor.jpg). These are consecutive views from two different browser processes, recorded before removing the redundant asset from the package. No staged character poses.
+
+### A handover on the raised boards
+
+The next pairing used the following independent public snapshots and the adapter in this section. The Hearth base was `5ca7cc0ec72ede0d34b299c92d1f9f904af87ac7`. The adapter was tested locally before publication. Use the Hearth revision containing this section or a tested successor.
+
+```sh
+node scripts/hearth-checkout.mjs d59058ea896ef5d796435cd56e933fc7eee9f247 e020ec097bb09d0e30a15298743f7e4c372ca8bd HEAD d94c4bfc92d414b25f1b536b2c69da20a54f604a
+```
+
+The changed Adventurer passes its workshop to the sack view. The appearance branch now offers `stash.travelling(root, input, game, food)` and `stash.forGame(game)`. The detached copy of `travellingBag` can use those hooks. The visitor's independent pile uses the same scene's finishes. Both visitors and locals know their own landing and the fittings worn on the trip. A three-track build still uses Adventures' cloth, including the visitor's second hands. Earlier documented snapshots retain the old bridge.
+
+The two raised sills are 16 mm above the room floor. In the first paired view, both of the visitor's shoes disappeared through the boards. The game already exports `game.footing` with the same ground and face queries used by the normal gait. The checkout script now connects the figure to those queries during a crossing and to its original House floor otherwise. It skips that change when the figure already uses this API. This supplies geometry only. No character pose or rig changes here.
+
+After building inside the detached directory, run the complete trip or just the handover.
+
+```sh
+CHROMIUM=/usr/bin/chromium node test/hearth/shore.cjs
+CHROMIUM=/usr/bin/chromium node test/hearth/shore.cjs --landing
+```
+
+The four crossings passed first. After the optical replay, the keeper took the wax, pressed Tab, selected the centre piece with E and set it down. The visitor watched the hand, picked up the wax from its actual position and kept it on return. The keeper came home empty. After linking the floor we repeated just that handover and measured the lowest skinned shoe vertex in both browsers. Both were 0.09 mm above the boards on this sample.
+
+![A visitor watches the keeper putting down the beeswax on the raised landing](preview/raised-landing.jpg)

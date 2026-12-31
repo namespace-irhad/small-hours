@@ -5,7 +5,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { fitWornBag } from "./hearth-worn.mjs";
+import { fitFloor, fitWornBag } from "./hearth-worn.mjs";
 
 const cwd = fileURLToPath(new URL("../", import.meta.url));
 const run = (args, options = {}) => execFileSync("git", args, { cwd, maxBuffer: 64 * 1024 * 1024, ...options });
@@ -28,5 +28,6 @@ for (const [track, id] of Object.entries(snapshots)) {
   const input = run(["diff", "--binary", "--no-ext-diff", "--no-renames", base, id, "--"]);
   if (input.length) run(["apply", "--whitespace=nowarn", "-"], { cwd: path, input });
 }
-if (snapshots.character) fitWornBag(path);
+fitFloor(path);
+fitWornBag(path);
 console.log("Run npm ci, npm run build and npm run hearth inside", path);

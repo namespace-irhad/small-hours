@@ -21,7 +21,7 @@ function visitor(g) {
     items: g.items.map((it) => ({ ...it })),
     // The second settler reads the same landings and lowered gangway.
     level: { controls: g.level.controls, shortcut: {}, boxes: g.level.boxes },
-    footing: g.footing,
+    footing: g.footing, space: g.space,
     threat: { kind: g.threat.kind, head: {}, next: {} },
   };
 }

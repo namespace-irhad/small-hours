@@ -71,7 +71,12 @@ test("two real sockets choose a night, get the same token and bodies, and share 
   hold();
   const [{ receipt: one }, { receipt: twoReceipts }] = await Promise.all([a.wait("slip"), b.wait("slip")]);
   assert.equal(one.result, "home");
-  assert.deepEqual(one, twoReceipts);
+  const { trace: keeper, ...ourReturn } = one;
+  const { trace: guest, ...theirReturn } = twoReceipts;
+  assert.deepEqual(ourReturn, theirReturn);
+  assert.deepEqual(keeper[0], [70, 262, 0, 0]);
+  assert.deepEqual(guest[0], [84, 262, 0, 0]);
+  assert.equal(keeper.at(-1)[2], guest.at(-1)[2]);
   assert.equal(one.token, first.token);
 });
 

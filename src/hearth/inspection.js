@@ -2,6 +2,7 @@
 // Keep the camera, heap, pickup poses and temporary props on their own actor.
 import * as T from "three";
 import { travellingBag } from "hearth:travel";
+import { benchFor } from "./travel-bag.js";
 import { asset } from "../render/load.js";
 import { createStash } from "../stash.js";
 import mouthModel from "hearth:mouth";
@@ -92,7 +93,7 @@ export async function inspection(state, source, hands, root) {
   state.house.carry(sack.nest, sack.nest.name, [0, -9, 0]);
   const folded = { open: 0, raised: 0 };
   root.add(holder, kitchen);
-  let pack = folded, food = props, travel;
+  let pack = folded, food = props, travel, airborne;
   const hidden = [];
 
   function hide() {
@@ -100,6 +101,7 @@ export async function inspection(state, source, hands, root) {
     if (hands.stash === pack) hands.stash = sack;
     travel?.removeFromParent();
     travel = undefined;
+    airborne = undefined;
     kitchen.visible = false;
     sack.on = false;
     sack.open = sack.raised = 0;
@@ -116,7 +118,15 @@ export async function inspection(state, source, hands, root) {
     } else if (mode !== "home" && travellingBag) {
       travel = new T.Group();
       food = travelProps(scene.parent, g, props);
-      pack = travellingBag(travel, { stash: sack, hands, input }, g, food);
+      const viewer = { stash: sack, hands, input };
+      if (travellingBag.length === 5) {
+        const kit = benchFor(scene.parent);
+        // If a developer assembled the older cuts by hand and skipped the
+        // compatibility step, a visitor still has working hands and cloth.
+        if (!kit && sack.travelling) pack = sack.travelling(travel, input, g, food);
+        else pack = travellingBag(kit, travel, viewer, kit ? g : { ...g, gear: new Set() }, food);
+      } else pack = travellingBag(travel, viewer, g, food);
+      airborne = [...g.items, g.crumb];
       root.add(travel);
     }
     for (const prop of food.values()) holder.add(prop);
@@ -148,11 +158,13 @@ export async function inspection(state, source, hands, root) {
     const p = game.player;
     followSelection(game);
     for (const prop of food.values()) prop.visible = false;
-    for (const it of game.items) {
+    for (const it of airborne ?? game.items) {
       const obj = food.get(it.name);
       if (!obj) continue;
       const carried = p.carrying === it || (it.inHand && (p.act?.item === it || (it.name === "match" && game.keep.lit)));
-      obj.visible = carried;
+      // Until it lands, a thrown good is still the thrower's responsibility.
+      // The other world's loose copy is hidden until the authoritative release.
+      obj.visible = carried || !!(airborne && it.flying);
       if (!it.inHand && !it.bagged && !carried) {
         obj.position.set(it.x, it.y, it.z);
         obj.rotation.set(0, it.turn ?? 0, 0);
