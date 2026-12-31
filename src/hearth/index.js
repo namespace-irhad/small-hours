@@ -4,6 +4,7 @@ import { openJournal, returnSlips } from "./journal.js";
 import { focus, renderBody, spawn, walkDen } from "./den.js";
 import { handleFind, houseFinds, houseReceipt, stepThief, traveller } from "./house-run.js";
 import { displays } from "./home/display.js";
+import { clearGround } from "./scatter.js";
 import { smallSounds } from "./home/small-sounds.js";
 import { hints } from "./hints.js";
 import { table } from "./table/menu.js";
@@ -193,6 +194,7 @@ export function createHearth(state, ask, clear) {
       orient();
       active = traveller(ticket, game);
       Object.assign(model, { mode: ticket.id, focus: null, finds: houseFinds(ticket.seed), cargo: active.picks });
+      clearGround(game.player, model.finds);
       note("Bring food through the wall. Hold E at your wick to come home.", 4);
     }
     if (model.online) pictures = playback(model, input, active.game ?? active.run.game, line.id, ticket.id, ticket);
@@ -350,7 +352,7 @@ export function createHearth(state, ask, clear) {
     before(clock) {
       if (model.online) partner.draw(model.mode, pictures?.guest, Math.min(.1, clock - previousClock), clock);
       previousClock = clock;
-      display.before(clock, model);
+      display.before(clock, model, partner.openSack);
       accents.frame(model, game.player, pictures?.guest?.player);
       updateHints(model);
     },

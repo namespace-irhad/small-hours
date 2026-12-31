@@ -11,17 +11,70 @@ function turn(b, profile, tone, finish = "metal", detail = 22) {
   b.cast(new T.LatheGeometry(points, detail), [0, 0, 0], tone, finish);
 }
 
-// The second cup has gone cold.
-export function teacup(b, opposite = false) {
+function teacup(b, opposite = false) {
   const tone = opposite ? 0xb75140 : enamel;
   turn(b, [[0.007, 0], [0.011, 0.003], [0.014, 0.011], [0.014, 0.019], [0.012, 0.019],
     [0.012, 0.011], [0.009, 0.004], [0, 0.003]], tone, "paint", 14);
   b.ring([0, 0.019, 0], 0.013, 0.0011, brass, "metal", [HALF], 14);
   b.ring([0.015, 0.011, 0], 0.006, 0.0015, ivory, "paint", [], 10);
-  if (!opposite) {
-    b.disc([0, 0.014, 0], 0.012, 0.0015, 0x603921, "paint", [], 14);
-    b.ring([0, 0.015, 0], 0.0112, 0.0005, wheat, "paint", [HALF], 12, 1.92);
-  }
+  // Tea stains on the outside of the rim and a ring where the cup stood.
+  b.ring([0, .0184, 0], .014, .00051, 0x6f4033, "paint", [HALF, 1.27], 6, .71);
+  b.ring([-.018, -.00094, -.007], .0107, .00036, 0xab7346, "wood", [HALF], 16, 4.12);
+}
+
+function pour(b) {
+  b.disc([0, 0.014, 0], 0.012, 0.0015, 0x603921, "paint", [], 14);
+  b.ring([0, 0.015, 0], 0.0112, 0.0005, wheat, "paint", [HALF], 12, 1.92);
+}
+
+// The place opposite is set for a second thief. Only during the recollection
+// does the empty cup give off a little of its own steam.
+export function teaForTwo(b, second) {
+  const places = [[-.033, .142, .168], [.166, .142, .135]];
+  const mine = b.sub(places[0], [0, -.25]), yours = b.sub(places[1], [0, -2.9]);
+  teacup(mine);
+  teacup(yours, true);
+  pour(mine);
+  pour(second);
+  const cup = yours.add(second.assemble("Company"));
+  const time = { value: 0 }, heat = { value: 0 }, echo = { value: 0 };
+  const steam = new T.InstancedMesh(new T.PlaneGeometry(.044, .065, 1, 12), new T.ShaderMaterial({
+    uniforms: { time, heat, echo }, transparent: true, depthWrite: false, blending: T.AdditiveBlending,
+    vertexShader: `
+      uniform float time, heat, echo;
+      varying vec2 v;
+      varying vec3 glow;
+      void main(){
+        float i = float(gl_InstanceID);
+        float t = time + i*3.4 - uv.y*2.6;
+        v = vec2(uv.x*2.-1.,uv.y);
+        vec4 e = modelViewMatrix * instanceMatrix * vec4(0.,position.y+.048,0.,1.);
+        e.x += position.x*(.61+.58*v.y) + v.y*(.007*sin(2.23*t) + .009*cos(t*.78));
+        glow = mix(vec3(1.,.83,.59),vec3(.58,.88,1.),i*echo) * mix(1.,heat,i);
+        gl_Position = projectionMatrix * e;
+      }`,
+    fragmentShader: `
+      uniform float time;
+      varying vec2 v;
+      varying vec3 glow;
+      void main(){
+        float t = time*2.4 - v.y*9.;
+        float x = abs(v.x + .16*sin(t));
+        float a = (1.-smoothstep(.03,.62,x)) * (.48+.18*sin(t+v.x*5.));
+        a += .32 * (1.-smoothstep(.02,.32,abs(v.x-.35*cos(t*1.12))));
+        a *= smoothstep(.0,.17,v.y)*(1.-smoothstep(.15,.99,v.y));
+        gl_FragColor = vec4(glow*.09*a,1.);
+      }`,
+  }), 2);
+  steam.name = "Tea steam";
+  places.forEach((at, i) => steam.setMatrixAt(i, new T.Matrix4().makeTranslation(...at)));
+  b.add(steam);
+  return (clock, company, glow) => {
+    cup.visible = !!company;
+    heat.value = company ? 1 : glow;
+    echo.value = company ? 0 : glow;
+    time.value = clock;
+  };
 }
 
 function oat(b, x, z, height, angle, shade) {

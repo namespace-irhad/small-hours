@@ -5,6 +5,7 @@ import { carpentry, FLAMES } from "./carpentry.js";
 import { keepsakes } from "./keepsakes.js";
 import { find } from "./pieces.js";
 import { pinLight } from "./glint.js";
+import { openPockets } from "./pocket.js";
 import { aperture, lint } from "./optics.js";
 
 // Four lamps is the house's shader contract. Borrow them for the exposure of
@@ -169,9 +170,11 @@ function litter(state, coat, finds) {
 
 export function displays(state) {
   const coat = coats(state.room.maps);
+  const pockets = openPockets(state, coats(state.room.maps, .82));
   let den, items, borrowed = false;
   return {
-    before(clock, model) {
+    before(clock, model, peer) {
+      pockets(model, peer);
       if (model.mode === "home") {
         den ??= room(state, coat);
         den.before(clock, model);

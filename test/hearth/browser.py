@@ -53,9 +53,12 @@ class Player:
     def draw(self, label, frames=2):
         self.page.evaluate("(n) => {thief.picture.forget(); for (let i = 0; i < n; i++) thief.step(.02)}", frames)
         self.check()
-        if self.out and (not self.requested[0] or label in self.requested):
+        if self.save_frame(label):
             self.out.mkdir(exist_ok=True, parents=True)
             self.page.screenshot(path=self.out / f"{self.name}-{label}.jpg", type="jpeg", quality=93)
+
+    def save_frame(self, label):
+        return self.out and (not self.requested[0] or label in self.requested)
 
     def walk(self, frames, key=None, yaw=None, pitch=None):
         # Supply exact mouse angles for deterministic replay. Keep the movement,
@@ -145,6 +148,13 @@ def fittings(browser, options):
         p.walk(n, key, yaw, -.34)
     assert p.get("m.cargo.map(o => o.itemId)") == ["wax", "red_thread", "copper_wire", "brass_key"]
     assert not p.get("m.profile.stock.lining.some(Boolean)")
+    p.page.keyboard.press("Tab")
+    p.walk(60)
+    p.draw("carried", 3)
+    assert p.get("s.scene.getObjectByName('My lining')?.visible")
+    assert p.get("m.cargo.every(f => s.scene.getObjectByName('My lining').getObjectByName(f.itemId))")
+    p.page.keyboard.press("Tab")
+    p.walk(36)
     for n, key in [(206, "d"), (344, "s"), (231, "a"), (106, "s")]:
         p.walk(n, key, 0)
     p.walk(27, yaw=.55, pitch=-.34)
@@ -164,7 +174,7 @@ def fittings(browser, options):
     for at in [2, 3]:
         slot(at).click(modifiers=["Shift"])
     slot(0).click()
-    if options.out:
+    if p.save_frame("stock"):
         p.draw("stock")
     p.page.keyboard.press("r")
     slot(6).click()
@@ -183,7 +193,7 @@ def fittings(browser, options):
     assert p.get("m.profile.soldIds") == ["brass_key"]
     p.page.locator("[data-action=panel][data-id=gear]").click()
     assert button("buy").is_enabled() and button("make").is_enabled()
-    if options.out:
+    if p.save_frame("price"):
         p.draw("price")
     button("make").click()
     assert p.get("m.profile.equippedIds") == ["felt_wraps"]
@@ -224,13 +234,17 @@ def fittings(browser, options):
     p.page.locator(".sheet").focus()
     p.page.keyboard.press("Enter")
     assert p.page.locator(".loupe").is_visible()
-    if options.out and (not p.requested[0] or "thread" in p.requested):
+    if p.save_frame("thread"):
         p.page.screenshot(path=options.out / "fittings-thread.jpg", type="jpeg", quality=95)
     p.page.locator(".follow").click()
     p.page.locator(".unwind input").focus()
     p.page.keyboard.press("End")
     assert p.page.locator(".follow").inner_text() == "Retrace"
     p.page.keyboard.press("Escape")
+    if p.save_frame("tea"):
+        p.walk(22, yaw=p.get("Math.atan2(m.eye.x-1.204, m.eye.z-4.588)"), pitch=.075)
+        p.draw("tea")
+    assert not p.get("s.hearth.object.getObjectByName('Company').visible")
     assert not p.sockets
     p.close()
     print("PASS · four finds, key sale, echo, parts, worn fitting, drawer, ferry and retracing the House plan")

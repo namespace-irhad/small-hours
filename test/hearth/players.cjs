@@ -289,6 +289,17 @@ async function together(test, { invitation = false } = {}) {
       assert.ok(open.other > .95 && open.names.includes("nest"), "Other sack " + open.other + " · " + open.names.join(", "));
       if (worn) assert.ok(open.names.includes("lining"), "Companion's worn lining is visible");
       if (expected) assert.ok(open.names.includes(expected), open.names.join(", "));
+      if (p.mode === "house" && p.goods.length) {
+        for (const [c, name] of [[carrier, "My lining"], [observer, "Other lining"]]) {
+          const pieces = await c.read(([name, held]) => {
+            const names = [];
+            thief.scene.getObjectByName(name)?.traverseVisible(o => { if (held.includes(o.name)) names.push(o.name); });
+            return names.sort();
+          }, [name, p.goods]);
+          assert.deepEqual(pieces, [...new Set(p.goods)].sort());
+        }
+        assert.deepEqual(await observer.read(() => thief.hearth.model.otherPocket.map(f => f.itemId)), p.goods);
+      }
       await carrier.key("Tab");
       await advance(70);
       await carrier.draw();
@@ -297,6 +308,10 @@ async function together(test, { invitation = false } = {}) {
       const closed = await remote();
       assert.ok(!closed.names.includes("nest"));
       if (worn) assert.ok(!closed.names.includes("lining"));
+      if (p.mode === "house") {
+        assert.ok(!await carrier.read(() => thief.scene.getObjectByName("My lining")?.visible));
+        assert.ok(!await observer.read(() => thief.hearth.model.otherPocket || thief.scene.getObjectByName("Other lining")?.visible));
+      }
     }
     async function leaveFor(id, players = all) {
       await Promise.all(players.map((p) => pin(p, id)));

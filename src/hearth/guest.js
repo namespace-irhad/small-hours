@@ -57,6 +57,7 @@ async function actor(state, source) {
   }
   return {
     root, draw, restore: receiver.restore,
+    get openSack() { return current && root.visible ? receiver.openSack : null; },
     hide() {
       if (current) { receiver.hide(); glass(null); }
       current = null;
@@ -77,6 +78,7 @@ export function guest(state, warn) {
   }
   return {
     get object() { return ready?.root; },
+    get openSack() { return ready?.openSack; },
     prepare,
     hide() { ready?.hide(); },
     restore() { ready?.restore(); },

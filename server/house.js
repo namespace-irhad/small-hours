@@ -94,14 +94,19 @@ export function houseNight(run) {
 
   function frame(seat) {
     const bodies = [];
-    for (const { id, game } of actors.values()) bodies.push({ id, patch: patch(seat.baselines, id, game) });
+    let otherPocket;
+    for (const { id, game, picks } of actors.values()) {
+      bodies.push({ id, patch: patch(seat.baselines, id, game) });
+      // The outside row of stitches is visible only while the bag is open.
+      if (id !== seat.id && game.keep.open > 0 && picks.length) otherPocket = picks.map(f => finds.indexOf(f));
+    }
     // The order in the lining matters for the false bottom.
     const cargo = seat.actor.picks.map((item) => finds.indexOf(item));
     const laid = [];
     finds.forEach(({ version, x, y, z, turn, padded, rest }, i) => {
       if (version) laid.push([i, version, x, y, z, turn, padded ? 1 : 0, rest]);
     });
-    return { bodies, claims: finds.map((item) => item.owner), cargo, laid: laid.length ? laid : undefined,
+    return { bodies, claims: finds.map((item) => item.owner), cargo, otherPocket, laid: laid.length ? laid : undefined,
       help: seat.actor.help || undefined, candleOut: candleOut || undefined };
   }
 

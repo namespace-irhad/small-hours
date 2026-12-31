@@ -200,6 +200,7 @@ export async function inspection(state, source, hands, root) {
 
   return {
     enter, draw, hide,
+    get openSack() { return pack === sack ? sack : null; },
     restore() {
       for (const prop of hidden) prop.visible = true;
       hidden.length = 0;

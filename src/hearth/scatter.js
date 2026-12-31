@@ -1,6 +1,7 @@
 // Loose valuables must settle on an actual surface. A companion can pick
 // through a torn lining where the other thief last had their feet down.
 import { AREAS, BOXES, TABLE_THINGS, WALLS } from "../layout.js";
+import { aroundSack } from "../settle.js";
 
 const solids = [...BOXES, ...WALLS].map(({ min, max }) => [...min, ...max]);
 const inside = (b, x, z, edge = 0) => x > b[0] - edge && x < b[3] + edge && z > b[2] - edge && z < b[5] + edge;
@@ -20,6 +21,28 @@ function crosses(x, z, r, [a, b, c, d, width]) {
   const u = c - a, v = d - b;
   const t = Math.max(0, Math.min(1, ((x - a) * u + (z - b) * v) / (u * u + v * v || 1)));
   return Math.hypot(x - a - t * u, z - b - t * v) < r + width;
+}
+
+// The original settler already scores loose food against the whole open
+// mouth. Offer the same points for the bones baked into the kitchen floor
+// and the finds nobody has taken yet. Never add colliders to Blood.
+const fragments = [];
+for (const [a, b, c, d, r, y] of clutter) {
+  const n = Math.ceil(Math.hypot(c - a, d - b) / (r * 1.5));
+  for (let i = 0; i <= n; ++i) {
+    const t = i / (n || 1);
+    fragments.push({ x: a + (c - a) * t, z: b + (d - b) * t, y, r: r + .003 });
+  }
+}
+export function clearGround(player, finds) {
+  aroundSack.set(player, p => {
+    const near = t => Math.abs(p.y - t.y) < .04 && Math.abs(p.x - t.x) < .53 && Math.abs(p.z - t.z) < .53;
+    const loose = fragments.filter(near);
+    for (const f of finds) {
+      if (!f.owner && near(f)) loose.push({ x: f.x, z: f.z, r: radius(f.itemId) });
+    }
+    return loose;
+  });
 }
 
 export function areaAt({ x, z }) {

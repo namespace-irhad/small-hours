@@ -18,7 +18,7 @@ export function random(seed) {
   };
 }
 
-function surface(maps, key, lights) {
+function surface(maps, key, lights, bounce) {
   const metal = key === "metal", wax = key === "wax", plain = metal || wax || key === "paint";
   const source = plain ? maps.misc : maps[key];
   const material = new T.MeshStandardMaterial({
@@ -31,11 +31,12 @@ function surface(maps, key, lights) {
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uCloth = shared.uGrain;
     shader.uniforms.uGlints = lights;
+    shader.uniforms.uPocket = bounce;
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vTimber;")
       .replace("#include <project_vertex>", "#include <project_vertex>\nvTimber=(modelMatrix*vec4(transformed,1.)).xyz;");
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nuniform sampler2D uCloth; uniform vec4 uGlints; varying vec3 vTimber;")
+      .replace("#include <common>", "#include <common>\nuniform sampler2D uCloth; uniform vec4 uGlints; uniform float uPocket; varying vec3 vTimber;")
       .replace("#include <roughnessmap_fragment>", `
         vec3 detail = texture2D(normalMap, vNormalMapUv).rgb;
         vec3 fibre = texture2D(uCloth, vNormalMapUv * 4.).rgb;
@@ -80,6 +81,8 @@ function surface(maps, key, lights) {
         skirt = min(skirt,max(abs(vTimber.x-.79)-.17,4.422-vTimber.z));
         float under = step(3.22,vTimber.z)*(1.-smoothstep(.001,.053,max(.0,skirt)+vTimber.y));
         fill *= 1.-.68*under;
+        // Warm light returned by the pale, open sack underneath the flap.
+        fill += uPocket * vec3(1.,.87,.74) * (.82 + .18 * worldN.y);
         irradiance += fill;
         ${wax ? `float waxD = min(dot(desk,desk),min(dot(bed,bed),dot(shelf,shelf)));
         totalEmissiveRadiance += vec3(1.,.485,.195) * .0023 / (.00063 + waxD);` : ""}
@@ -142,11 +145,12 @@ const cut = (() => {
   };
 })();
 
-export function coats(maps) {
+export function coats(maps, pocket = 0) {
   const materials = new Map();
   const lights = { value: new T.Vector4(1, 1, 1, 0) };
+  const bounce = { value: pocket };
   const coat = (name) => {
-    if (!materials.has(name)) materials.set(name, surface(maps, name, lights));
+    if (!materials.has(name)) materials.set(name, surface(maps, name, lights, bounce));
     return materials.get(name);
   };
   coat.glints = lights.value;

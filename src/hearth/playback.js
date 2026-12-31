@@ -6,6 +6,7 @@ import { decoder } from "./state.js";
 import { clamp, renderBody } from "./den.js";
 import { showCrossing } from "./crossing-view.js";
 import { STEP } from "./wire.js";
+import { clearGround } from "./scatter.js";
 
 export function decodePatch(s) {
   return Uint8Array.fromBase64 ? Uint8Array.fromBase64(s) : Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
@@ -77,6 +78,7 @@ function observer(game, mode, input) {
 export function playback(model, input, local, self, mode = "home", ticket) {
   const native = mode === "home" || mode === "house";
   const other = native ? createGame(ticket?.seed, ticket?.change) : visitor(local);
+  if (mode === "house") clearGround(other.player, model.finds);
   const mine = observer(local, mode, input), theirs = observer(other, mode);
   let seen = false, step = -1;
   function push(frame) {
@@ -104,6 +106,7 @@ export function playback(model, input, local, self, mode = "home", ticket) {
         if (finds[i]?.version < version) Object.assign(finds[i], { version, x, y, z, turn, padded: !!padded, rest });
       }
       model.cargo = frame.cargo ? frame.cargo.map((i) => finds[i]) : finds.filter((f) => f.owner === self);
+      model.otherPocket = frame.otherPocket?.map((i) => finds[i]);
     } else {
       model.cargo = [...local.player.bag, ...local.body.left].filter((i) => i.trade)
         .map((i) => ({ id: i.id, itemId: i.cargo, quantity: 1 }));

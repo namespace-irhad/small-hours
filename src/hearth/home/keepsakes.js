@@ -1,9 +1,9 @@
 import * as T from "three";
-import { project } from "./optics.js";
+import { aperture, project } from "./optics.js";
 import { workshop, HALF, PI, TURN, brass, bronze, iron, silver, cord, linen, tar } from "./workshop.js";
 import { coin, key } from "./pieces.js";
 import { paper, shore } from "./prints.js";
-import { teacup } from "./salvage.js";
+import { teaForTwo } from "./salvage.js";
 import { cabinet } from "./cabinet.js";
 import { theatre } from "./theatre.js";
 import { drawPlan } from "../plan.js";
@@ -141,8 +141,7 @@ function history(shop, coat) {
   const plate = b.sub([0.07, 0.146, 0.162]);
   plate.disc([0, 0, 0], 0.048, 0.007, iron, "metal", [], 25, 0.06);
   plate.ring([0, 0.006, 0], 0.06, 0.0028, brass, "metal", [HALF]);
-  teacup(b.sub([-0.033, 0.142, 0.168], [0, -0.25]));
-  teacup(b.sub([0.166, 0.142, 0.135], [0, -2.9]), true);
+  const tea = teaForTwo(b, workshop(coat, 89));
   // A crossed pair of rushes for a little pair of tongs. Chalk crumbs near
   // the board have been rubbed off the ends of two very old sticks.
   b.rod([0.164, 0.144, 0.175], [0.194, 0.144, 0.113], 0.0024, linen, "wood", 0.0015);
@@ -168,7 +167,8 @@ function history(shop, coat) {
   const treasure = workshop(coat, 836);
   for (let i = 0; i < 11; i++) coin(treasure, [0.004 * Math.sin(i), 0.002 * i + 0.001, 0.002 * Math.cos(i)], i);
   const hoard = b.add(treasure.assemble("stamped coins"), [-0.11, 0.142, 0.169]);
-  return ({ home, profile }) => {
+  return ({ home, profile, line, projection }, clock) => {
+    tea(clock, line.other?.online && !line.other.away, aperture(projection));
     updatePlan(profile);
     for (const { id, marks, geometry, per } of tallies) {
       const count = home.wins[id] + (id === "house" ? home.earlier.nights : 0);
