@@ -36,9 +36,9 @@ export function makeTrace(g) {
     hear(event) {
       if (event.type === "step" || event.type === "land") lastStep = event.loud;
     },
-    wash() {
+    wash(at = g.tick) {
       sever();
-      trace.washAt = g.tick;
+      trace.washAt = at;
     },
     update() {
       const p = g.player, t = g.tick, i = t % LENGTH;

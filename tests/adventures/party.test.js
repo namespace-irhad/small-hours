@@ -123,11 +123,15 @@ test("a shared wash and spool cross the wire without granting gear, coin or a cl
   assert.deepEqual(b.run.state.clues, []);
   assert.deepEqual(b.g.progression.soldIds, ["brass_key"]);
   assert.deepEqual(personal, { equippedIds: [], coins: 3, soldIds: [] });
+  b.t.wait(1.4);
   const world = b.run.snapshot();
   const c = party("guest", { progression: host, world: packet(world) });
   assert.equal(c.g.changed, true);
   assert.equal(c.g.level.shortcut.active, true);
   assert.ok(c.g.open("sluice"));
+  assert.equal(c.g.threat.washAt, a.g.threat.washAt);
+  assert.ok(c.g.tick - c.g.threat.washAt >= 168);
+  assert.deepEqual(c.g.events, [], "do not replay an old mechanism on reconnect");
   assert.deepEqual(c.run.state.clues, []);
   assert.equal(c.g.items.filter((it) => it.cargo === "tide_ring").length, 1);
 });

@@ -88,4 +88,49 @@ async function cargo(page, c) {
   assert.equal((await c.sample()).id, "house");
   assert.deepEqual(await store(), before);
 }
-module.exports = { cargo };
+
+async function thread(page, c) {
+  const before = await c.read(() => [localStorage.thief, localStorage["thief-away-v1"]]);
+  for (const id of ["cellar", "attic"]) {
+    const sea = id === "cellar";
+    assert.ok(await c.read((id) => !!thief.adventures.enter({
+      id, seed: 137, progression: { equippedIds: ["spool"] },
+    }), id));
+    await c.time(1.05);
+    if (sea) {
+      await c.go(0, -1.51);
+      await c.use("tide_ring");
+      await c.go(-.243, -1.55);
+    } else {
+      await c.go(-.22, 2.018); await c.use("iris"); await c.go(0, 1.87);
+      await c.go(0, -1.849); await c.go(1.16, -1.766);
+      await c.use("sun_crumb"); await c.go(.57, -1.7);
+    }
+    await c.use("gangway");
+    assert.ok(await c.read(() => thief.adventures.game.level.shortcut.active));
+    await c.aim(sea ? 2.76 : 3.03, sea ? -.62 : -.495);
+    await c.frame(null,.067);
+    await c.time(.102);
+    await c.frame(sea ? "stitch" : "brace",.064);
+    const x = sea ? -.387 : .49;
+    await c.go(x, sea ? -1.48 : -1.51);
+    await c.go(x, sea ? -.84 : -.701);
+    await c.aim(Math.PI, sea ? -.32 : -.22);
+    await c.frame(sea ? "taut" : "span",.09);
+    const end = await c.go(x, sea ? .14 : 1.52);
+    assert.equal(end.y, sea ? .326 : .655);
+    assert.equal(await c.read(() => {
+      const g = thief.adventures.game;
+      return g.space.surface(g.player);
+    }), "cloth");
+    await c.go(x, sea ? 1.6 : 2.04, { run: true });
+    await c.go(0, 2.51, { run: true }); await c.use("arch");
+    const outcome = await c.read(() => thief.adventures.current.outcome);
+    assert.equal(outcome.result, "home");
+    assert.deepEqual(outcome.clues, [sea ? "tide_ring" : "sun_crumb"]);
+    await c.time(1.81);
+  }
+  assert.deepEqual(await c.read(() => [localStorage.thief, localStorage["thief-away-v1"]]), before);
+}
+
+module.exports = { cargo, thread };

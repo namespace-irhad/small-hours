@@ -241,9 +241,9 @@ async function runChecks(page, c) {
       if (["start", "return", "outcome"].includes(e.type)) heists.push(e);
     });
   });
-  if (mode === "cargo") {
+  if (mode === "cargo" || mode === "thread") {
     await c.rise();
-    return require("./cargo.cjs").cargo(page, c);
+    return require("./cargo.cjs")[mode](page, c);
   } else if (mode === "doors" || mode === "mistakes") {
     await c.rise();
     await c.go(0.717, 2.369, { pitch: -0.21 });
@@ -291,8 +291,8 @@ async function runChecks(page, c) {
 }
 
 async function main() {
-  assert.ok(["doors", "cellar", "attic", "mistakes", "cargo", "live"].includes(mode),
-    "expected doors, cellar, attic, mistakes, cargo or live");
+  assert.ok(["doors", "cellar", "attic", "mistakes", "cargo", "thread", "live"].includes(mode),
+    "expected doors, cellar, attic, mistakes, cargo, thread or live");
   const file = path.resolve("Small-Hours.html"), size = fs.statSync(file).size;
   if (output) fs.mkdirSync(output, { recursive: true });
   const server = createServer((req, res) => {

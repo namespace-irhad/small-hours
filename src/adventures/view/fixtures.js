@@ -2,6 +2,7 @@ import * as T from "three";
 import { warning } from "./print.js";
 import { thresholds } from "./threshold.js";
 import { remaining } from "../measure.js";
+import { webbing } from "./webbing.js";
 
 export const dimensions = ({ min: a, max: b }) => ({
   x: (a[0] + b[0]) * .5, y: (a[1] + b[1]) * .5, z: (a[2] + b[2]) * .5,
@@ -49,7 +50,8 @@ function notice(k, parent, b) {
 function anchor(k, parent, b) {
   const m = k.mat, { x, y, z, w, h, d, top, base } = dimensions(b);
   if (b.kind === "bar") {
-    k.box(parent, m.iron, x, y, z, w, h, d, .003);
+    // Leave room for the surface of the cloth over the keeper.
+    k.box(parent, m.iron, x, y - .0009, z, w, h - .0018, d, .003);
     for (const s of [-1, 1]) k.box(parent, m.brass, x, y, z + s * d / 2, w, .006, .001);
     return;
   }
@@ -63,33 +65,6 @@ function anchor(k, parent, b) {
   k.cord(parent, m.red, [[x + .004, top - .039, z + .019], [x + .033, top - .065, z + .039],
     [x + .017, top - .083, z + .034], [x + .002, top - .047, z + .021],
     [x - .016, top - .11, z + .018]], .0022, 18);
-}
-
-function gangway(k, root, b) {
-  const { x, y, z, w, h, d } = dimensions(b), m = k.mat;
-  const o = k.group(root, x, y, z), n = Math.ceil(d / .109);
-  if (b.kind === "riser") {
-    k.box(o, m.wood, 0, 0, 0, w, h - .021, d * .72, .004);
-    for (const s of [-1, 1])
-      k.peg(o, m.red, s * (w * .5 - .012), 0, -d * .34, .009, h, 12);
-    for (let j = -1; j <= 1; j++)
-      k.box(o, m.brass, 0, j * .052, -d * .37, w * .84, .006, .006);
-    k.batch(o);
-    o.visible = b.active;
-    return o;
-  }
-  for (const a of [-1, 1]) {
-    k.rod(o, m.red, [a * .38 * w, -.006, -d / 2], [a * .38 * w, -.006, d / 2], .009);
-    k.rod(o, m.red, [a * .45 * w, .012, -d / 2], [a * .45 * w, .012, d / 2], .002);
-  }
-  for (let i = 0; i < n; i++) {
-    const at = (i + .5) * d / n - d / 2;
-    k.box(o, i % 3 ? m.linen : m.pine, 0, .005, at, w, h * .58, d / n - .004, .0025);
-    for (const a of [-1, 1]) k.peg(o, m.brass, w * .38 * a, h * .5, at, .006, .003, 7);
-  }
-  k.batch(o);
-  o.visible = b.active;
-  return o;
 }
 
 function wheel(k, parent, base, action, c) {
@@ -141,7 +116,7 @@ function wheel(k, parent, base, action, c) {
 
 export function fixtures(k, scenery, root, g) {
   const { level } = g, arches = thresholds(k, scenery, root, g);
-  const spans = level.boxes.filter((b) => b.kind === "line" || b.kind === "riser").map((b) => gangway(k, root, b));
+  const bridge = webbing(k, scenery, root, g);
   for (const b of level.boxes) {
     if (b.kind === "notice") notice(k, scenery, b);
     else if (b.kind === "deck") deck(k, scenery, b);
@@ -150,7 +125,7 @@ export function fixtures(k, scenery, root, g) {
   const mechanisms = level.controls.map((c) => wheel(k, k.group(root, c.x, c.base, c.z), c.y - c.base, c.action, c));
   return (dt) => {
     arches();
-    for (const bridge of spans) bridge.visible = level.shortcut.active;
+    bridge();
     for (const move of mechanisms) move(g, dt);
   };
 }

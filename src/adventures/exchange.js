@@ -23,7 +23,7 @@ export function exchange(g, actorId, onEvent, world) {
     if (e.type === "shortcut" && e.name === "gangway") {
       if (g.level.shortcut.active || g.level.shortcut.pending) return false;
       g.space.payOut(g.player);
-      g.sound("line", g.level.controls.find((s) => s.action === "tie"), 0.26);
+      if (!restore) g.sound("line", g.level.controls.find((s) => s.action === "tie"), 0.26);
       return true;
     }
     if (e.type === "seam" && typeof e.closed === "boolean") {
@@ -32,7 +32,7 @@ export function exchange(g, actorId, onEvent, world) {
         g.changed = true;
         // Reconnecting during the ebb resumes the retreating edge in place.
         g.changedAt = Math.min(e.tick, g.tick);
-        g.sound("turn", g.level.pickups[0], 0.59);
+        if (!restore) g.sound("turn", g.level.pickups[0], 0.59);
         return true;
       }
       if (!levers.has(e.name)) return false;
@@ -42,8 +42,8 @@ export function exchange(g, actorId, onEvent, world) {
       const was = g.open(e.name);
       controls.set(e.name, { tick: e.tick, actorId: e.actorId, until });
       if (!was && g.open(e.name)) {
-        if (e.name === "sluice") g.threat.wash();
-        g.sound(e.name, g.level.controls.find((s) => s.name === e.name), 0.54);
+        if (e.name === "sluice") g.threat.wash(Math.min(g.tick, e.tick));
+        if (!restore) g.sound(e.name, g.level.controls.find((s) => s.name === e.name), 0.54);
       }
       return true;
     }

@@ -5,6 +5,7 @@ import { ways } from "../title/ways.js";
 import { DAWN, RATE, clamp, flat, random } from "./measure.js";
 import { cycle, drip, impact, presses } from "./places/foundry.js";
 import { waterline } from "./places/sea.js";
+import { braid } from "./braid.js";
 
 function hiss(ctx, roll) {
   const b = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate), a = b.getChannelData(0);
@@ -148,7 +149,23 @@ export function score(ctx, run, volume) {
         else knock(e, .061, 545, .26, { hiss: true });
         break;
       case "refuse": knock(e, .076, 315, .23, { end: 177 }); break;
-      case "line": knock(e, .069, 179, .43, { end: 498 }); break;
+      case "line": {
+        // Hear the shuttle pass beneath, or over, a partner on its way
+        // to the other end. The two catches have slightly different notes.
+        const { edges, duration } = braid(g.level);
+        knock(e, .053, 179, .33, { end: 498 });
+        for (let i = 0; i < 6; i++) {
+          const u = i / 6;
+          knock(edges[i % 2].point(u), .127, 1881 - 671*u, .27,
+            { after: duration*u, rise: .024, hiss: true });
+        }
+        for (const r of edges) {
+          const end = r.point(1);
+          knock(end, .093, 1151 - 192*r.side, .346, { after: r.duration });
+          knock(end, .112, 613, .127, { after: r.duration, hiss: true });
+        }
+        break;
+      }
       case "sluice":
         knock(e, .56, 414, 2.33, { hiss: true, rise: .26 });
         knock(e, .29, 1589, 2.88, { hiss: true, rise: .58 });

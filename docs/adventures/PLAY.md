@@ -14,6 +14,8 @@ Use the sack on open ground. It needs headroom to open and space beside it for t
 
 Look at the far lip of the sack if you brought gear. A brass spring glows for the first small valuable in the false bottom. To give that place to the next small find, reach for the fastened one, untuck it with E and pick it up again. The coil of red thread pays out when the crossing opens. A folded pad goes with felt wraps.
 
+On a trip with a spool, find the little brass reel by the ring or on the anvil. Pull once with E. The two snaps at the far end are the runners reaching their keepers. Follow the little arches sewn into the cloth. The short way drops onto the western rail. The high way clears both shadows. Leave room for a tumble at the end.
+
 ## The Standing Sea
 
 The far wedding band frames the smaller ring. The white dry bank holds a light load. Wet salt records where you stand. Look back for your prints and listen for a second set of footsteps. Crystals rise before the split arrives. A little over six seconds in the same patch is too long. Step onto the striped iron to cut the old trail, take the high timber walk or use the sluice to wash away the tracks.
@@ -57,6 +59,7 @@ The ten-minute night runs on simulation time. Only a successful return banks foo
 - `node tests/adventures/built.cjs doors` drives real keyboard and mouse events from the original title in a fresh Chromium context. It checks both trips, the house record and the return to a changed location.
 - `node tests/adventures/built.cjs mistakes` tests the torn sack, recovery and a failed escape, followed by an external clock handoff.
 - `node tests/adventures/built.cjs cargo` uses the public departure equipment option, unpacks and recovers wax, finds the low thread route, draws the Hollow with a thrown crumb and brings a meal home.
+- `node tests/adventures/built.cjs thread` takes the ring and the light home over the two cloth crossings with a spool in the departure equipment.
 - `node tests/adventures/built.cjs cellar` and `node tests/adventures/built.cjs attic` exercise the direct starts and the new route on a second trip to each place. Append `?adventure=cellar&seed=137` or `?adventure=attic&seed=137` to the built page URL for the same starting layout on a fresh profile.
 
 Browser checks need Playwright for Node and Chromium. Neither is a game dependency. Expose an existing Playwright via `NODE_PATH`, if necessary. Set `CHROMIUM` to an executable path to use an installed browser, `WIDTH` and `HEIGHT` for viewport size and `SWIFTSHADER=1` for a software WebGL check on a trusted local build. The test opens only a loopback server. Outside the plain `live` launch the checks use the game's existing `?test&manual` clock, advancing `live` between selected `step` pictures. They sample gameplay without teleporting or granting items. `CAPTURE_DIR` writes optional JPEG samples outside the source tree. Software render times do not predict GPU frame rate.
