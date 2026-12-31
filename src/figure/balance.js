@@ -31,8 +31,9 @@ export function balance(at, q, gait, legs, rests, plan) {
   function update(dt, p, eye, seen, heading, head, r, s) {
     const step = (key, value, rate) => state[key] = placed ? damp(state[key], value, rate, dt) : value;
     const floor = p.y, low = clamp((0.172 - (eye.y - floor)) / 0.088);
+    const w = s.work, by = w.by * (1 - r);
     const climbing = step("climb", s.climb ? 1 : 0, 24);
-    const down = step("depth", s.climb ? 0 : low, 19) * (1 - r);
+    const down = step("depth", s.climb ? 0 : mix(low, w.low, by), 19) * (1 - r);
     const bag = step("load", s.sack * plan.burden, 5.5) * (1 - r);
     const load = step("burden", s.load * plan.burden, 7) * (1 - r);
     const walk = step("walking", gait.moving ? smooth(0.012, 0.095, p.speed) : 0, 12) * (1 - r);
@@ -48,25 +49,27 @@ export function balance(at, q, gait, legs, rests, plan) {
     const twistYaw = wrap(gait.hips - heading);
     const attack = gait.stopping * walk;
     const lowLean = 1.221 + 0.095 * run;
-    const lean = step("lean", mix(0.082 + 0.064 * walk + 0.166 * fast - 0.16 * attack, lowLean, down), 21);
-    const slope = step("slope", -0.111 * bag + 0.031 * transfer, 12);
+    const ordinary = mix(0.082 + 0.064 * walk + 0.166 * fast - 0.16 * attack, lowLean, down);
+    const lean = step("lean", mix(ordinary, w.pitch, by), 21 + 19 * by);
+    const slope = step("slope", -0.111 * bag + 0.031 * transfer + by * w.roll, 12);
     const yieldTo = (0.075 + 0.013 * load) * transfer;
     const sway = -0.064 * gait.spin * walk * (1 - 0.55 * down);
     const breathe = 0.007 * sin(s.clock * 1.9) * (1 - r);
     base.setFromAxisAngle(Y, heading);
     link("hips", heading + twistYaw + twist, lean * mix(0.57, 0.172, down) - 0.045 * climbing, yieldTo);
-    link("waist", heading + twistYaw * 0.58 + 0.32 * twist, 0.95 * lean, 0.53 * slope + 0.28 * yieldTo + 0.35 * sway);
-    link("chest", heading + twistYaw * 0.18 + counter, lean + breathe, slope - 0.26 * yieldTo + 0.5 * sway);
+    link("waist", heading + twistYaw * 0.58 + 0.32 * twist + by * w.turn * 0.46, 0.95 * lean, 0.53 * slope + 0.28 * yieldTo + 0.35 * sway);
+    link("chest", heading + twistYaw * 0.18 + counter + by * w.turn, lean + breathe, slope - 0.26 * yieldTo + 0.5 * sway);
 
     // In a walk he vaults over one foot. A run compresses in stance
     // and rises in flight. The frequency is inherited from distance.
     const bounce = walk * (0.5 - 0.5 * cos(2 * PI * u));
     const stride = mix(-0.003 + 0.0056 * bounce, -0.0068 + 0.0051 * cos(2 * PI * (u + 0.15)), run);
     const landing = 1 - smooth(0, 0.112, min(gait.feet[0].since, gait.feet[1].since));
-    const weight = load * (0.0017 + landing * 0.001) * plan.absorption;
-    const height = mix(0.0856 + walk * stride, 0.0445 + 0.005 * fast + 0.002 * bounce, down);
+    const weight = load * (0.0017 + landing * 0.001) * plan.absorption * (1 - 0.4 * down);
+    const ride = mix(0.0856 + walk * stride, 0.0445 + 0.005 * fast + 0.002 * bounce, down);
+    const height = mix(ride, w.height + 0.67 * walk * stride, by);
     const settle = step("sink", -landing * (0.0016 + 0.0017 * fast) * plan.absorption - weight, 35);
-    const x = (0.0046 - 0.0014 * run + 0.001 * down) * transfer + 0.0025 * bag;
+    const x = (0.0046 - 0.0014 * run + 0.001 * down) * transfer + 0.0025 * bag + by * w.x + 0.006 * w.support;
     // In a low retreat the front leg is the trailing support. Transfer
     // the pelvis forwards while he rises or that knee would straighten
     // before the rear leg is ready to take the weight.
@@ -77,7 +80,8 @@ export function balance(at, q, gait, legs, rests, plan) {
       pressure = max(pressure, smooth(0.017, 0.052, ahead) * amount);
     }
     const transferZ = step("support", pressure * gait.back * down * 0.017, 31);
-    const z = mix(0.011 + 0.002 * walk + 0.003 * fast, 0.042, down) + 0.0019 * bag + 0.002 * attack - transferZ;
+    const ordinaryZ = mix(0.011 + 0.002 * walk + 0.003 * fast, 0.042, down);
+    const z = mix(ordinaryZ, w.z, by) + 0.0019 * bag + 0.002 * attack - transferZ;
     at.hips.set(x, height + settle + s.dip, z).applyQuaternion(base).add(p);
     at.hips.y = mix(at.hips.y, eye.y - 0.08, climbing);
     if (r) rests.root(eye, standing);
@@ -101,7 +105,7 @@ export function balance(at, q, gait, legs, rests, plan) {
     at.waist.copy(lower).applyQuaternion(q.hips).add(at.hips);
     at.chest.copy(upper).applyQuaternion(q.waist).add(at.waist);
     const expected = eye.y + mix(-0.06182, -0.036, down);
-    const give = clamp(expected - at.chest.y, -0.005, 0.0052) * (1 - r);
+    const give = clamp(expected - at.chest.y, -0.005, 0.0052) * (1 - r) * (1 - by);
     at.waist.y += give * 0.38;
     at.chest.y += give;
     q.head.copy(head);
@@ -110,6 +114,12 @@ export function balance(at, q, gait, legs, rests, plan) {
     // Absorb residual height here, never by jolting the camera.
     const excess = max(0, at.head.distanceTo(at.chest) - 0.061);
     at.head.y -= step("crown", min(0.009, excess), 11) * (1 - r);
+    if (by > 0) {
+      // The visible head comes with the reach. The view retains its
+      // established path so the player can see past the working hand.
+      point.set(0, 0.051, -0.006).applyAxisAngle(X, -lean * 0.665).applyQuaternion(base).add(at.chest);
+      at.head.lerp(point, by);
+    }
     // The visible head follows fast input within the reach of the
     // neck. Root motion, pointer movement and the eye are untouched.
     if (placed && !r) {
@@ -123,6 +133,13 @@ export function balance(at, q, gait, legs, rests, plan) {
     // The collar keeps its space beneath the jaw. The eye still
     // receives the exact original nod, including while crouching.
     at.neck.y = min(at.neck.y, at.head.y - 0.012);
+    if (by) {
+      // His chin must be able to travel past the top of the collar
+      // while looking down. Share the turn across both neck joints.
+      turn.copy(q.chest).slerp(q.head, 0.72);
+      neck.copy(skull).applyQuaternion(turn).multiplyScalar(-0.0157).add(at.head);
+      at.neck.lerp(neck, by * 0.89);
+    }
     point.subVectors(at.head, at.neck).normalize();
     axis.copy(skull).applyQuaternion(base);
     q.neck.setFromUnitVectors(axis, point).multiply(base);

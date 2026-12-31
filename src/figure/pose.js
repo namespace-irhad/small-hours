@@ -6,6 +6,7 @@ import { makeLeg } from "./legs.js";
 import { balance, shoulderRest } from "./balance.js";
 import { restPoses } from "./resting.js";
 import { climbingFeet } from "./climbing.js";
+import { reaching } from "./reaching.js";
 import { abs, bind, carriedLoad, clamp, hypot, max, sackLoad, shank,
   smooth, soleSide, thiefPlan, thigh } from "./motion.js";
 
@@ -48,16 +49,19 @@ export function createPose(surface, { motion } = {}) {
   const gait = createGait(ground, plan), legs = gait.feet.map(f => makeLeg(f, at, q, plan));
   const climb = climbingFeet(gait, ground, face), rests = restPoses(at, q), { want, now } = rests;
   const body = balance(at, q, gait, legs, rests, plan), impact = landing();
+  const reach = reaching(plan);
   const contacts = [], knees = { L: 0, R: 0 }, last = new Vector3();
-  let placed = false, clock = 0, id = 0, dip = 0;
+  let placed = false, clock = 0, id = 0, dip = 0, revision = 0;
 
   function forget() {
     placed = false;
+    ++revision;
     gait.reset();
     for (const limb of legs) limb.reset();
     climb.reset();
     impact.reset();
     rests.reset();
+    reach.reset();
     body.reset();
     contacts.length = 0;
     dip = 0;
@@ -74,10 +78,11 @@ export function createPose(surface, { motion } = {}) {
     get dip() { return dip; },
     get tilt() { return body.state.lean; },
     get long() { return rests.marks; },
-    balance: body.state, forget, useGround,
+    balance: body.state, work: reach.state, forget, useGround,
+    get revision() { return revision; },
     setMotion(values) { Object.assign(plan, thiefPlan(values)); },
     fitSoles(mesh) { for (const limb of legs) limb.fit(mesh); },
-    update(dt, { eye, seen = eye, yaw, head, player: p, stride, low = 0, run = null, driven = null }) {
+    update(dt, { eye, seen = eye, yaw, head, player: p, stride, low = 0, run = null, driven = null, task = null }) {
       dt = clamp(dt, 0, 0.1);
       clock += dt;
       contacts.length = 0;
@@ -92,6 +97,7 @@ export function createPose(surface, { motion } = {}) {
         grounded: p.grounded, climb: hop ? null : p.climbing, hop, still: r > 0.4 || want.still,
         load: carriedLoad(p), sack: sackLoad(p), dip, clock,
       };
+      s.work = reach.update(dt, p, s, task);
       s.place = climb.place(s, p, dt);
       gait.update(dt, s);
       body.update(dt, p, eye, seen, yaw, head, r, s);

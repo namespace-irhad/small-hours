@@ -50,6 +50,10 @@ export function createGait(ground = () => 0, plan = thiefPlan()) {
   }
 
   function home(f, p, yaw, active, out) {
+    if (!active && p.work?.brace === f.side && !moving) {
+      const x = p.work.spread * f.side, z = -p.work.step;
+      return out.set(p.x + cos(yaw) * x + sin(yaw) * z, p.y, p.z - sin(yaw) * x + cos(yaw) * z);
+    }
     const width = active
       ? mix(mix(0.138, 0.115, quick), 0.188, sideways) + load * 0.018
       : 0.181 + 0.012 * load;
@@ -286,7 +290,8 @@ export function createGait(ground = () => 0, plan = thiefPlan()) {
     const limit = abs(spin) > 0.55 ? 0.67 : still > 0.54 ? 0.47 : 1;
     if (turns[i] <= limit) return;
     const f = feet[i];
-    depart(f, "turn", clamp(0.219 - 0.027 * abs(spin), 0.125, 0.22));
+    const brace = s.work?.brace === f.side;
+    depart(f, brace ? "brace" : "turn", brace ? s.work.stepTime : clamp(0.219 - 0.027 * abs(spin), 0.125, 0.22));
     f.arc = leg * clamp(0.054 + turns[i] * 0.016, 0.052, 0.106);
     f.bend = leg * 0.038;
     settle(f, s, dt);

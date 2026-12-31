@@ -30,6 +30,9 @@ export const thiefMotion = {
   rotation: [1, 0.4, 1.4],
   absorption: [1, 0.45, 1.4],
   burden: [1, 0, 1.3],
+  fold: [1, 0.78, 1.068],
+  freeArm: [1, 0.32, 1.35],
+  scapula: [1, 0.25, 1.24],
 };
 
 export function thiefPlan(values = {}) {

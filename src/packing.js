@@ -83,7 +83,7 @@ const INTO = {
   middle: { way: V(-0.96, 0, 0.26).normalize(), wide: 0.45, pulls: [[0.37, 0.47, 0.5], [0.5, 0.615, 0.5]] },
   large: { way: V(-0.97, 0, 0.24).normalize(), wide: 1, pulls: [[0.41, 0.51, 0.3], [0.54, 0.65, 0.36], [0.68, 0.8, 0.34]] },
 };
-const LEANS = V(-0.66, -0.74, -0.1).normalize(), HANGS = V(-0.1, -0.99, -0.06).normalize(), UPRIGHT = V(-0.026, 0.09, -0.078), up3 = V(0, 1, 0);
+const LEANS = V(-0.66, -0.74, -0.1).normalize(), HANGS = V(-0.1, -0.99, -0.06).normalize(), up3 = V(0, 1, 0);
 function stowed(P, kind, lies) {
   if (kind === "small" && min(...P.size) > 0.045) kind = "middle"; // an apple is as wide as his chest: it stays down
   const I = INTO[kind], slim = kind === "small" && max(...P.size) > 0.07; let end = kind === "small" && !slim ? lies.clone() : endFirst(P.shape, lies, I.way, kind === "middle" ? 0.5 : 0.9);
@@ -116,9 +116,18 @@ export function sackFor(P, u, table, feet) {
     return { M, way: up ? N.way.clone().lerp(SLANT, RAISE * up).normalize() : N.way, front: ease(begin - 0.24, begin - 0.04, u), open: ease(begin - 0.18, begin - 0.05, u) * shut * (1 - 0.5 * up), wide: I.wide, long: max(0.055, d + N.half + 0.02) };
   }
   // In it: upright, shaken down, and then the cord.
-  const stand = ease(0.775, 0.865, u), M = V(I.at.x, feet + I.at.y, I.at.z).lerp(c1.set(UPRIGHT.x, feet + UPRIGHT.y + (N.slim ? 0.014 : 0), UPRIGHT.z), stand), x = clamp((u - 0.805) / 0.095);
+  const stand = ease(0.737, 0.876, u), x = clamp((u - 0.805) / 0.095);
+  const low = ease(-0.121, -0.079, feet);
+  const M = mouth(I, feet).lerp(c1.set(-0.026, feet + mix(0.088, 0.042, low)
+    + (N.slim ? 0.012 : 0), mix(-0.051, -0.035, low)), stand);
   M.y += 0.009 * sin(2 * PI * x) ** 2 * (1 - 0.35 * x);
   return { M, way: N.way.clone().lerp(N.slim ? LEANS : HANGS, stand).normalize(), front: ease(0.5, 0.645, u), open: ease(0.55, 0.65, u) * shut, wide: I.wide, deep: N.slim ? 0.4 : I.deep };
+}
+// Carry the mouth between the wrists. A crouched thief has much less
+// vertical clearance when he gathers it back against his chest.
+function mouth(I, feet) {
+  const low = ease(-0.121, -0.079, feet);
+  return V(I.at.x, feet + I.at.y + 0.013 * (1 - low), I.at.z + 0.014);
 }
 // Where the thing is. M: where the mouth really is, a little behind what was wanted.
 export function stowAt(P, u, M, table, feet) {
@@ -130,7 +139,7 @@ export function stowAt(P, u, M, table, feet) {
     if (up) { q.premultiply(roll.setFromUnitVectors(N.way, S.way)); m.lerp(c1.copy(M).addScaledVector(S.way, N.half + 0.018), ease(0, 0.3, up)); m.y = max(m.y, feet + reach(P.shape, q, up3) + 0.002); }
     return { p: m.sub(c0.clone().applyQuaternion(q)), q, s: 1 };
   }
-  const inn = inside(N, u), up = ease(g + 0.01, g + 0.09, u), go = ease(g + 0.07, 0.685, u), I = INTO[N.kind], still = V(I.at.x, feet + I.at.y, I.at.z);
+  const inn = inside(N, u), up = ease(g + 0.01, g + 0.09, u), go = ease(g + 0.07, 0.685, u), I = INTO[N.kind], still = mouth(I, feet);
   // It is heavier than it looked: it comes, sinks back, is caught, and then goes over low.
   const tug = ease(g - 0.02, g + 0.02, u) * (1 - ease(g + 0.03, g + 0.06, u)), sink = bump(g + 0.065, g + 0.16, u);
   m.copy(c0).applyQuaternion(table.q).add(table.p); m.y += 0.011 * up + 0.003 * tug - (0.005 + 0.008 * w) * sink;
@@ -141,7 +150,9 @@ export function stowAt(P, u, M, table, feet) {
   m.x += 0.0008 * (up - inn) * sin(u * 61); m.y += 0.0007 * (up - inn) * sin(u * 49);
   // In the sack it goes where the sack goes, and lies on the ground in it.
   const deep = M.clone().addScaledVector(S.way, N.half + (N.slim ? 0.006 : 0.024)); m.lerp(deep, inn);
-  m.y = max(m.y, feet + reach(P.shape, q, up3) + 0.002);
+  const free = P.pinch ? ease(g, g + 0.025, u) : 1;
+  m.y = max(m.y, feet + reach(P.shape, q, up3) + 0.002 * free);
+  if (free < 1) m.lerp(c1.copy(c0).applyQuaternion(table.q).add(table.p), 1 - free);
   return { p: m.sub(c0.clone().applyQuaternion(q)), q, s: 1 };
 }
 export const hugs = (P, u) => (P.in.pulls ? ease(0.15, 0.25, u) : ease(0.5, 0.56, u));
@@ -150,23 +161,31 @@ export const hugs = (P, u) => (P.in.pulls ? ease(0.15, 0.25, u) : ease(0.5, 0.56
 export function makeStow(K) {
   const { between, shaped, pose, onFood, beside, FINGERS, left, right, rim } = K;
   // One hand comes first, open, touches, and only then closes. Then the other.
-  function comes(hand, G, F, S, a, touch, u) {
+  function comes(hand, G, F, S, a, touch, u, pinch) {
     const goal = onFood(hand, G, F, 0.02 * (1 - ease(touch - 0.13, touch, u))), e = ease(a, touch - 0.015, u), way = goal.p.clone().sub(S.p), set = ease(0, a + 0.1, u) * (1 - ease(touch - 0.1, touch + 0.06, u));
     let h = { p: S.p.clone().lerp(goal.p, e), q: S.q.clone().slerp(goal.q, ease(a + 0.02, touch - 0.03, u)), curl: S.curl, thumb: S.thumb };
     h.p.y += 0.007 * sin(PI * e) * (1 - e);
+    if (pinch) h.p.y += 0.0033 * e * (1 - ease(touch, touch + 0.087, u));
     hand.ahead.copy(way).multiplyScalar(0.11 * set); hand.ahead.y += 0.0025 * set;
     return shaped(shaped(h, FINGERS.open, ease(a, touch - 0.09, u)), G, (i, j) => ease(touch - 0.018 + 0.007 * i, touch + 0.06 + 0.006 * i + 0.01 * j, u));
   }
   return function (P, u, F, M, sack) {
     const N = P.in, large = !!N.pulls, small = !large, wedge = N.kind === "middle", first = large ? N.pulls[0][0] : 0, last = large ? N.pulls.at(-1)[1] : 0, out = {}, S = P.start, came = (what, s) => ((P.came ??= {})[what + s] ??= u), since = (what, s, long) => { const at = came(what, s); return at < 0.05 ? 1 : ease(at, at + long, u); },
       // Known only when he is already on his way (he is in a hurry): then the hand goes over to it, it is not there at once.
-      hold = (h, s) => (P.grips[s] ? (P.lesser[s] && !large ? K.blend(P.grips[s], P.lesser[s], under(u - (h === left ? 0.012 : 0)) * since("under", s, 0.1)) : P.grips[s]) : null);
+      hold = (h, s) => {
+        const first = P.grips[s];
+        if (!first || !P.lesser[s] || large) return first;
+        const t = under(u - (h === left ? 0.012 : 0)) * since("under", s, 0.1);
+        const grip = K.blend(first, P.lesser[s], t);
+        if (P.pinch && t > 0 && t < 1 && h === right) grip.arm.addScaledVector(grip.out, 0.001 * sin(PI * t));
+        return grip;
+      };
     const pull = P.w * ease(g - 0.01, g + 0.05, u) * (1 - ease(0.66, 0.78, u));
     // At the neck: both hands gather the rim, the left keeps it, the right draws the cord out to its side.
     const neck = (hand, off) => { const a = pose(V(), V(-hand.k * 0.62, -0.35, -0.7), V(-hand.k * 0.6, -0.55, 0.35), hand, FINGERS.hem); a.p.copy(M).add(off).sub(hand.palm.clone().applyQuaternion(a.q)); return a; };
     const gather = ease(0.87, 0.94, u), cord = ease(0.945, 0.99, u);
     { // the right one: on the thing until it is in
-      const G = hold(right, "R"); let h = G ? comes(right, G, F, S.R, 0.03, 0.23, u) : S.R; const late = G ? since("grip", "R", 0.16) : 1; if (late < 1) h = between(S.R, h, late);
+      const G = hold(right, "R"); let h = G ? comes(right, G, F, S.R, 0.03, 0.23, u, P.pinch) : S.R; const late = G ? since("grip", "R", 0.16) : 1; if (late < 1) h = between(S.R, h, late);
       right.ahead.y -= 0.008 * pull; right.load = pull;
       if (G && P.push && !small) { const slide = ease(first + 0.09, first + 0.19, u); if (slide) h = between(h, onFood(right, P.push, F, 0.004 * sin(PI * slide)), slide); if (slide > 0 && slide < 1) h = beside(h, right, P, F, sin(PI * slide)); }
       // Out of the tipped palm it rolls by itself.
@@ -178,11 +197,13 @@ export function makeStow(K) {
       out.R = h;
     }
     { // the left one: a large thing it never holds, it goes for the sack at once
-      const G = hold(left, "L"), a = large ? 0.03 : 0.47, b = large ? first - 0.23 : 0.56; let h = S.L;
-      if (!large) { h = G ? comes(left, G, F, S.L, 0.11, 0.33, u) : S.L; const late = G ? since("grip", "L", 0.16) : 1; if (late < 1) h = between(S.L, h, late); }
+      const G = hold(left, "L"), a = large ? 0.03 : P.pinch ? 0.466 : 0.439, b = large ? first - 0.23 : 0.627; let h = S.L;
+      if (!large) { h = G ? comes(left, G, F, S.L, 0.066, 0.281, u, P.pinch) : S.L; const late = G ? since("grip", "L", 0.16) : 1; if (late < 1) h = between(S.L, h, late); }
       left.load = large ? 0.5 * effort(N, u) : pull; if (large) left.ahead.set(0.004, 0, -0.004).multiplyScalar(left.load); else left.ahead.y -= 0.008 * pull;
       const off = ease(a, b, u);
       if (off) { h = between(shaped(h, FINGERS.open, ease(a - 0.02, a + 0.04, u)), rim(left, sack.way, large ? 1 - raised(N, u) : 0), off, ease(b - 0.04, b + 0.02, u)); if (!large) h = beside(h, left, P, F, sin(PI * off)); }
+      // Come around the forward knee when the left hand goes for the rim.
+      if (!large) h.p.x -= 0.012 * sin(PI * off);
       if (gather) h = between(h, neck(left, V(-0.008, -0.004, 0.006)), gather);
       out.L = h;
     }

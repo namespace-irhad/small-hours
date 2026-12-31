@@ -60,3 +60,9 @@ Keep the bind hierarchy, the existing names, world scale and rest joint location
 - `figure.setMotion(values)` takes the bounded visual parameters in [motion.js](../../src/figure/motion.js). Missing values use their defaults. The visible skin is measured once before posing. Different clothes can keep the same bind joints.
 
 To check the landing from a separate local snapshot containing Adventures, run `node scripts/motion/sills.mjs ../small-hours-adventures` in this branch. The optional argument is the root of the other Small Hours checkout. Omit it in an integrated tree. The study walks away and back with seed 18, measuring both feet on the original mesh at 60 Hz. It uses the actual player and stance poses, without an inventory, remote connection or renderer. A fresh pair of measurement pins separates the scenes.
+
+## Arm timing and reset
+
+Call `hands.update(dt, camera, game, time, food)`, then `figure.update(dt, camera, game, input)` once. During play, the first call plans grips and puts the two wrist targets into `hands.task`. The second places the torso, then solves both arms against its current sockets. Read the finished bones, any worn attachments and the contact records **after** that second call. The original standalone hands path, title poses and sack inspection can still pose directly. A single pair of hands belongs to one figure.
+
+`figure.viewOffset` is the small additional world translation applied to this frame's render camera during a reach. Start the next frame from the usual game eye. Never accumulate the offset, relay it to a peer or add it to the player's position. Reset `figure.forget()` at a discontinuous change of scene. A different ground provider, mode or distant teleport clears limb history automatically.

@@ -7,6 +7,8 @@ import { armAngles, degrees, envelopes, legAngles, massCenter, recorder,
   segmentGap, soleCorners, supportError, timeline } from "./measure.js";
 import { reference, twist } from "./arms.js";
 import { feetReader } from "./skin.js";
+import { touchLimits, touchReader } from "./touch.js";
+import { sightLimits, sightReader } from "./sight.js";
 import { cadence } from "./cadence.js";
 import { thiefClips } from "./thief-clips.js";
 
@@ -35,6 +37,7 @@ export const thiefLimits = {
   shoulderMM: [0, 16], twist: [0, 110], roll: [0, 110],
   armThighMM: [-1, Infinity], armHeadMM: [-0.6, Infinity], armChestMM: [-1, Infinity],
   wristTurnRate: [0, 970], armTurnRate: [0, 920],
+  ...touchLimits, ...sightLimits,
 };
 
 function groundPlane(clip, y) {
@@ -121,12 +124,14 @@ export async function thiefCheck({ name = "prowl", clip = thiefClips[name], rate
   dense = false, legsOnly = false, trace = false, inspect } = {}) {
   const { rigLoaders } = await import("./rigs.mjs");
   const { thiefActor } = await rigLoaders();
-  let feet, arms;
+  let feet, arms, touch;
   const actor = await thiefActor(clip, rig, { legsOnly, bind(figure, hands) {
     if (skin) feet = feetReader(figure.object, ["skin"], length, dense);
+    if (skin && !legsOnly) touch = touchReader(figure, hands, dense);
     if (!legsOnly) arms = armSamples(hands, figure.at);
   } });
   const { figure, hands } = actor, b = figure.at, q = figure.q;
+  const view = legsOnly ? null : sightReader(actor, dense);
   const land = groundPlane(clip, actor.state.player.y), ledge = ledgeReader(clip);
   const m = recorder(thiefLimits, trace), rhythm = cadence(clip.steady);
   const bones = legsOnly ? b : { ...hands.bones, ...b };
@@ -268,6 +273,8 @@ export async function thiefCheck({ name = "prowl", clip = thiefClips[name], rate
     rhythm?.sample({ t, dt, travel, pelvis: b.hips, head: b.head, center, pitch,
       hips: relativeYaw(q.hips, base), chest: relativeYaw(q.chest, base), leftDown: down[0], rightDown: down[1] });
     arms?.(m, q, neck, changed);
+    touch?.(m, game, actor.item, land);
+    view?.(m, dt, p, frame);
     if (inspect) inspect({ actor, game, dt, t, frame, m, step });
     prevRoot.copy(p);
     prevMass.copy(center);

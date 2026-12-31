@@ -8,6 +8,7 @@ import skinNormal from "../../assets/figure/figure-skin-normal.webp";
 import { asset, loadAll } from "../render/load.js";
 import { BOXES } from "../layout.js";
 import { createGround } from "./ground.js";
+import { sight } from "./sight.js";
 import { NAMES, createPose, nod } from "./pose.js";
 import { AT, HOOKS } from "./rest.js";
 
@@ -54,8 +55,10 @@ export async function loadFigure(hands) {
   hands.object.add(object);
   // What hangs on him beside arms and clothes (sack, stick): not with him under the glass.
   const gear = hands.object.children.filter((c) => { let own = c === object; c.traverse((o) => (own ||= ["arms", "sleeves"].includes(o.name))); return !own; });
-  const pose = createPose(createGround(BOXES)), eye = new Vector3(), seen = new Vector3(), bow = new Vector3(), far = { x: 0, y: -9, z: 0, vx: 0, vz: 0, speed: 0, foot: 1, grounded: false, climbing: null }, out = new Vector3();
+  const house = createGround(BOXES), view = sight();
+  const pose = createPose(house), eye = new Vector3(), seen = new Vector3(), bow = new Vector3(), far = { x: 0, y: -9, z: 0, vx: 0, vz: 0, speed: 0, foot: 1, grounded: false, climbing: null }, out = new Vector3();
   pose.fitSoles(object.getObjectByName("skin"));
+  const finishArms = hands.attach?.(pose);
   let last = "", bent = 0, seat = null, homeGround;
   // His front, for the strap of the sack: how far forward the wool is, in fields of 5 mm.
   const chest = (() => {
@@ -63,6 +66,7 @@ export async function loadFigure(hands) {
     for (let i = 0; i < p.count; i++) { m.fromBufferAttribute(p, i).applyMatrix4(mesh.matrixWorld); if (m.y > 0.1 && m.y < 0.15 && m.z < 0.004) { const k = key(m.x, m.y - 0.12); grid.set(k, Math.min(grid.get(k) ?? 9, m.z)); } }
     return (x, y, to) => { let z = grid.get(key(x, y)); for (let r = 1; z === undefined && r < 5; r++) z = grid.get(key(x * (1 - r / 6), y)); return to.set(x - AT.chest[0], y + 0.12 - AT.chest[1], (z ?? -0.004) - 0.001 - AT.chest[2]).applyQuaternion(pose.q.chest).add(pose.at.chest); };
   })();
+  let revision = -1;
   const api = {
     object, pose, at: pose.at, q: pose.q, eye, chest, gait: pose.gait,
     contacts: pose.contacts, setMotion: pose.setMotion,
@@ -74,7 +78,8 @@ export async function loadFigure(hands) {
     faceless(yes) { for (const o of hidden) (o.userData.unseen = yes), (o.material.colorWrite = o.material.depthWrite = !yes); },
     /// He sits or kneels somewhere the rules do not have him (under the glass): the floor there.
     place(at) { seat = at; },
-    forget: () => pose.forget(),
+    viewOffset: view.correction,
+    forget() { pose.forget(); view.reset(); },
     dip: () => pose.dip,
     /// After his hands: the body to the eye, then the eye down to where one really has it when one looks down.
     update(dt, camera, game, input, calm = 1) {
@@ -82,7 +87,7 @@ export async function loadFigure(hands) {
       // Leave the House provider in place when the game has no override.
       pose.useGround(game.footing ?? homeGround);
       const p = game.player, held = game.mode === "caught", who = held ? far : seat ? { ...far, ...seat, vx: 0, vz: 0, grounded: true } : p;
-      if (game.mode !== last) (last = game.mode), pose.forget();
+      if (game.mode !== last) (last = game.mode), api.forget();
       eye.copy(camera.position);
       const yaw = held ? Math.atan2(-camera.getWorldDirection(out).x, -out.z) : hands.yaw?.() ?? p.yaw, pitch = camera.rotation.x;
       bent += ((held ? 0 : calm * (p.climbing ? 0.4 : 1)) - bent) * (1 - Math.exp(-dt * 7));
@@ -91,7 +96,13 @@ export async function loadFigure(hands) {
         eye, seen, yaw, head: camera.quaternion, player: who, stride: game.stride,
         low: seat || held ? 0 : game.body.low, run: !!input.run && !game.body.roof,
         driven: input.x == null && input.z == null ? null : !!(input.x || input.z),
+        task: hands.task,
       });
+      const changed = revision !== pose.revision;
+      revision = pose.revision;
+      if (changed) view.reset();
+      finishArms?.(changed);
+      view.update(dt, game, pose, seen, pitch, yaw, game.footing ?? homeGround ?? house);
       for (const n of NAMES) bones[n].position.copy(pose.at[n]), bones[n].quaternion.copy(pose.q[n]);
       camera.position.copy(seen); round.center.lerpVectors(seen, pose.at.hips, 0.6); round.radius = 0.16;
       hands.tight = seat ? 1 : 0; if (seat) for (const o of gear) o.visible = false;

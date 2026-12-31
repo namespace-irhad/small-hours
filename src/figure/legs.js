@@ -55,7 +55,7 @@ export function makeLeg(f, at, turns, plan) {
     if (H.y - shoe.at.y < 0.042 && r2 < 0.00145) {
       // A deeply bent knee often has to roll up onto the ball to keep
       // the ankle within range. Reserve that room before posing the back.
-      shoe.place(f, min(-0.92, f.angle), free);
+      shoe.place(f, max(-1.217, min(-0.92, f.angle, previous - 0.065)), free);
       const xy = sq(shoe.at.x - H.x) + sq(shoe.at.z - H.z);
       range.min = max(range.min, shoe.at.y - H.y + at.hips.y + sqrt(max(0, sq(shortest + 0.0005) - xy)));
     }
@@ -90,7 +90,8 @@ export function makeLeg(f, at, turns, plan) {
     tmp.subVectors(A, K).applyQuaternion(footBack);
     joint.ankle = atan2(tmp.z, -tmp.y);
     joint.side = tmp.x / shank;
-    return 0.004 * sq(a) + 0.003 * sq(lastPole - a) +
+    const clearance = free ? 0 : max(0, 0.012 - (K.y - f.at.y));
+    return 0.004 * sq(a) + 0.003 * sq(lastPole - a) + 12000 * sq(clearance) +
       3 * limit(joint.hip, -0.473, 2.30) + 2 * limit(k * joint.out, -0.061, 0.66) +
       3 * limit(joint.side, -0.34, 0.34) + 0.05 * limit(joint.ankle, -0.94, 0.51);
   }

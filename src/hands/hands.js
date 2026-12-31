@@ -8,6 +8,10 @@ import { asset } from "../render/load.js";
 import { FOOD } from "../layout.js";
 import { LOOT, THROW } from "../rules.js";
 import { REST } from "./rest.js";
+import { armMotion } from "./elbow.js";
+import { bearing } from "./bearing.js";
+import { holdCoin } from "./token.js";
+import { sackLoad } from "../figure/motion.js";
 import { materials } from "./look.js";
 import { makeSack } from "../sack.js";
 import { slowly, grip, shapeOf } from "./grip.js";
@@ -113,6 +117,12 @@ export async function loadHands() {
     };
   }
   const left = makeHand("L"), right = makeHand("R"), both = [left, right];
+  const bagArm = bearing(), motion = bagArm.move;
+  const task = { left: V(), right: V(), lip: motion.anchor };
+  for (const hand of both) {
+    hand.limb = armMotion(hand);
+    hand.target = { p: hand === left ? task.left : task.right, q: new Quaternion() };
+  }
   const shapes = {}, sizes = Object.fromEntries([...FOOD, { name: "crumb", size: [0.013, 0.012, 0.013] }].map((f) => [f.name, f]));
   let knob = null;
   const knobs = {}, settle = gentle(), bears = heavy(), turnOf = (o) => o.userData.end?.q ?? o.quaternion;
@@ -143,15 +153,33 @@ export async function loadHands() {
   const shaped = (a, to, by) => ({ ...a, curl: a.curl.map((c, i) => c.map((x, j) => mix(x, to.curl[i][j], typeof by === "function" ? by(i, j) : by))), thumb: mix(a.thumb, to.thumb, typeof by === "function" ? by(0, 0) : by) });
   const mid = (hand, p) => p.p.clone().add(hand.palm.clone().applyQuaternion(p.q));
 
-  // Hands that do nothing: low, near the lower edge of what he sees.
+  // The free arm follows the opposite leg. Keep the wrist a beat
+  // behind the elbow and the fingertips a little further behind it.
   function restPose(hand, p) {
-    const k = hand.k, f = ease(0.35, 0.9, fear.x), l = hand === left ? ease(0.25, 0.7, load.x) * (1 - f) : 0, go = clamp(p.speed / 0.2), run = ease(0.3, 0.55, p.speed);
-    const s = sin(pace + (k > 0 ? 0 : PI)), c = cos(2 * pace);
-    let a = pose(cm(k * (k > 0 ? 2.3 : 2.75), k > 0 ? -4.85 : -5.95, k > 0 ? -4 : -3.55).add(cm(0, 0.16 * c * go, -(0.6 + 0.9 * run) * s * go)), V(-k * 0.16, (k > 0 ? -0.36 : -0.6) + 0.16 * s * go, -0.8), k > 0 ? V(-0.4, -0.85, 0.3) : V(0.85, -0.4, 0.3), hand, FINGERS.calm);
-    if (l) a = between(a, pose(cm(-1.9, -5.5, -2.75).add(cm(0.1 * s * go, 0.1 * c * go, 0)), V(0.85, 0.45, -0.3), V(0.3, 0.05, 1), hand, FINGERS.fist), l);
+    const k = hand.k, f = ease(0.35, 0.9, fear.x), { low, fast, wave, wrist } = motion;
+    const w = wave * k, drag = wrist * k, open = k < 0 ? 0.31 : 0;
+    const x = k * (0.031 + 0.0045 * low + 0.002 * fast - 0.0014 * w) + motion.side;
+    const y = mix(-0.071 - 0.008 * open, -0.044, low) + motion.up + 0.012 * fast
+      + 0.004 * w * w + (0.0044 + 0.008 * fast) * w;
+    const z = mix(-0.023 + 0.011 * open, -0.028, low) - (0.013 + 0.011 * fast) * w;
+    const fingers = V(-k * (0.23 + 0.05 * drag), -0.604 + 0.28 * fast + 0.22 * drag, -0.82);
+    let a = pose(V(x, y, z), fingers, V(-k * (0.68 + open), -0.54, 0.28), hand, FINGERS.calm);
     // Fear draws a hand to the chest.
     if (f) a = between(a, hand === left ? pose(cm(-1.55, -4.7, -3.3), V(0.72, 0.62, -0.32), V(0.25, 0.1, 1), hand, FINGERS.hook) : pose(cm(2.5, -4.7, -3.6), V(-0.35, 0.35, -0.85), V(-0.7, -0.6, -0.2), hand, FINGERS.hook), f * (hand === left ? 1 : 0.8));
     a.p.add(cm(0.07 * drift(time, k), 0.07 * drift(time * 1.1, k + 3), 0.06 * drift(time * 0.9, k + 5)));
+    if (hand === left && (motion.hold > 0.001 || motion.release)) {
+      const drop = ease(0, 0.9, motion.lower), letGo = ease(0.61, 0.96, motion.lower);
+      const l = pose(V(), V(-0.52, -0.47 - 0.29 * drop, -0.74 + 1.11 * drop),
+        V(0.45 + 0.17 * drop, -0.86 + 0.34 * drop, 0.14), hand, FINGERS.hem);
+      const on = bagArm.grasp(hand, l, bag, bodyBack);
+      a = between(a, shaped(l, FINGERS.easy, motion.has ? letGo : 1), on);
+      // Clear the bent leg on the way back around it.
+      if (!motion.has) {
+        const around = 4 * on * (1 - on);
+        a.p.x -= 0.006 * around;
+        a.p.y += 0.004 * around;
+      }
+    }
     return a;
   }
 
@@ -165,7 +193,14 @@ export async function loadHands() {
     const wide = min(hw * 0.8, 0.043), grips = {}, lesser = {}, kindNow = kindOf(size), low = kindNow === "small";
     // Straight before him or a little to the side: the hands go where it is near.
     const side = c.clone().sub(V(p.x, 0, p.z)).applyQuaternion(yaw.clone().invert()).x, lift = min(size[1] * 0.12, 0.012);
+    const pinch = it.name === "coin" && act.kind !== "out";
     for (const hand of both) {
+      if (pinch) {
+        const local = turn(UP, toBodyYaw);
+        grips[hand.s] = holdCoin(hand, shape, local, false);
+        lesser[hand.s] = hand === right ? holdCoin(hand, shape, local, true) : grips[hand.s];
+        continue;
+      }
       let byEdge = false;
       const k = hand.k, big = hw > 0.05, aimAt = c.clone().add(W(k * wide, lift, min(hd * 0.35, 0.02))), out = big ? W(k * 0.62, 0.62, 0.48).normalize() : W(k * 0.96, 0.08, 0.26).normalize();
       if (!big) aimAt.copy(c).add(W(0, 0, hd * 0.12));
@@ -188,11 +223,13 @@ export async function loadHands() {
     const P = { w: it.weight, shape, frame, grips, lesser, size, hw, hd, side, tall: size[1], start: { L: copy(left.now), R: copy(right.now) }, from: V(act.from.x, act.from.y, act.from.z), turn: turn(UP, lies), last: 0 };
     // Flat bread is light: one hand by its rim is enough, and the other lets go later.
     P.under = hw <= 0.05 && size[1] < size[0] * 0.65;
+    P.pinch = pinch;
     // Once it is in the mouth of the sack he pushes against its end.
     P.kindOfAct = "loot";
     pack(P, turn(UP, lies - p.yaw));
     const N = act.kind === "out" ? { end: P.end, way: P.W.way, half: P.half } : P.in, hung = N.end, away = N.way.clone().negate(), end = shape.mid.clone().applyQuaternion(hung).addScaledVector(away, N.half * 0.5).add(V(0.003, 0, 0.004));
-    todo.push([4, (g) => (P.push = g), slowly(right, shape, new Matrix4().makeRotationFromQuaternion(hung), -9, end, away.clone().add(V(0.22, 0.12, 0.1)).normalize(), P.kind === "large" ? V(-0.1, 0.55, -0.8) : V(-0.35, -0.2, -0.9), { thumb: 0.35, spread: 0.06, ease: [0.3, 0.35] })]);
+    // Coins roll out of the pinch. There is no push to fit.
+    if (!pinch) todo.push([4, (g) => (P.push = g), slowly(right, shape, new Matrix4().makeRotationFromQuaternion(hung), -9, end, away.clone().add(V(0.22, 0.12, 0.1)).normalize(), P.kind === "large" ? V(-0.1, 0.55, -0.8) : V(-0.35, -0.2, -0.9), { thumb: 0.35, spread: 0.06, ease: [0.3, 0.35] })]);
     P.todo = todo.sort((a, b) => a[0] - b[0]); P.cost = 0;
     return P;
   }
@@ -423,6 +460,10 @@ export async function loadHands() {
     c.copy(cm(k * 1.3, -2.9, 2.6).add(tuck)).applyMatrix4(body); d.subVectors(shoulder, c).normalize(); set(n("collar"), h.setFromUnitVectors(hand.upper, d), c);
     set(n("arm1"), h.copy(qu).multiply(turn(hand.upper, roll * 0.12)), shoulder); set(n("arm2"), h.copy(qu).multiply(turn(hand.upper, roll * 0.3)));
     set(n("fore1"), h.copy(qf).multiply(turn(hand.fore, roll * 0.42)), elbow); set(n("fore2"), h.copy(qf).multiply(turn(hand.fore, roll * 0.8)));
+    fingers(hand, want, wrist);
+  }
+  function fingers(hand, want, wrist) {
+    const { n, k } = hand;
     set(n("hand"), qh, wrist);
     set(n("m4"), qh); set(n("m5"), qh);
     for (let i = 0; i < 5; i++) {
@@ -435,6 +476,31 @@ export async function loadHands() {
     }
     (hand.along ??= V()).copy(f).applyQuaternion(bodyTurnBack);
     hand.bent = acos(clamp(V(...REST[hand.s].forward).applyQuaternion(qh).dot(f), -1, 1));
+  }
+  // In the full character rig, camera placement precedes the hand
+  // targets, and the targets precede the feet and shoulders. Resolve
+  // both arms against those same-frame sockets once they are known.
+  let rig, pending = false;
+  function attach(pose) {
+    rig = pose;
+    return function finish(reset) {
+      if (!pending) return;
+      pending = false;
+      for (const hand of both) {
+        if (reset) hand.limb.reset();
+        const { n, target, want } = hand;
+        const load = max(hand.load, hand === left && hand.key === "rest" ? rig.balance.load : 0);
+        const p = hand.limb.solve(target, rig, bodyTurn, dt0, load, hand.contact);
+        set(n("collar"), p.collarQ, p.collar);
+        set(n("arm1"), p.arm1, p.shoulder);
+        set(n("arm2"), p.arm2);
+        set(n("fore1"), p.fore1, p.elbow);
+        set(n("fore2"), p.fore2);
+        f.copy(p.d);
+        qh.copy(p.handQ);
+        fingers(hand, want, p.wrist);
+      }
+    };
   }
   // The target, plus what is left of the movement it takes over from.
   const wv = V();
@@ -485,6 +551,9 @@ export async function loadHands() {
     }
     if (game.mode === "play" && p.climbing && !p.climbing.hop && p.climbing.to.y - p.climbing.from.y > 0.05) { const t = p.climbing.t; s.pitch = clamp(-0.55 - input.pitch, -0.34, 0) * ease(0.02, 0.25, t) * (1 - ease(0.6, 0.95, t)); }
     if (game.mode === "play" && p.carrying?.dragging) { const w = clamp(p.speed / 0.08), front = knob?.side > 0 ? 1 : 0; s.d = -0.02 * front - 0.006 * w * (0.5 + 0.5 * sin(2 * pace)); s.pitch = front * clamp(-0.72 - input.pitch, -0.2, 0) - 0.03 * w * (0.5 + 0.5 * sin(2 * pace)); s.f = -0.003 * w; }
+    // His knees are already bent under a low ceiling. Don't spend
+    // the standing reach's entire camera drop a second time.
+    if (s.d < 0) s.d *= 1 - 0.95 * clamp(game.body.low);
     lean.calm = max(0, (lean.calm ?? 0) - dt / 0.8);
     for (const k in s) bend[k].go(s[k], (k === "pitch" || k === "yaw" ? 0.13 : 0.1) + 0.13 * ease(0, 0.6, lean.calm), dt);
     return { offset: lookAt.set(-sin(p.yaw) * bend.f.x + cos(p.yaw) * bend.s.x, bend.d.x, -cos(p.yaw) * bend.f.x - sin(p.yaw) * bend.s.x), pitch: bend.pitch.x, yaw: bend.yaw.x };
@@ -498,13 +567,14 @@ export async function loadHands() {
       bodyYaw.t = act.t; bodyYaw.s.x += turned(bodyYaw.from - p.yaw - bodyYaw.s.x) * (1 - exp(-dt * 30)); bodyYaw.s.v = 0;
     } else (bodyYaw.from = null), (bodyYaw.s.x = turned(bodyYaw.s.x)), bodyYaw.s.go(0, 0.06, dt);
     bodyYaw.off = bodyYaw.s.x; const yaw = p.yaw + bodyYaw.off;
-    pace += p.speed * dt * 37; fear.go(p.fear, 0.5, dt); load.go(p.load, 0.4, dt);
+    pace += p.speed * dt * 37; fear.go(p.fear, 0.5, dt); load.go(sackLoad(p), 0.4, dt);
     eye.copy(camera.position); bodyTurn.setFromAxisAngle(UP, yaw);
     if (game.mode === "caught") { camera.getWorldDirection(a); bodyTurn.setFromAxisAngle(UP, atan2(-a.x, -a.z)); }
     body.compose(eye, bodyTurn, V(1, 1, 1)); bodyBack.copy(body).invert(); bodyTurnBack.copy(bodyTurn).invert();
     feet = p.y - eye.y; if (feet > -0.05 || feet < -0.2) feet = clamp(feet, -0.2, -0.05);
     const low = clamp((0.165 + feet) / 0.08);
     layDown(game.body, yaw, clock, game.night?.hauling);
+    bagArm.update(dt, rig, game.body, load.x, p.speed, pace);
     // ---- the sack: at his hip, or drawn round to the front and open
     const kind = act?.kind;
     // Known before he needs it: how everything here is shaped, and where the ham is held.
@@ -529,11 +599,17 @@ export async function loadHands() {
     // A full one is thick: it stands off from his hip and comes forward, where he sees it.
     const much = bagFull.x;
     M.set(-0.026, max(feet + 0.081, -0.095), -0.056); if (L) M.copy(L.M); else if (S) M.x = S.W.mouth.x, M.z = S.W.mouth.z - 0.034, M.y -= S.W.low; // held further off when it comes out or does not go in
-    hip.set(-0.064, feet + 0.09 - 0.006 * much - 0.042 * low + 0.001 * (1 + 2 * much) * cos(2 * pace), -0.036 - 0.012 * ease(0.45, 1, much));
+    const support = motion.hold, swing = (1 - support * 0.7) * motion.wrist;
+    hip.set(-0.064 + 0.0018 * support + 0.002 * motion.wave,
+      feet + 0.09 - 0.006 * much - 0.042 * low + 0.006 * support + 0.0016 * (1 - support) * cos(2 * pace),
+      -0.036 - 0.012 * ease(0.45, 1, much) + 0.016 * support + 0.004 * swing);
     // Lying full before him it stays thick, sags slowly and is dragged round, it does not snap shut.
     const slow = broken.left ? 0.045 : S ? 0.08 : 0.6;
     lays.go(S && kind !== "full" ? front : 0, slow, dt); wide.go(L ? L.wide * open : kind === "out" ? S.W.wide * open : 0, 0.07, dt); deepBy.go(L ? (L.long ? L.long / (0.093 * (1 + GROW * clamp(much))) - 1 : L.deep) : kind === "out" ? S.W.deep * open : 0, slow, dt); if (L || kind === "out") laid.slerp(q1.setFromUnitVectors(V(0, -1, 0), L?.way ?? S.W.way), lays.x < 0.03 ? 1 : 1 - exp(-dt / 0.045)); // from one thing to the next it turns, it does not flip
-    const sackAt = bagAt.go(hip.clone().lerp(M, front), broken.left ? 0.05 : kind ? 0.075 : mix(0.09, 0.3, clamp(lays.x * 1.5)), dt, V()), sway = sways(sackAt.clone().applyMatrix4(body), much, (1 - clamp(lays.x)) * (1 - 0.7 * clamp(bagOpen.x)), pace, p.speed, dt); M.copy(sackAt);
+    const sackAt = bagAt.go(hip.clone().lerp(M, front), broken.left ? 0.05 : kind ? 0.075 : mix(0.09, 0.3, clamp(lays.x * 1.5)), dt, V());
+    bagArm.lower(sackAt, feet);
+    const sway = sways(sackAt.clone().applyMatrix4(body), much, (1 - clamp(lays.x)) * (1 - 0.7 * clamp(bagOpen.x)), pace, p.speed, dt);
+    M.copy(sackAt);
     // ---- what they do
     let key = "rest", out = null;
     const inArms = p.carrying && ARMS.has(p.carrying.name) && game.mode === "play" ? p.carrying.name : null;
@@ -584,7 +660,7 @@ export async function loadHands() {
       if (kind === "loot" && inside && act.item.bagged && F) keep(F, inside.shape); else if (kept.k > 0) inside = still();
       const upper = onTopNow();
       if (upper) inside = upper;
-      const w = (x, y, z) => cm(x, y, z).applyMatrix4(body), neck = bag.hem(-2.3, V()).lerp(sackAt.clone().add(V(0.006, -0.005, 0.006)).applyMatrix4(body), 1 - clamp(bagOpen.x));
+      const w = (x, y, z) => bagArm.strap(rig, body, x, y, z), neck = bag.hem(-2.3, V()).lerp(sackAt.clone().add(V(0.006, -0.005, 0.006)).applyMatrix4(body), 1 - clamp(bagOpen.x));
       bag.update({ open: clamp(bagOpen.x), full: clamp(bagFull.x), grow: 1 + GROW * clamp(bagFull.x), wide: wide.x, deep: deepBy.x, lay: lays.x > 0.001 ? bodyTurn.clone().multiply(q1.identity().slerp(laid, clamp(lays.x))).multiply(bodyTurnBack) : null, at: sackAt.clone().applyMatrix4(body), yaw: atan2(2 * (bodyTurn.w * bodyTurn.y), 1 - 2 * bodyTurn.y ** 2) + around, lean: sway, dt, floor: p.y, inside, strap: [w(2.2, -2.4, 2.4), w(1.45, -3.6, -0.55), w(-0.2, -5.7, -1.05), w(-1.9, -7.4, -0.75).lerp(neck, 0.35), null] });
     };
     if (kind === "loot") { const F = foodAt(plan, act.t); drawSack(F); out = stowing(plan, act.t, F, L ?? sackFor(plan, act.t, tableOf(plan), feet)); }
@@ -673,6 +749,13 @@ export async function loadHands() {
     if (posed) { out = posed; key = "title"; if (posed.lift) bagAt.set(posed.lift); }
     // The shirt hangs from his shoulders; bent over, it bends with him.
     set("trunk", h.copy(bodyTurn).multiply(turn(V(1, 0, 0), 5 * bend.d.x)), packs ? b.set(0, -0.03, 0.12 * clamp(pack.open * 2)).applyQuaternion(bodyTurn).add(eye) : eye);
+    pending = !!rig && !api.tight && key !== "pack" && key !== "title" && game.mode !== "caught";
+    task.pull = key.startsWith("drag") || !!act?.item?.dragging;
+    task.lower = motion.lower;
+    task.hold = key === "rest" && game.body.hasSack ? motion.hold : 0;
+    task.size = sizes[act?.item?.name]?.size;
+    task.fraction = kind === "full" ? su : undefined;
+    task.light = key === "fire" ? pack.raised : 0;
     for (const hand of both) {
       const want = out?.[hand.s] ?? restPose(hand, p), own = key === "drag-1" && hand === left ? "rest" : key;
       // Dragging: the shoulders work, a haul at every step.
@@ -681,11 +764,20 @@ export async function loadHands() {
       follow(hand, own, want, dt);
       // A little unrest in free air, none on a thing.
       const held = kind === "loot" ? ease(0.27, 0.32, act.t) : key.startsWith("drag") || key.startsWith("climb") || key === "hold" ? 1 : 0, sh = (0.00007 + 0.0002 * fear.x * fear.x) * (1 - held), w = { ...hand.now, p: hand.now.p.clone().add(V(sh * shake(time, hand.k), sh * shake(time * 1.1, hand.k + 2), 0)) };
-      putArm(hand, w, dt);
+      hand.want = w;
+      hand.contact = own === "rest" ? hand === left ? task.hold : 0 : held || out?.[hand.s] ? 1 : 0;
+      hand.target.p.copy(w.p).applyMatrix4(body);
+      hand.target.q.copy(bodyTurn).multiply(w.q);
+      if (!pending) {
+        hand.limb.reset();
+        putArm(hand, w, dt);
+      }
     }
   }
   for (const hand of both) Object.assign(hand.now, copy(restPose(hand, { speed: 0 })));
   const api = { object: root, tuck, update, lean, hands: { left, right }, bones: pos, turns: q, state: () => ({ plan, shapes, body, knob, thought: early && { name: early.name, all: early.total, longest: early.cost, left: early.todo.length } }), bagHem: bag.hem, shoulders: () => [pos.arm1_L, pos.arm1_R], yaw: () => 2 * atan2(bodyTurn.y, bodyTurn.w) };
   root.userData.hands = api;
+  api.attach = attach;
+  api.task = task;
   return api;
 }
