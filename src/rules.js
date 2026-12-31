@@ -65,7 +65,7 @@ const PathPoint = record({ x: f64, z: f64 }), Night = record({
   ...all(f64, "clock day fuel swing rate far pinch arms"), cross: PathPoint, orders: many(record({ one: u32, two: u32, done: bool }), 2), path: many(PathPoint, 400), steps: u32,
   ...all(u32, "safe haul lost trips eaten wrapped"), last: i32, bite: u32, ...all(u32, "grabs seen broke ask visit"), how: [null, "slept", "caught", "light"], ...all(bool, "escaped put hauling spotted crossed inward taking"),
 });
-const Game = record({
+export const Game = record({
   ...all(f64, "since fire crack cover rest clock crackIn stride gone pushing edge"), player: Player, monster: Monster, items: many(Item, FOOD.length),
   trail: Trail, tale: record({ events: many(Event, 48), count: u32, seed: u32 }), stash: many(u32, FOOD.length), stashed: u32, near: i32, taken: u32, mode: ["play", "caught", "home", "jar", "day", "over"], fresh: bool, hissed: bool, body: Body, walker: Walker, goods: Goods, night: Night, keep: Keep,
 });
@@ -167,21 +167,43 @@ export function createGame(seed = 1, change = 0) {
     events.length = trail.length = known = steps = 0, drawn = null;
     game.seed = seed, game.change = change;
   };
-  // True if the time was too short for a step: then a click is still to come.
-  game.update = (dt, wish) => {
-    const made = rules.update(here, dt, wish.x, wish.z, wish.yaw, wish.pitch ?? 0, wish.run ? 1 : 0, wish.take ? 1 : 0, wish.toss ? 1 : 0, wish.low ? 1 : 0, wish.drop ? 1 : 0, wish.hold ? 1 : 0, wish.look ? 1 : 0, wish.over ?? -1, wish.use ?? 0);
-    if (game.smooth) between(made);
+  // Co-op uses the same Blood records. This view stops at the end of Game.
+  // Reacquire it on a new night, because begin() replaces the Wasm instance.
+  game.bytes = () => new Uint8Array(mem.buffer, here, Game.size);
+  game.restore = (state) => {
+    if (!(state instanceof Uint8Array) || state.length !== Game.size) throw Error("Wrong night layout");
+    game.bytes().set(state);
+    drawn = null;
+    steps = 0;
     events.length = 0;
-    for (let i = 0; i < tale.count; i++) {
-      const { kind: type, x, y, z, loud, about: { weight, surface, food, run, fall } } = tale.events[i];
-      events.push({ type, x, y, z, loud, weight, surface, run, fall, name: items[food]?.name });
-    }
+    trail.length = 0;
+    known = Math.max(ground.swept, ground.dropped - 160);
+    readTrail();
+  };
+  function readTrail() {
     if (ground.swept === ground.dropped) trail.length = 0;
     for (; known < ground.dropped; known++) {
       const { x, y, z, fat, smear } = ground.marks[known % 160];
       trail.push({ x, y, z, kind: fat ? "fat" : smear === "plain" ? "crumb" : smear });
       if (trail.length > 160) trail.shift();
     }
+  }
+  // True if the time was too short for a step: then a click is still to come.
+  const load = here + Game.places.player.at + Player.places.load.at;
+  game.update = (dt, wish, burden = 0) => {
+    // Carry the weight in the sewn lining for this step only. Interpolated
+    // values are for drawing and must never be added back to the simulation.
+    const base = burden && mem.getFloat64(load, true);
+    if (burden) mem.setFloat64(load, base + burden, true);
+    const made = rules.update(here, dt, wish.x, wish.z, wish.yaw, wish.pitch ?? 0, wish.run ? 1 : 0, wish.take ? 1 : 0, wish.toss ? 1 : 0, wish.low ? 1 : 0, wish.drop ? 1 : 0, wish.hold ? 1 : 0, wish.look ? 1 : 0, wish.over ?? -1, wish.use ?? 0);
+    if (burden && mem.getFloat64(load, true) === base + burden) mem.setFloat64(load, base, true);
+    if (game.smooth) between(made);
+    events.length = 0;
+    for (let i = 0; i < tale.count; i++) {
+      const { kind: type, x, y, z, loud, about: { weight, surface, food, run, fall } } = tale.events[i];
+      events.push({ type, x, y, z, loud, weight, surface, run, fall, name: items[food]?.name });
+    }
+    readTrail();
     return made === 0;
   };
   return game;

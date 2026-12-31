@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Small Hours · Motion study</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#1c2225;color:#eddfc8;font:15px system-ui,sans-serif}
+main{width:min(1080px,100%);margin:auto}
+canvas{display:block;width:100%;height:auto;background:#252e31}
+nav,header,.edit{display:flex;gap:.7em;align-items:center;flex-wrap:wrap;padding:.8em}
+button,select,input,textarea{font:inherit;background:#30393b;color:inherit;border:1px solid #726759;padding:.45em;border-radius:.24em}
+button{cursor:pointer}button.primary{background:#ebbe79;color:#261b12}
+input[type=range]{flex:1;min-width:6em;accent-color:#ebbe79}
+label{flex:1;min-width:16em}
+textarea{display:block;width:100%;height:13em;margin-top:.5em;font:13px/1.4 monospace}
+output{margin-left:auto;font-variant-numeric:tabular-nums}
+summary{padding:.7em;cursor:pointer}
+</style></head>
+<body><main>
+<header><b>Small Hours · Motion study</b><select id="clip" aria-label="Take"></select>
+<select id="angle" aria-label="View"><option value="three">Three views</option><option value="front">Front</option><option value="side">Profile</option><option value="back">Back</option><option value="eye">Thief’s eyes</option></select>
+<output id="time">Choose a take and press Play</output></header>
+<canvas width="1080" height="460" aria-label="Character pose from front, profile and back"></canvas>
+<nav><button id="play" class="primary">Play</button><button id="step">Frame +</button>
+<input type="range" aria-label="Time in seconds" id="seek" min="0" step="0.0166666667" value="0">
+<select id="speed" aria-label="Speed"><option value=".25">¼ speed</option><option value=".5">½ speed</option><option value="1" selected>Real time</option></select></nav>
+<details><summary>Edit rig and clip</summary>
+<div class="edit"><label>Motion parameters<textarea id="rig" spellcheck="false"></textarea></label>
+<label>Clip and cues<textarea id="take" spellcheck="false"></textarea></label>
+<button id="apply">Apply and rewind</button></div></details>
+</main>
+<!--ASSETS-->
+<script>/*GAME*/</script>
+</body></html>

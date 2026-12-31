@@ -1,6 +1,7 @@
 // The whole game: the house as next/rooms draws it, the rules of next/house-rules, the
 // one by the fire, the one who walks, and the thief. Made from src/play.js of the first version.
 import * as T from "three";
+import { connectAdventures } from "./adventures/bridge.js";
 import { BOXES, CANDLE, FIRE, FOOD, THIEF, WALLS } from "./layout.js";
 import { createGame } from "./rules.js";
 import { film } from "./render/film.js";
@@ -18,6 +19,7 @@ import { createCoal } from "./coal.js";
 import { SHINE, createStash, loadThings } from "./stash.js";
 import files from "./house/files.js";
 import "./house/lamps.js";
+import { createHearth } from "./hearth/index.js";
 import { createTitle } from "./title/title.js";
 import { JAR, createNight, tonight } from "./night/night.js";
 
@@ -98,6 +100,7 @@ export async function run({ loadRoom, loadFire, loadMonster, loadWalker, loadGoo
     else if (known.look < 1 && !p.act && (p.purse.refused >= 0 || (p.purse.filled > 0.6 && p.purse.shown <= 0 && p.fear < 0.1))) text = "Tab";
     else if (known.drop < 1 && p.load > 0.25 && p.fear > 0.6 && p.speed > 0.3) text = "hold E";
     else if (known.toss < 1 && p.fear < 0.1 && p.bag.length && !p.act) text = "click";
+    text = state.adventures?.hint() || text;
     if (text) say.textContent = text;
     say.style.opacity = text ? 0.75 : 0;
   }
@@ -117,6 +120,7 @@ export async function run({ loadRoom, loadFire, loadMonster, loadWalker, loadGoo
     if (e.code === "Space" || e.code === "Tab") e.preventDefault();
     if (e.repeat) return;
     keys.add(e.code);
+    if (state.adventures?.key(e)) return;
     // Tab: the sack before him on the ground, and up again. Whoever walks off takes it along.
     if (e.code === "Tab") (sackOpen = !sackOpen && game.mode === "play" && stash.room(game.player)), (input.handX = 0), (input.handY = 0);
     if (sackOpen && /^(Key[WASD]|Arrow|Shift|Space)/.test(e.code)) sackOpen = false;
@@ -134,6 +138,7 @@ export async function run({ loadRoom, loadFire, loadMonster, loadWalker, loadGoo
     if (document.pointerLockElement !== canvas) return;
     // Some browsers now and then send one huge step.
     if (Math.abs(e.movementX) > 300 || Math.abs(e.movementY) > 300) return;
+    if (state.adventures?.pointing(e)) return;
     if (sackOpen) {
       input.handX = Math.max(-0.07, Math.min(0.07, input.handX + e.movementX * 0.00022));
       input.handY = Math.max(-0.07, Math.min(0.07, input.handY - e.movementY * 0.00026));
@@ -146,7 +151,7 @@ export async function run({ loadRoom, loadFire, loadMonster, loadWalker, loadGoo
   addEventListener("contextmenu", (e) => e.preventDefault());
   addEventListener("mousedown", (e) => {
     if (!title) return void (early = true);
-    if (title.press(e)) return;
+    if (title.press(e) || state.adventures?.press(e)) return;
     if (document.pointerLockElement === canvas && sackOpen) return void (e.button === 0 && stash.pick >= 0 && (input.take = true));
     if (document.pointerLockElement === canvas) return void (input.toss = true);
     canvas.requestPointerLock?.()?.catch?.(() => {});
@@ -297,14 +302,15 @@ export async function run({ loadRoom, loadFire, loadMonster, loadWalker, loadGoo
     if (input.toss) known.toss++;
     if (night.under && input.z) known.push += dt;
     if (game.mode === "over" && input.take) known.again += 0.5;
-    if (!game.update(dt, wish)) (input.take = input.toss = input.drop = false), (input.use = 0);
+    if (!(state.hearth?.tick(dt, wish) ?? game.update(dt, wish))) (input.take = input.toss = input.drop = false), (input.use = 0);
   }
   // Everything but the picture. A test can let time go by with it alone.
   function live(dt) {
+    if (state.adventures?.live(dt)) return;
     clock += dt;
     if (title && !title.stopped) think(dt);
     else game.events.length = 0;
-    night.think(dt);
+    if (state.hearth?.record !== false) night.think(dt);
     monster.update(dt, game.monster);
     state.power = walks(dt);
     look(dt);
@@ -313,6 +319,7 @@ export async function run({ loadRoom, loadFire, loadMonster, loadWalker, loadGoo
     title?.update(dt);
     if (title?.stopped) dt = 0.0001; // the house holds its breath
     live(dt);
+    if (state.adventures?.draw(dt)) return;
     night.update(dt, clock);
     const p = game.player, f = game.fire * night.fuel;
     room.update(dt, f, clock);
@@ -366,7 +373,9 @@ export async function run({ loadRoom, loadFire, loadMonster, loadWalker, loadGoo
     coal.update(dt, { filled: p.purse.filled, count: p.purse.fresh, open: sackOpen, refused: p.purse.refused >= 0, away: !started || game.mode !== "play" || title?.mode !== "play" });
     hint();
     renderer.info.reset();
+    state.hearth?.before(clock);
     picture.render(clock + (title?.still ?? 0));
+    state.hearth?.after();
   }
   Object.assign(state, { step, live });
   walker.place(game.walker);
@@ -381,15 +390,24 @@ export async function run({ loadRoom, loadFire, loadMonster, loadWalker, loadGoo
   house.carry(goods.drops[0], "honey-drop", [0, -9, 0]);
   const drop = { position: null, userData: { lit: goods.drops[0].userData.lit } };
   delete goods.drops[0].userData.lit;
-  title = state.title = await createTitle({ house, room, camera, scene, canvas, input, sound, picture, game, thief, last: () => (night.record.nights > 0 ? night.record.last : null), begin: (how) => { const l = night.record.last; how === "last" ? game.begin(l.seed, l.change) : game.begin((Math.random() * 1e9) | 0); } });
+  title = state.title = await createTitle({ house, room, camera, scene, canvas, input, sound, picture, game, thief, last: () => (night.record.nights > 0 ? night.record.last : null), begin: (how) => {
+    state.hearth?.reset();
+    const l = night.record.last;
+    how === "last" ? game.begin(l.seed, l.change) : game.begin((Math.random() * 1e9) | 0);
+  } });
+  if (!ask.has("classic") && !ask.has("adventure")) {
+    state.hearth = createHearth(state, ask, () => { keys.clear(); sackOpen = false; used = true; });
+  }
   title.lie();
   await picture.prepare();
   step(1 / 60);
   step(1 / 60);
   house.calm();
+  state.adventures = connectAdventures({ state, ask, keys, say, coal });
   state.ready = true;
   title.live();
   if (early) title.rise();
+  state.adventures.launch();
   if (!ask.has("manual")) requestAnimationFrame((t) => ((last = t / 1000), frame(t)));
   else state.manual = true;
 }

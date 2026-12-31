@@ -2,6 +2,8 @@
 // going through anything, with room above it for his head. Nothing of the page in here: tests use it too.
 const { sin, cos, abs, min, max, hypot } = Math;
 export const WIDE = 0.066, FRONT = 0.062, HEAD = { back: 0.074, side: 0, tall: 0.172 };
+// Optional loose scenery in the current room. Keep it off the rules record.
+export const aroundSack = new WeakMap();
 const SPOTS = []; for (let a = 0; a <= 8; a++) for (let b = 0; b <= 6; b++) SPOTS.push([a, b]);
 SPOTS.sort(([a, b], [c, d]) => (abs(c - 4) / 4) ** 2 + (abs(d - 3) / 3) ** 2 - (abs(a - 4) / 4) ** 2 - (abs(b - 3) / 3) ** 2);
 export function settler(solids) {
@@ -29,6 +31,8 @@ export function settler(solids) {
   // p: his feet, eye: how high his eyes are. The best place, or null: then it stays shut.
   // things: { x, z, r } that lie about loose: rather not on those.
   return function find(p, yaw, eye = 0.17, things = []) {
+    const nearby = aroundSack.get(p)?.(p);
+    if (nearby?.length) things = things.concat(nearby);
     const on = (r) => { const c = cos(r.yaw), s = sin(r.yaw); let k = 0; for (const t of things) { const dx = t.x - r.x, dz = t.z - r.z, u = dx * c - dz * s, v = -dx * s - dz * c; if (abs(u) < WIDE + t.r && abs(v) < FRONT + t.r) k += 0.3 + min(t.r, FRONT + t.r - abs(v), WIDE + t.r - abs(u)) * 6; } return k; };
     const l = near(p.x, p.z, 0.62).filter((b) => b[1] < p.y + 0.42 && b[4] > p.y - 0.25); let best = null;
     for (let i = 0; i < 24; i++) {

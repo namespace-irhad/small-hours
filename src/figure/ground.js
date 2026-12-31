@@ -16,8 +16,18 @@ export function createGround(boxes) {
     // How far the wall is that he climbs, from his middle, looking the way `way`.
     face(from, way, low, high) {
       const fx = -Math.sin(way), fz = -Math.cos(way), y = (low + high) / 2;
-      for (let d = 0.01; d < 0.12; d += 0.002) { const x = from.x + fx * d, z = from.z + fz * d; for (const b of at(x, z)) if (x > b.min[0] && x < b.max[0] && z > b.min[2] && z < b.max[2] && b.min[1] < y && b.max[1] > y) return d; }
-      return 0.05;
+      // Intersect the actual box face. A two millimetre ray march
+      // is visibly coarse at the scale of this character's toes.
+      let best = Infinity;
+      for (const b of list) {
+        if (b.min[1] >= y || b.max[1] <= y) continue;
+        const dx = fx || Number.EPSILON, dz = fz || Number.EPSILON;
+        const x0 = (b.min[0] - from.x) / dx, x1 = (b.max[0] - from.x) / dx;
+        const z0 = (b.min[2] - from.z) / dz, z1 = (b.max[2] - from.z) / dz;
+        const enter = max(Math.min(x0, x1), Math.min(z0, z1));
+        if (enter >= 0 && enter <= Math.min(max(x0, x1), max(z0, z1))) best = Math.min(best, enter);
+      }
+      return best < 0.12 ? best : 0.05;
     },
   };
 }

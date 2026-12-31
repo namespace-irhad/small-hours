@@ -5,7 +5,7 @@
 import { Vector3 } from "three";
 import { THIEF } from "./layout.js";
 
-const { sin, cos, min, max, exp, PI, random, abs } = Math;
+const { sin, cos, min, max, exp, PI, abs } = Math;
 const clamp = (x, a = 0, b = 1) => min(b, max(a, x)), smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 const EYE_LOW = 0.084, STEP = 0.055, SCRAMBLE = 0.15;
 
@@ -17,7 +17,7 @@ const spring = () => ({ x: 0, v: 0, go(to, time, bounce, dt) {
   return this.x;
 } });
 
-export function createBody() {
+export function createBody({ random = Math.random } = {}) {
   const s = Object.fromEntries("down side ahead dip surge pitch yaw roll jolt nod walks chest strain".split(" ").map((n) => [n, spring()]));
   const offset = new Vector3(), out = { offset, pitch: 0, yaw: 0, roll: 0, low: 0, strain: 0, pulse: { beat: false, level: 0 } };
   let was = 0, sinking = false, side = 1, beat = 0, thump = 9, sway = 0, aim = 0, aimIn = 1, clock = 0, slipping = 0, had = true;
