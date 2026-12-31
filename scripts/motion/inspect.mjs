@@ -35,6 +35,10 @@ for (const name of names) {
     const { frames, events, distance, rigMS } = result;
     console.log(name, rate, "·", frames, "frames ·", pretty(distance), "m ·", events.length, "steps ·",
       pretty(rigMS), "ms/update ·", failed.length, "flagged channels");
+    if (result.steady) {
+      const rounded = Object.entries(result.steady).map(([k, v]) => [k, v == null ? v : pretty(v)]);
+      console.log("Steady interval", Object.fromEntries(rounded));
+    }
     if (values.quick) console.log("Skin and wire checks skipped");
     if (values.all || failed.length) {
       const table = (values.all ? rows : failed).map(([channel, c]) => ({

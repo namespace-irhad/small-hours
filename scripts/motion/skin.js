@@ -18,6 +18,7 @@ export function feetReader(root, names, leg, dense = false) {
       const side = soles[p.x > 0 ? 1 : 0];
       if ((side.get(key)?.height ?? Infinity) > p.y) side.set(key, {
         mesh, i, height: p.y, point: new Vector3(), anchor: new Vector3(), contact: false,
+        bearing: false, pin: new Vector3(),
       });
     }
   }
@@ -39,7 +40,7 @@ export function feetReader(root, names, leg, dense = false) {
     // Track the same patch of material through its continuous support. Sole
     // roll can transfer the contact from heel to ball. Moving the anatomical
     // ankle during that roll is not itself slip.
-    let slip = 0, contacts = 0;
+    let slip = 0, contacts = 0, bearingSlip = 0, bearingCount = 0;
     for (const row of rows) {
       const contact = planted && row.gap < 0.012 * leg && row.gap <= low + 0.002 * leg;
       if (contact) {
@@ -48,10 +49,18 @@ export function feetReader(root, names, leg, dense = false) {
         slip = Math.max(slip, Math.hypot(row.point.x - row.anchor.x, row.point.z - row.anchor.z));
       }
       row.contact = contact;
+      const bearing = contact && row.gap <= low + 0.0004 * leg;
+      if (bearing) {
+        if (!row.bearing) row.pin.copy(row.point);
+        bearingCount++;
+        bearingSlip = Math.max(bearingSlip, Math.hypot(row.point.x - row.pin.x, row.point.z - row.pin.z));
+      }
+      row.bearing = bearing;
     }
     return {
       slip: contacts ? slip / leg : null, gap: bottom ? low / leg : null,
       contacts, point: bottom, vertices: rows.length,
+      bearingSlip: bearingCount ? bearingSlip / leg : null,
     };
   };
 }

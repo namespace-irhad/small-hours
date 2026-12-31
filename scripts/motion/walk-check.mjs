@@ -4,13 +4,14 @@ import { REST } from "../../src/walker/rest.js";
 import { clips, walkerDriver, houseSolids } from "./clips.js";
 import { model } from "./models.mjs";
 import { armAngles, degrees, envelopes, left, legAngles, massCenter, recorder, segmentGap, soleCorners, supportError } from "./measure.js";
+import { cadence } from "./cadence.js";
 import { feetReader, wireReader } from "./skin.js";
 
 // Rates are per second, distances are fractions of anatomical leg length
 // unless a channel names millimetres. See the report for approximations.
 export const walkLimits = {
   ...envelopes,
-  planSlip: [0, 1e-5], soleSlip: [0, 0.003], penetration: [0, 0.002], float: [0, 0.004],
+  planSlip: [0, 1e-5], bearingSlip: [0, 0.001], ankleSide: [-24, 24], soleSlip: [0, 0.003], penetration: [0, 0.002], float: [0, 0.004],
   miss: [0, 1e-5], yawWind: [0, 58], shoulderGap: [0, 1], legGap: [0, 1],
   armLegGap: [0, 2], support: [0, 0.29], restSupport: [0, 0.085],
   centerSpeed: [0, 2.1], headSpeed: [0, 3.5], wristSpeed: [0, 4.5],
@@ -42,6 +43,7 @@ export async function walkCheck({ name = "patrol", clip = clips[name], rate = 60
   const wire = skin && wireReader(object);
   const drive = walkerDriver(clip);
   const m = recorder(walkLimits, trace);
+  const steady = cadence(clip.steady);
   const previous = [null, null], events = [];
   const light = new Vector3(), up = new Vector3(0, 1, 0);
   const started = drive(0);
@@ -51,7 +53,8 @@ export async function walkCheck({ name = "patrol", clip = clips[name], rate = 60
   let still = 0;
   for (const { t, dt, frame } of timeline(clip.duration, rate)) {
     const w = drive(dt);
-    distance += Math.hypot(w.x - x, w.z - z);
+    const travel = Math.hypot(w.x - x, w.z - z);
+    distance += travel;
     x = w.x;
     z = w.z;
     const tick = performance.now();
@@ -77,6 +80,7 @@ export async function walkCheck({ name = "patrol", clip = clips[name], rate = 60
       m.rows(legAngles(hip, knee, ankle, q.pelvis, turn("foot")), side);
       m.rows(armAngles(shoulder, elbow, wrist, q.chest, turn("hand"), REST.hands[side]), side);
       m.row("miss", body.legs[i].miss / leg, side);
+      const pitch = body.legs[i].pitch ?? f.pitch;
       const swing = !!f.swing, switching = last && swing !== last.swing;
       m.follow("wrist", wrist, leg, side);
       m.follow("foot", ankle, leg, side, switching);
@@ -85,7 +89,7 @@ export async function walkCheck({ name = "patrol", clip = clips[name], rate = 60
       m.follow("handTurn", turn("hand"), 1, side);
       if (switching) m.row("footSwitchSpeed", ankle.distanceTo(last.ankle) / (leg * dt), side);
       if (!swing) {
-        support.push(...soleCorners(ankle, f.yaw, 0.064, f.pitch > 0.11 ? -0.20 : 0.048, f.pitch < -0.045 ? -0.02 : -0.36));
+        support.push(...soleCorners(ankle, f.yaw, 0.064, pitch > 0.11 ? -0.20 : 0.048, pitch < -0.045 ? -0.02 : -0.36));
         const angle = body.S.py - f.yaw;
         m.row("yawWind", Math.abs(Math.atan2(Math.sin(angle), Math.cos(angle))) * degrees, side);
         if (last && !last.swing) {
@@ -97,13 +101,14 @@ export async function walkCheck({ name = "patrol", clip = clips[name], rate = 60
         const contact = feet(i, !swing);
         if (contact.gap != null) m.row("penetration", Math.max(0, -contact.gap), side);
         if (!swing && contact.gap != null) m.row("float", Math.max(0, contact.gap), side);
+        if (contact.bearingSlip != null) m.row("bearingSlip", contact.bearingSlip, side);
         if (contact.slip != null) m.row("soleSlip", contact.slip, side);
       }
       const armLeg = Math.min(segmentGap(elbow, wrist, hip, knee) - 0.119, segmentGap(elbow, wrist, knee, ankle) - 0.104);
       m.row("armLegGap", armLeg / leg, side);
       m.row("shoulderGap", (segmentGap(elbow, wrist, b.pelvis, b.chest) - 0.17) / leg, side);
       previous[i] = { swing, pin: !last || last.swing ? { x: f.x, z: f.z } : last.pin, ankle: ankle.clone() };
-      if (trace) m.rows({ pitch: f.pitch * degrees, soleY: f.y, footX: f.x, footZ: f.z, phase: f.swing ? f.swing.t / f.swing.T : -1 }, side);
+      if (trace) m.rows({ pitch: pitch * degrees, soleY: f.y, footX: f.x, footZ: f.z, phase: f.swing ? f.swing.t / f.swing.T : -1 }, side);
     }
     const legs = Math.min(segmentGap(b.thigh_L, b.shin_L, b.thigh_R, b.shin_R) - 0.14, segmentGap(b.shin_L, b.foot_L, b.shin_R, b.foot_R) - 0.119);
     m.row("legGap", legs / leg);
@@ -119,6 +124,11 @@ export async function walkCheck({ name = "patrol", clip = clips[name], rate = 60
     m.follow("chest", b.chest, leg);
     m.follow("headTurn", q.head);
     const { py, cy, pp, pr, cr, bend } = body.S;
+    steady?.sample({
+      t, dt, travel, pelvis: b.pelvis, head: b.head, center,
+      pitch: -(pp + bend) * degrees, hips: py - w.heading, chest: cy - w.heading,
+      leftDown: !body.gait.feet[0].swing, rightDown: !body.gait.feet[1].swing,
+    });
     m.rows({
       lean: -(pp + bend) * degrees, pelvisYaw: (py - w.heading) * degrees, chestYaw: (cy - w.heading) * degrees,
       pelvisRoll: pr * degrees, chestRoll: cr * degrees, weight: body.gait.weight.x,
@@ -143,6 +153,6 @@ export async function walkCheck({ name = "patrol", clip = clips[name], rate = 60
   }
   return {
     name, rate, frames, distance, leg, events,
-    rigMS: runTime / frames, measures: m.finish(), ...(trace && { trace: m.trace }),
+    steady: steady?.finish(events), rigMS: runTime / frames, measures: m.finish(), ...(trace && { trace: m.trace }),
   };
 }

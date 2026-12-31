@@ -78,3 +78,11 @@ Working envelopes in degrees for upright and crouched motion, selected before tu
 | Ankle | −60° plantarflexion through 32° dorsiflexion |
 
 These bounds draw on the [CDC range of motion study](https://archive.cdc.gov/www_cdc_gov/ncbddd/jointrom/index_1704899060.html) and [functional wrist movements](https://pubmed.ncbi.nlm.nih.gov/1861019/). They are chosen thresholds for these meshes. The reference values describe humans and do not prescribe animation limits for fantasy creatures.
+
+### Support calibration
+
+The walker has an unusually long forefoot. Its bare toes and wrapped heel use different support points. The original bone pivot lay at the nominal floor, below the actual unloaded heel. Rolling through it moved the lowest material. The revised heel pivot passes through a low vertex of the rendered heel. A convex outline of the sole supplies vertical compensation as pressure moves off the heel. The leg solver can raise the heel around a planted ball to avoid forcing the ankle during a deep crouch. Heel height and ankle flexion are coupled. [Heel height during squats](https://pmc.ncbi.nlm.nih.gov/articles/PMC9312299/) [Squat to stand](https://www.jstage.jst.go.jp/article/jpts/20/1/20_1_31/_article/-char/en)
+
+The additional ±24° lateral shank screen measures the tibial direction in the foot frame. Its value includes knee abduction. The mesh lacks independent subtalar bones, so that proxy cannot resolve anatomical inversion and eversion. [Ankle motion in multiple planes](https://pmc.ncbi.nlm.nih.gov/articles/PMC4994968/)
+
+The neck counteracts part of the vertical and lateral travel of the pelvis, leaving independent gaze intact. Compare vertical speed at the skull and pelvis in a steady interval to test the result. [Neck and trunk stabilization](https://pubmed.ncbi.nlm.nih.gov/16489437/) [Kinematics and muscle activity](https://pubmed.ncbi.nlm.nih.gov/11352192/)

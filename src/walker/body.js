@@ -5,6 +5,7 @@
 import { Quaternion, Vector3 } from "three";
 import { REST } from "./rest.js";
 import { makeGait } from "./gait.js";
+import { heelPin, soleDrop, stridePlan } from "./stride.js";
 import { makeTails } from "./tails.js";
 import { LIMITS } from "./steer.js";
 import { makeRoom } from "./clear.js";
@@ -16,8 +17,11 @@ const DOORS = [{ x: -2.2, z: [1.0, 1.8], high: 2.15 }, { x: -3.8, z: [2.2, 2.9],
 const SPINE = ["spine1", "spine2", "spine3", "chest"], SHARE = [0.16, 0.38, 0.68, 1];
 
 const LAP = 0.08; // metres of cloth that a lifted thigh pulls down out of his lap
-export function makeBody(object, { seed = 4711, doors = DOORS, solids = [] } = {}) {
-  const bone = {}, at = {}, q = {}, pos = {}, random = seeded(seed);
+export function makeBody(object, { seed = 4711, doors = DOORS, solids = [], motion = {} } = {}) {
+  const bone = {}, at = {}, q = {}, pos = {};
+  // Gaze choices must not change the next footfall. Both streams restart
+  // on placement, including when a take is rewound in the inspector.
+  let random = seeded(seed), footRandom = seeded(seed);
   object.updateMatrixWorld(true);
   object.traverse((o) => { if (o.isBone) { bone[o.name] = o; at[o.name] = o.getWorldPosition(new Vector3()); q[o.name] = new Quaternion(); pos[o.name] = at[o.name].clone(); } });
   const a = new Vector3(), b = new Vector3(), c = new Vector3(), d = new Vector3(), e = new Quaternion(), inverse = new Quaternion();
@@ -28,22 +32,31 @@ export function makeBody(object, { seed = 4711, doors = DOORS, solids = [] } = {
   }
   const ypr = (yaw, pitch, roll) => turn(Y, yaw).multiply(turn(Z, roll)).multiply(turn(X, pitch));
 
-  const legs = ["L", "R"].map((s, i) => { const n = (x) => x + "_" + s, hip = at[n("thigh")], knee = at[n("shin")], ankle = at[n("foot")], ball = at[n("toes")].clone(), u = new Vector3().subVectors(knee, hip), f = new Vector3().subVectors(ankle, knee), reach = new Vector3().subVectors(ankle, hip).normalize(), pole = u.clone().addScaledVector(reach, -u.dot(reach)).normalize(), bend = new Vector3().crossVectors(reach, pole).normalize(); ball.y = 0.018;
-    return { s, n, k: i ? 1 : -1, hipOff: hip.clone().sub(at.pelvis), l1: u.length(), l2: f.length(), uf: basis(u.clone().normalize(), bend).invert(), ff: basis(f.clone().normalize(), bend).invert(), ankleFromBall: ankle.clone().sub(ball), heelFromBall: new Vector3(ball.x, 0, REST.feet[s].heel - 0.012).sub(ball), ankle: new Vector3(), foot: new Quaternion(), hip: new Vector3(), knee: new Vector3(), pole: null, rub: 0 }; });
+  const legs = ["L", "R"].map((s, i) => { const n = (x) => x + "_" + s, hip = at[n("thigh")], knee = at[n("shin")], ankle = at[n("foot")], ball = at[n("toes")].clone(), u = new Vector3().subVectors(knee, hip), f = new Vector3().subVectors(ankle, knee), reach = new Vector3().subVectors(ankle, hip).normalize(), pole = u.clone().addScaledVector(reach, -u.dot(reach)).normalize(), bend = new Vector3().crossVectors(reach, pole).normalize(); ball.y = 0.018; const heel = heelPin(i ? 1 : -1);
+    return { s, n, k: i ? 1 : -1, hipOff: hip.clone().sub(at.pelvis), l1: u.length(), l2: f.length(), uf: basis(u.clone().normalize(), bend).invert(), ff: basis(f.clone().normalize(), bend).invert(), ankleFromBall: ankle.clone().sub(ball), heel, heelFromBall: new Vector3(0, heel.y - ball.y, heel.z), ankle: new Vector3(), foot: new Quaternion(), hip: new Vector3(), knee: new Vector3(), pole: null, rub: 0 }; });
   const arms = ["L", "R"].map((s, i) => { const n = (x) => x + "_" + s, r = REST.hands[s], shoulder = at[n("arm1")], elbow = at[n("fore1")], wrist = at[n("hand")], f = V(r.forward).normalize(), down = V(r.down); down.addScaledVector(f, -down.dot(f)).normalize(); const u = new Vector3().subVectors(elbow, shoulder), g = new Vector3().subVectors(wrist, elbow), reach = new Vector3().subVectors(wrist, shoulder).normalize(), pole = u.clone().addScaledVector(reach, -u.dot(reach)).normalize(), bend = new Vector3().crossVectors(reach, pole).normalize();
     return { s, n, k: i ? 1 : -1, l1: u.length(), l2: g.length(), upper: u.clone().normalize(), fore: g.clone().normalize(), uf: basis(u.clone().normalize(), bend).invert(), ff: basis(g.clone().normalize(), bend).invert(), frame: basis(f, down).invert(), down, curl: r.curl.map(V), palmOff: V(r.palm).sub(wrist), wrist: wrist.clone(), aim: new Quaternion(), own: null, roll: null, bendDir: null, fingers: [0, 1, 2, 3, 4].map(() => heavy(i ? 0.3 : 0.9)), hang: [heavy(), heavy()] }; });
   const [lampArm, freeArm] = arms, armLong = freeArm.l1 + freeArm.l2;
-  const gait = makeGait(random), tail = makeTails(["L", "R"].map((s) => new Vector3().subVectors(at["shin_" + s], at["thigh_" + s]))), headTop = new Vector3(0, 0.155, 0.05), eyeMid = V(REST.eyes[0].at).add(V(REST.eyes[1].at)).multiplyScalar(0.5).sub(at.head), noseTip = V(REST.nose).sub(at.head);
+  const plan = stridePlan(legs[0], motion), gait = makeGait(() => footRandom(), plan), tail = makeTails(["L", "R"].map((s) => new Vector3().subVectors(at["shin_" + s], at["thigh_" + s]))), headTop = new Vector3(0, 0.155, 0.05), eyeMid = V(REST.eyes[0].at).add(V(REST.eyes[1].at)).multiplyScalar(0.5).sub(at.head), noseTip = V(REST.nose).sub(at.head);
   const eyes = ["eyeL", "eyeR"].map((n) => object.getObjectByName(n)), face = object.getObjectByName("body")?.morphTargetInfluences ?? [0, 0, 0];
 
   // ---- everything that has weight
-  const H = () => heavy(), lean = H(), stoop = H(), push = H(), spin = H(), tall = H(), swayX = H(), swayZ = H(), pelvisYaw = H(), pelvisRoll = H(), chestYaw = H(), chestRoll = H(), crouch = H(), back = H(), bend = H(), tip = H(), side = H(), twistBy = H(), alert = H(), air = H(), lampWay = [H(), H(), H()], lampLift = H(), wide = H(), flare = H(), puff = H(), sideL = H(), sideR = H(), fore = H(), foreR = H(), nod = H(), dodgeX = H(), dodgeZ = H(), slideX = H(), slideZ = H(), round = H();
+  const springs = [];
+  function H() {
+    const value = heavy();
+    springs.push(value);
+    return value;
+  }
+  const lean = H(), stoop = H(), push = H(), spin = H(), tall = H(), swayX = H(), swayZ = H(), pelvisYaw = H(), pelvisRoll = H(), crouch = H(), back = H(), bend = H(), tip = H(), side = H(), twistBy = H(), alert = H(), air = H(), lampWay = [H(), H(), H()], lampLift = H(), flare = H(), puff = H(), sideL = H(), sideR = H(), fore = H(), foreR = H(), nod = H(), dodgeX = H(), dodgeZ = H(), slideX = H(), slideZ = H(), round = H();
   // solids: the boxes of the house. Without them he moves as if he were alone on a plain.
+  const level = H(), stabilize = H();
   const room = makeRoom(solids), space = { left: 9, right: 9, ahead: 9, aheadR: 9 }, gaze = { ...space }, tuck = { left: 0, right: 0 };
-  const look = { yaw: glide(), pitch: glide(), roll: glide(), wait: 0, idle: 2, asked: null, eyesYaw: H(), eyesPitch: H() };
-  const it = { act: "none", g: 0, time: 0, since: 0, pace: 1, free: true, breath: 0, phase: 0.3, sniff: 0, sniffAt: 0, sniffs: 0, sniffLeft: 0, blink: 0, nextBlink: 2, first: true, gone: 0, reach: new Vector3(), peerAt: new Vector3(), knee: 0 };
+  const look = { eyesYaw: H(), eyesPitch: H() };
+  const newLook = () => ({ yaw: glide(), pitch: glide(), roll: glide(), wait: 0, idle: 2, key: "", next: null });
+  const initialState = () => ({ act: "none", g: 0, time: 0, since: 0, pace: 1, free: true, breath: 0, phase: 0.3, sniff: 0, sniffAt: 0, sniffs: 0, sniffLeft: 0, blink: 0, nextBlink: 2, first: true, gone: 0, reach: new Vector3(), peerAt: new Vector3(), knee: 0,
+    onto: null, ontoK: 0, ontoAt: null, prop: null, fist: false, short: false, phaseAct: 0, need: undefined });
+  const it = initialState();
   const cur = { x: 0, z: 0, heading: 0, speed: 0, spin: 0, push: 0 }, lamp = { hook: new Vector3(), at: new Vector3(), was: new Vector3(), turn: new Quaternion(), yaw: H(), v: new Vector3(), long: 0.17 };
-  let before = null;
 
   const DOWN = { listen: 1.1, sniff: 1.1, peer: 3.1, reach: 1.55 };
   function decide(dt, m) {
@@ -88,10 +101,19 @@ export function makeBody(object, { seed = 4711, doors = DOORS, solids = [] } = {
   }
 
   // Two bones from a to a goal. Gives the turns of both and the middle joint.
-  function twoBones(o, from, to, pole, mid) {
+  function twoBones(o, from, to, pole, mid, drive = 0) {
     a.subVectors(to, from); const L = a.length(), D = min(L, (o.l1 + o.l2) * 0.9997); a.divideScalar(L || 1); b.copy(pole).addScaledVector(a, -pole.dot(a)).normalize();
     const x = (o.l1 ** 2 - o.l2 ** 2 + D * D) / (2 * D), y = sqrt(max(0, o.l1 ** 2 - x * x)); mid.copy(from).addScaledVector(a, x).addScaledVector(b, y);
     const hinge = new Vector3().crossVectors(a, b).normalize(), u = new Vector3().subVectors(mid, from).normalize(), end = new Vector3().copy(from).addScaledVector(a, D), f = end.clone().sub(mid).normalize();
+    if (drive) {
+      // During recovery, lead with the thigh. Fold the shank behind it.
+      // Both segment lengths are preserved and the FK arc tapers back to
+      // exact IK before touchdown. Never apply this to a supporting leg.
+      u.applyAxisAngle(hinge, drive);
+      f.applyAxisAngle(hinge, -0.78 * drive);
+      mid.copy(from).addScaledVector(u, o.l1);
+      end.copy(mid).addScaledVector(f, o.l2);
+    }
     return { qu: basis(u, hinge).multiply(o.uf), qf: basis(f, hinge).multiply(o.ff), u, f, end };
   }
 
@@ -134,18 +156,19 @@ export function makeBody(object, { seed = 4711, doors = DOORS, solids = [] } = {
     const fwd = (f) => (f.x - cur.x) * A[0] + (f.z - cur.z) * A[1] - gait.ball, sid = (f) => (f.x - cur.x) * R[0] + (f.z - cur.z) * R[1], ahead = (fwd(fl) + fwd(fr)) / 2, lat = (sid(fl) + sid(fr)) / 2 + (w * (sid(fr) - sid(fl))) / 2 * (w > 0 ? 0.72 : 0.82);
     // Down there his weight has to stay over the feet: hips back as the head goes forward.
     const peer = ch("peer", 0.08, 0.86), low = clamp(1 - it.reach.y / 1.05), reachDown = ch("reach", 0.08, 0.8), rx = it.act === "reach" ? (it.reach.x - cur.x) * A[0] + (it.reach.z - cur.z) * A[1] : 0, ry = it.act === "reach" ? (it.reach.x - cur.x) * R[0] + (it.reach.z - cur.z) * R[1] : 0;
-    crouch.go(0.5 * peer + (0.1 + 0.42 * low) * reachDown + 0.025 * alert.x + 0.05 * stoop.x, 0.18, h); back.go(0.24 * peer + (0.17 - 0.2 * smooth(0.5, 0.8, rx)) * low * reachDown, 0.2, h);
+    crouch.go(0.5 * peer + (0.1 + 0.42 * low) * reachDown + 0.025 * alert.x + 0.05 * stoop.x, 0.18, h); back.go(0.24 * peer + (0.215 - 0.16 * smooth(0.48, 0.88, rx)) * low * reachDown, 0.2, h);
     const near = headroom(m); stoop.go(near > 2.4 ? 0 : clamp((2.05 - (near - 0.13)) / 0.24, 0.45, 1.5), 0.55, h, 0.95);
     // His head and shoulders keep off what stands beside him: he sways away from it, a hand's breadth at most.
     { let X1 = 0, Z1 = 0; if (it.first === false && pos.head) for (const [v, rad, low] of [[crown0.set(0, 0.05, -0.05).applyQuaternion(q.head).add(pos.head), 0.14, 0.12], [pos.arm1_L, 0.1, 0.15], [pos.arm1_R, 0.1, 0.15]]) { c.copy(v); c.x -= dodgeX.x; c.z -= dodgeZ.x; const x0 = c.x, z0 = c.z; if (room.out(c, rad, c.y - low, c.y + 0.12)) { if (abs(c.x - x0) > abs(X1)) X1 = c.x - x0; if (abs(c.z - z0) > abs(Z1)) Z1 = c.z - z0; } } dodgeX.go(clamp(X1, -0.12, 0.12), 0.2, h); dodgeZ.go(clamp(Z1, -0.12, 0.12), 0.2, h); }
     const dl = dodgeX.x * cos(cur.heading) - dodgeZ.x * sin(cur.heading), db = dodgeX.x * sin(cur.heading) + dodgeZ.x * cos(cur.heading);
-    swayX.go(lat * (1 - 0.4 * max(peer, reachDown)) + dl, 0.1, h); swayZ.go((ahead * 0.22 - 0.02 * walk - back.x) + db, 0.12, h);
+    swayX.go(lat * plan.transfer * (1 - 0.18 * walk) * (1 - 0.4 * max(peer, reachDown)) + dl, 0.1, h); swayZ.go((ahead * 0.22 - 0.02 * walk - back.x) + db, 0.12, h);
     const swing = fwd(fr) - fwd(fl), mean = (wrap(fl.yaw - hx) + wrap(fr.yaw - hx)) / 2;
     pelvisYaw.go(mean * 0.45 + 0.24 * swing, 0.13, h); pelvisRoll.go(0.045 * w * walk + 0.03 * w * (1 - walk) - 0.012, 0.14, h);
     // Shoulders lead into a turn and swing against the hips; he falls onto the bad leg.
     twistBy.go(clamp(cur.spin * 0.42, -0.35, 0.35) - 0.2 * swing + 0.22 * look.yaw.x * (it.act === "none" ? 1 : 0.8) + (it.act === "reach" ? (0.42 - 0.5 * ry) * reachDown : 0) + 0.03 * drift(t, 3), 0.3, h, 0.8);
     side.go((w > 0 ? -0.1 * w : -0.045 * w) * (0.35 + 0.65 * walk) + 0.02 * drift(t * 0.7, 6) - 0.05 * look.yaw.x + (it.act === "reach" ? -0.12 * reachDown : 0) + 0.1 * peer, 0.24, h, 0.85);
-    lean.go(-0.3 * cur.push - 0.05 * walk, 0.26, h, 0.75);
+    const brisk = smooth(0.45, 0.75, cur.speed);
+    lean.go(-0.25 * cur.push - plan.lean * (0.065 * walk + 0.02 * brisk), 0.26, h, 0.75);
     tip.go(-0.6 * peer - (0.12 + 0.3 * low) * reachDown - 0.1 * stoop.x, 0.2, h);
     let ask = -0.92 * peer - 0.33 * stoop.x + 0.06 * ch("listen", 0.1, 0.9) + 0.05 * ch("sniff", 0.1, 0.9) - 0.02 * alert.x + 0.4 * smooth(0.75, 0.5, nod.x) * (1 - reachDown) * (1 + 0.5 * peer); // his long neck keeps back from what stands before him
     Object.assign(S, { py: hx + pelvisYaw.x, cy: hx + twistBy.x, pp: tip.x + lean.x * 0.35, pr: pelvisRoll.x, cr: side.x });
@@ -164,7 +187,13 @@ export function makeBody(object, { seed = 4711, doors = DOORS, solids = [] } = {
     if (it.first === false && pos.head) { const X1 = goal.x - pos.head.x, Z1 = goal.z - pos.head.z, l = hypot(X1, Z1) || 1, need = 0.25 * smooth(0.12, 0.02, max(pos.head.y - 0.16 - goal.y, goal.y - 0.53 - pos.head.y)); if (l < need) { goal.x += (X1 / l) * (need - l); goal.z += (Z1 / l) * (need - l); } }
     lampWay[0].go(goal.x, 0.16, h, 0.8); lampWay[2].go(goal.z, 0.16, h, 0.8); lampWay[1].go(goal.y, 0.16, h, 0.8);
     // Feet decide how high he can stand.
-    footTurns(); const top = tallest(); tall.go(min(at.pelvis.y - 0.012 - crouch.x + 0.005 * air.x, top - 0.004), 0.1, h, 0.9);
+    footTurns();
+    const top = tallest();
+    const loaded = f => f.landed < 0.205 ? sin(PI * f.landed / 0.205) ** 2 : 0;
+    const compression = plan.yield * (0.011 * loaded(fl) + 0.015 * loaded(fr)) * (0.35 + 0.65 * walk);
+    tall.go(min(at.pelvis.y - 0.012 - crouch.x + 0.005 * air.x, top - 0.004) - compression, 0.1, h, 0.9);
+    level.go(tall.x, 0.55, h);
+    stabilize.go(plan.steady * smooth(0.02, 0.22, cur.speed) * smooth(0.20, 0.04, crouch.x), 0.17, h);
     for (const v of freeArm.hang) void v; const g0 = freeArm.hang; g0[0].go(0.62 * swing * -1 * (0.35 + 0.65 * walk) * 0.5 - cur.push * 0.3, 0.34, h, 0.55); g0[1].go(0.05 * w, 0.4, h, 0.6);
     lampSwing(h);
     if (it.first === 0) it.first = false;
@@ -172,9 +201,42 @@ export function makeBody(object, { seed = 4711, doors = DOORS, solids = [] } = {
   const pelvisAt = (o) => o.set(cur.x + swayX.x * cos(cur.heading) - swayZ.x * sin(cur.heading), tall.x, cur.z - swayX.x * sin(cur.heading) - swayZ.x * cos(cur.heading));
   function chestTo(name, o) { // where something on the chest would be, for a trunk bent like S
     pelvisAt(o); let from = at.pelvis, turnBy = ypr(S.py, S.pp, S.pr); SPINE.forEach((n, i) => { o.add(new Vector3().subVectors(at[n], from).applyQuaternion(turnBy)); from = at[n]; turnBy = trunk(i, S); }); return o.add(new Vector3().subVectors(at[name], from).applyQuaternion(turnBy)); }
+  function footAt(l, f, p) {
+    const yaw = turn(Y, f.yaw);
+    l.pitch = p;
+    l.foot.copy(yaw).multiply(turn(X, -p));
+    l.ball ??= new Vector3();
+    l.ball.set(f.x, 0.018 + f.y - soleDrop(f.k, p, l.heel), f.z);
+    if (p < 0) {
+      l.ankle.copy(l.heelFromBall).applyQuaternion(yaw).add(l.ball);
+      l.ankle.add(d.subVectors(l.ankleFromBall, l.heelFromBall).applyQuaternion(l.foot));
+    } else l.ankle.copy(l.ankleFromBall).applyQuaternion(l.foot).add(l.ball);
+  }
   function footTurns() {
-    gait.feet.forEach((f, i) => { const l = legs[i], yaw = turn(Y, f.yaw), p = f.pitch; l.foot.copy(yaw).multiply(turn(X, -p)); l.ball ??= new Vector3(); l.ball.set(f.x, 0.018 + f.y, f.z);
-      if (p < 0) { l.ankle.copy(l.heelFromBall).applyQuaternion(yaw).add(l.ball); l.ankle.add(d.subVectors(l.ankleFromBall, l.heelFromBall).applyQuaternion(l.foot)); } else l.ankle.copy(l.ankleFromBall).applyQuaternion(l.foot).add(l.ball); });
+    gait.feet.forEach((f, i) => footAt(legs[i], f, f.pitch));
+  }
+  function supportLeg(l, f, pole) {
+    let r = twoBones(l, l.hip, l.ankle, pole, l.knee, f.swing?.drive);
+    // During swing allow the foot to hang from the ankle, up to the
+    // clearance gained by the FK bend. When more is needed (or in a deep
+    // squat), lift the heel and re-solve around the ball. The load-bearing
+    // patch never moves and the limit eases in below 32°.
+    if (f.swing || f.pitch >= 0) for (let j = 0; j < 4; j++) {
+      d.copy(r.f).applyQuaternion(inverse.copy(l.foot).invert());
+      const excess = atan2(d.z, -d.y) - 0.49;
+      if (excess <= 0.0001 || l.pitch >= 0.7) break;
+      const release = excess < 0.106 ? excess ** 2 / 0.212 : excess - 0.053;
+      const drop = f.swing ? max(0, f.y + r.end.y - l.ankle.y) / l.ankleFromBall.length() : 0;
+      if (release <= drop || (j === 3 && f.swing)) {
+        const tip = min(drop, release);
+        l.pitch += tip;
+        l.foot.multiply(turn(X, -tip));
+        break;
+      }
+      footAt(l, f, min(0.7, l.pitch + 0.85 * (release - drop)));
+      r = twoBones(l, l.hip, l.ankle, pole, l.knee, f.swing?.drive);
+    }
+    return r;
   }
   function hips() { const p = pelvisAt(b), t = ypr(S.py, S.pp, S.pr); for (const l of legs) l.hip.copy(l.hipOff).applyQuaternion(t).add(p); }
   // How high the pelvis may be so that both legs still reach. The heel of a foot that is behind gives way first.
@@ -193,12 +255,32 @@ export function makeBody(object, { seed = 4711, doors = DOORS, solids = [] } = {
     pelvisAt(pos.pelvis); set("pelvis", ypr(S.py, S.pp, S.pr)); SPINE.forEach((n, i) => set(n, trunk(i, S))); set("ribs", q.spine3);
     const fill = air.x * 0.028 + 0.02 * puff.x; bone.ribs.scale.set(1 + fill, 1 + fill * 0.5, 1 + fill * 1.6);
     // ---- legs
-    hips(); legs.forEach((l, i) => { const f = gait.feet[i], y = mix(wrap(f.yaw - S.py), 0, 0.35) + S.py, spread = 0.1 + (0.5 + 0.35 * max(ch("reach", 0.2, 0.8), ch("peer", 0.2, 0.8))) * clamp(crouch.x / 0.45) * clamp(((i ? sideR.x : sideL.x) - 0.1) / 0.28, 0.35, 1); c.set(-sin(y) + l.k * spread * cos(y), 0.05, -cos(y) - l.k * spread * sin(y)).normalize();
-      const r = twoBones(l, l.hip, l.ankle, c, l.knee); set(l.n("thigh"), r.qu); set(l.n("shin"), r.qf); bone[l.n("foot")].position.copy(d.subVectors(l.ankle, pos[l.n("shin")])).applyQuaternion(e.copy(q[l.n("shin")]).invert()); set(l.n("foot"), l.foot); l.miss = pos[l.n("foot")].copy(d.copy(l.ankle)).distanceTo(r.end); bone[l.n("foot")].quaternion.copy(e.copy(q[l.n("shin")]).invert()).multiply(l.foot);
-      const p = f.pitch; set(l.n("toes"), turn(Y, f.yaw).multiply(turn(X, f.swing ? mix(p > 0 ? 0 : -p, max(-p * 0.8 + 0.12, -Math.asin(clamp((f.y + 0.006) / 0.075))), f.toes) : p > 0 ? 0 : -p))); });
+    hips();
+    legs.forEach((l, i) => {
+      const f = gait.feet[i], y = mix(wrap(f.yaw - S.py), 0, 0.35) + S.py;
+      const roomForKnee = (i ? sideR.x : sideL.x) - 0.10;
+      const spread = 0.10 + 0.28 * clamp(crouch.x / 0.45) * clamp(roomForKnee / 0.28, 0.35, 1);
+      c.set(-sin(y) + l.k * spread * cos(y), 0.05, -cos(y) - l.k * spread * sin(y)).normalize();
+      const r = supportLeg(l, f, c);
+      set(l.n("thigh"), r.qu);
+      set(l.n("shin"), r.qf);
+      set(l.n("foot"), l.foot);
+      l.miss = pos[l.n("foot")].distanceTo(f.swing ? r.end : l.ankle);
+      const p = l.pitch;
+      const toe = p > 0 ? 0 : -p;
+      const curl = max(-p * 0.8 + 0.12, -Math.asin(clamp((f.y + 0.003) / 0.11)));
+      set(l.n("toes"), turn(Y, f.yaw).multiply(turn(X, f.swing ? mix(toe, curl, f.toes) : toe)));
+    });
     // ---- head: held still in the room, whatever the shoulders do
     const sn = puff.x, head = ypr(cur.heading + look.yaw.x + 0.012 * drift(it.time, 1), look.pitch.x + 0.05 * sn + 0.012 * drift(it.time * 1.1, 4) - 0.12 * smooth(0, 1, stoop.x) + 0.1 * S.pp, look.roll.x + 0.25 * S.cr + 0.012 * drift(it.time * 0.8, 8)), reachOut = 0.18 * ch("sniff", 0.2, 0.9) + 0.03 * sn;
-    set("neck1", e.copy(q.chest).slerp(head, 0.2)); set("neck2", new Quaternion().copy(q.chest).slerp(head, 0.48 - reachOut * 0.6)); set("neck3", new Quaternion().copy(q.chest).slerp(head, 0.76 - reachOut)); set("head", head); set("jaw", new Quaternion().copy(head).multiply(turn(X, -0.03 - 0.05 * smooth(0.2, -1, air.x) - 0.06 * ch("peer", 0.5, 1))));
+    // Neck extensors counter part of the gait bounce. Keep the skull
+    // oriented at the requested target while moving the neck underneath it.
+    const compensate = ypr(swayX.x * 1.1 * stabilize.x,
+      clamp((level.x - tall.x) * 3.5, -0.12, 0.12) * stabilize.x, 0);
+    set("neck1", e.copy(q.chest).slerp(head, 0.2).multiply(compensate));
+    set("neck2", e.copy(q.chest).slerp(head, 0.48 - reachOut * 0.6).multiply(compensate));
+    set("neck3", e.copy(q.chest).slerp(head, 0.76 - reachOut).multiply(compensate));
+    set("head", head); set("jaw", new Quaternion().copy(head).multiply(turn(X, -0.03 - 0.05 * smooth(0.2, -1, air.x) - 0.06 * ch("peer", 0.5, 1))));
     faceMoves(dt);
     // ---- arms
     const hands = armGoals(m, dt); arms.forEach((s, i) => arm(s, hands[i], dt));
@@ -294,13 +376,46 @@ export function makeBody(object, { seed = 4711, doors = DOORS, solids = [] } = {
   }
 
   function place(m) {
-    Object.assign(cur, { x: m.x, z: m.z, heading: m.heading ?? 0, speed: 0, spin: 0, push: 0 }); gait.place(m.x, m.z, cur.heading); it.first = null; it.act = "none"; it.g = 0; tall.x = at.pelvis.y - 0.012; for (const o of [dodgeX, dodgeZ, slideX, slideZ, round, spin, push, swayX, swayZ, pelvisYaw, twistBy, side, lean, bend, tip, crouch, back, stoop]) (o.x = 0), (o.v = 0); feel({ x: m.x, z: m.z, heading: cur.heading }); sideL.x = space.left; sideR.x = space.right; fore.x = space.ahead; foreR.x = space.aheadR; nod.x = min(1, gaze.ahead, gaze.aheadR); foreR.v = nod.v = 0; sideL.v = sideR.v = fore.v = 0; lampLift.x = 1; lampLift.v = 0; for (const s of arms) s.bendDir = s.own = s.roll = null, s.swing = 0;
-    const y = cur.heading; [[-0.31, 1.17, -0.44]].forEach(([x, h, z]) => { lampWay[0].x = m.x + x * cos(y) + z * sin(y); lampWay[1].x = h; lampWay[2].x = m.z - x * sin(y) + z * cos(y); for (const l of lampWay) l.v = 0; }); lamp.yaw.x = y; lamp.yaw.v = 0;
-    for (let i = 0; i < 90; i++) { it.first = null; body(1 / 90, m); } it.first = false; pose(0); pose(0); for (let i = 0; i < 60; i++) pose(1 / 60);
+    random = seeded(seed);
+    footRandom = seeded(seed);
+    Object.assign(cur, { x: m.x, z: m.z, heading: m.heading ?? 0, speed: 0, spin: 0, push: 0 });
+    gait.place(cur.x, cur.z, cur.heading);
+    Object.assign(it, initialState(), { first: null });
+    Object.assign(look, newLook());
+    for (const o of springs) o.x = o.v = 0;
+    level.x = tall.x = at.pelvis.y - 0.012;
+    feel(cur);
+    sideL.x = space.left;
+    sideR.x = space.right;
+    fore.x = space.ahead;
+    foreR.x = space.aheadR;
+    nod.x = min(1, gaze.ahead, gaze.aheadR);
+    lampLift.x = 1;
+    for (const s of arms) {
+      s.bendDir = s.own = s.roll = null;
+      s.swing = 0;
+      s.back?.fill(0);
+      for (const finger of s.fingers) {
+        finger.x = s === lampArm ? 0.9 : 0.3;
+        finger.v = 0;
+      }
+      for (const o of s.hang) o.x = o.v = 0;
+    }
+    const y = cur.heading;
+    lampWay[0].x = cur.x - 0.31 * cos(y) - 0.44 * sin(y);
+    lampWay[1].x = 1.17;
+    lampWay[2].x = cur.z + 0.31 * sin(y) - 0.44 * cos(y);
+    lamp.yaw.x = y;
+    lamp.v.set(0, 0, 0);
+    for (let i = 0; i < 90; i++) body(1 / 90, m);
+    it.first = false;
+    pose(0);
+    pose(0);
+    for (let i = 0; i < 60; i++) pose(1 / 60);
   }
 
   const walker = {
-    object, update, place, LIMITS, bones: pos, turns: q, legs, gait, state: it, S, lampBody: lamp,
+    object, update, place, LIMITS, bones: pos, turns: q, legs, gait, plan, state: it, S, lampBody: lamp,
     get steps() { return gait.steps; }, get free() { return it.free; }, get act() { return it.act; }, get how() { return it.g; }, get breath() { return air.x; }, get sniffs() { return it.sniffs; },
     eye: (o) => o.copy(eyeMid).applyQuaternion(q.head).add(pos.head), facing: (o) => o.set(0, 0, -1).applyQuaternion(q.head), nose: (o) => o.copy(noseTip).applyQuaternion(q.head).add(pos.head), lamp: (o) => o.copy(lamp.at),
     palm: (o) => o.copy(freeArm.palmOff).applyQuaternion(q.hand_R).add(pos.hand_R), top: () => a.copy(headTop).applyQuaternion(q.head).add(pos.head).y,

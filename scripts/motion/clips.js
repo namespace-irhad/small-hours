@@ -8,11 +8,11 @@ const listen = { act: "listen", look: [0.65, 0.17, -1.55], alert: 0.64 };
 const idle = { act: "none", look: null, alert: 0 };
 export const clips = {
   patrol: {
-    name: "Patrol and brake", actor: "walker", duration: 13,
+    name: "Patrol and brake", actor: "walker", duration: 13, steady: [2.2, 8.25],
     cues: [{ t: 0.5, speed: 0.45 }, { t: 8.3, speed: 0 }],
   },
   hurry: {
-    name: "Hurry and check", actor: "walker", duration: 14,
+    name: "Hurry and check", actor: "walker", duration: 14, steady: [2.9, 7.9],
     cues: [{ t: 0.5, speed: 0.75, alert: 0.85 }, { t: 8, speed: 0 }, { t: 10.4, ...listen }],
   },
   pivot: {
@@ -22,6 +22,21 @@ export const clips = {
   bend: {
     name: "Walk a corner", actor: "walker", duration: 12,
     cues: [{ t: 0.25, speed: 0.45 }, { t: 3.1, spin: -0.75 }, { t: 5.2, spin: 0 }, { t: 8.2, speed: 0 }],
+  },
+  weave: {
+    name: "Hurry through an S turn", actor: "walker", duration: 14,
+    cues: [
+      { t: 0.2, speed: 0.75, spin: -0.75, alert: 0.7 }, { t: 2.4, spin: 0.75 },
+      { t: 6.3, spin: -0.75, speed: 0.45 }, { t: 8.2, speed: 0 }, { t: 10, spin: 0 },
+    ],
+  },
+  hesitate: {
+    name: "Interrupted starts", actor: "walker", duration: 13,
+    cues: [
+      { t: 0.2, speed: 0.45 }, { t: 0.95, speed: 0 }, { t: 1.4, speed: 0.45, spin: -0.75 },
+      { t: 2.1, speed: 0, spin: 0.75 }, { t: 3.3, spin: 0 }, { t: 4.4, speed: 0.45 },
+      { t: 6.5, speed: 0 }, { t: 7.7, ...listen }, { t: 8.6, ...idle, spin: 0.75 }, { t: 10, spin: 0 },
+    ],
   },
   listen: {
     name: "Stop and listen", actor: "walker", duration: 14,
@@ -40,6 +55,23 @@ export const clips = {
     cues: [
       { t: 0.25, act: "reach", reach: [0.21, 0.105, -0.82], alert: 0.85 },
       { t: 1.98, grip: 1 }, { t: 2.45, grip: 0 }, { t: 3.65, ...idle },
+    ],
+  },
+  snatch: {
+    name: "Grip and let go", actor: "walker", duration: 7,
+    cues: [
+      { t: 0.2, act: "reach", reach: [0.3, 0.80, -0.42], alert: 1 },
+      { t: 0.6, reach: [0.2, 0.38, -0.54] }, { t: 1.1, reach: [0.14, 0.16, -0.55] },
+      { t: 1.75, reach: [0.14, 0.04, -0.55] }, { t: 1.95, grip: 0.5 }, { t: 2.1, grip: 1 },
+      { t: 2.55, grip: 0.6 }, { t: 2.7, grip: 0, reach: [0.18, 0.38, -0.64] }, { t: 3.0, ...idle },
+    ],
+  },
+  jar: {
+    name: "Under the glass", actor: "walker", duration: 9,
+    cues: [
+      { t: 0.3, act: "peer", look: [0.12, 0.84, -0.81], depth: 0.56, fist: true },
+      { t: 1.4, prop: [0.23, 1.02, -0.61], fist: false },
+      { t: 3.6, prop: [0.34, 0.86, -0.6] }, { t: 5, ...idle, depth: 0, prop: null },
     ],
   },
   house: {
@@ -95,6 +127,6 @@ export function walkerDriver(clip) {
       time = next;
       cue();
     }
-    return { ...target, ...root, look: world(target.look), reach: world(target.reach) };
+    return { ...target, ...root, look: world(target.look), reach: world(target.reach), prop: world(target.prop) };
   };
 }
