@@ -15,6 +15,7 @@ export function contact(hands) {
   const mesh = hands.object.getObjectByName("arms"), cloth = hands.object.getObjectByName("sack");
   const hem = cloth.parent.getObjectByName("hem"), points = cloth.geometry.attributes.position;
   const roll = hem.geometry.attributes.position;
+  const strap = cloth.parent.getObjectByName("strap").geometry.attributes.position;
   const { skinIndex, skinWeight } = mesh.geometry.attributes;
   const skin = { L: [], R: [] };
   const v = new Vector3();
@@ -27,19 +28,28 @@ export function contact(hands) {
   }
   const ring = Array.from({ length: U }, () => new Vector3());
   const radii = new Float64Array(U);
-  function measure(side, stride = 1) {
-    const n = GRIPS[side], minima = Array(6).fill(Infinity), near = Array(6).fill(0);
+  function measure(side, stride = 1, tape = false) {
+    const n = tape ? hands.tapeGrip.section : GRIPS[side], span = tape ? 6 : 10;
+    const minima = Array(6).fill(Infinity), near = Array(6).fill(0);
     let deep = 0;
-    for (let j = n - 10; j <= n + 10; j++) {
-      ring[j].fromBufferAttribute(points, j);
-      radii[j] = ring[j].distanceTo(v.fromBufferAttribute(roll, j * (roll.count / (U + 1))));
+    for (let j = n - span; j <= n + span; j++) {
+      if (tape) {
+        const m = hands.tapeGrip.sides;
+        ring[j].setScalar(0);
+        for (let k = 0; k < m; k++) ring[j].add(v.fromBufferAttribute(strap, j * m + k));
+        ring[j].divideScalar(m);
+        radii[j] = ring[j].distanceTo(v.fromBufferAttribute(strap, j * m));
+      } else {
+        ring[j].fromBufferAttribute(points, j);
+        radii[j] = ring[j].distanceTo(v.fromBufferAttribute(roll, j * (roll.count / (U + 1))));
+      }
     }
     const list = skin[side];
     for (let k = 0; k < list.length; k += stride) {
       const { i, digit } = list[k];
       mesh.getVertexPosition(i, v).applyMatrix4(mesh.matrixWorld);
       let d = Infinity;
-      for (let j = n - 10; j < n + 10; j++) {
+      for (let j = n - span; j < n + span; j++) {
         d = Math.min(d, distance(v, ring[j], ring[j + 1], radii[j]));
       }
       minima[digit] = Math.min(minima[digit], d * 1000);

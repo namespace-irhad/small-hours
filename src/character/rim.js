@@ -57,9 +57,7 @@ export function pinch(at, frame, side, radii) {
   }
 }
 
-export function graspRim(pack, bag, hand, { pose, V, toBody, fingers, between, rest }) {
-  const { k, s } = hand, { f, d, index } = patches[s];
-  const at = bag.binding(index, k < 0 ? pack.left : pack.right);
+function takeRoll(hand, at, f, d, pose, V, toBody, fingers) {
   // Make room for the folded cloth. The thumb tip rests on the wall about
   // 10 mm below the edge and the four crooked fingers hold the other side.
   const clasp = { thumb: .68, curl: fingers.hem.curl.map((finger, i) =>
@@ -67,7 +65,27 @@ export function graspRim(pack, bag, hand, { pose, V, toBody, fingers, between, r
   const bearing = pose(V(), f.clone(), d.clone(), hand, clasp);
   const palm = hand.palm.clone().addScaledVector(hand.f, .001 * ALONG).addScaledVector(hand.down, .001 * DOWN);
   bearing.p.copy(toBody(at.clone())).sub(palm.applyQuaternion(bearing.q));
-  const touch = k < 0 ? ease(pack.open, 0, .27) : ease(pack.open, .055, .405);
+  return bearing;
+}
+
+// Same crease as the binding. The left hand steadies the padded tape
+// while the shoulder supports the bag. Its target is in world space.
+export function takeTape(hand, rest, grip, pose, V, toBody, fingers, between) {
+  if (!grip?.hold || hand.k > 0) return rest;
+  const bearing = takeRoll(hand, grip.at, grip.along, grip.down, pose, V, toBody, fingers);
+  // A wall may push the knot behind his elbow. Let it go before the wrist
+  // turns back on itself. The opposite shoulder still supports the load.
+  const hold = grip.hold * (1 - ease(bearing.p.z, .011, .031));
+  return hold === 1 ? bearing : between(rest, bearing, hold);
+}
+
+export function graspRim(pack, bag, hand, { pose, V, toBody, fingers, between, rest }) {
+  const { k, s } = hand, { f, d, index } = patches[s];
+  const at = bag.binding(index, k < 0 ? pack.left : pack.right);
+  const bearing = takeRoll(hand, at, f, d, pose, V, toBody, fingers);
+  const side = pack.inspection.side;
+  const touch = k < 0 ? ease(pack.open, .148 * side, .27 + .247 * side)
+    : ease(pack.open, .055 + .145 * side, .405 + .183 * side);
   if (touch === 1) return bearing;
   const transit = between(rest(hand), bearing, touch, ease(touch, .61, 1));
   transit.p.y += .012 * sin(PI * touch);

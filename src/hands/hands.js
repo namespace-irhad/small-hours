@@ -11,7 +11,7 @@ import { REST } from "./rest.js";
 import { materials } from "./look.js";
 import { makeSack } from "../sack.js";
 import { turnCuffs } from "../character/workshirt.js";
-import { graspRim, reachAcross } from "../character/rim.js";
+import { graspRim, reachAcross, takeTape } from "../character/rim.js";
 import { slowly, grip, shapeOf } from "./grip.js";
 import { ARMS, carried, full, gentle, sides, string } from "../holds.js";
 import { WAYS, drawn, endFirst, foodAt as moved, hugs, kindOf, makeStow, onTop, opened, pack, reach, sackFor, stowAt, tight, under } from "../packing.js";
@@ -508,7 +508,7 @@ export async function loadHands() {
     bodyYaw.off = bodyYaw.s.x;
     const pack = api.inspector = api.stash?.forGame?.(game) ?? api.stash;
     const packs = !!pack?.open;
-    const yaw = p.yaw + bodyYaw.off + (packs ? turned(pack.yaw - p.yaw) * pack.open : 0);
+    const yaw = p.yaw + bodyYaw.off + (packs ? turned(pack.inspection.yaw - p.yaw) : 0);
     pace += p.speed * dt * 37; fear.go(p.fear, 0.5, dt); load.go(p.load, 0.4, dt);
     eye.copy(camera.position); bodyTurn.setFromAxisAngle(UP, yaw);
     if (game.mode === "caught") { camera.getWorldDirection(a); bodyTurn.setFromAxisAngle(UP, atan2(-a.x, -a.z)); }
@@ -540,6 +540,7 @@ export async function loadHands() {
     const much = bagFull.x;
     M.set(-0.026, max(feet + 0.081, -0.095), -0.056); if (L) M.copy(L.M); else if (S) M.x = S.W.mouth.x, M.z = S.W.mouth.z - 0.034, M.y -= S.W.low; // held further off when it comes out or does not go in
     hip.set(-0.064, feet + 0.09 - 0.006 * much - 0.042 * low + 0.001 * (1 + 2 * much) * cos(2 * pace), -0.036 - 0.012 * ease(0.45, 1, much));
+    bag.fit(hip, body, p, pack?.walls, much, low);
     // Lying full before him it stays thick, sags slowly and is dragged round, it does not snap shut.
     const slow = broken.left ? 0.045 : S ? 0.08 : 0.6;
     lays.go(S && kind !== "full" ? front : 0, slow, dt); wide.go(L ? L.wide * open : kind === "out" ? S.W.wide * open : 0, 0.07, dt); deepBy.go(L ? (L.long ? L.long / (0.093 * (1 + GROW * clamp(much))) - 1 : L.deep) : kind === "out" ? S.W.deep * open : 0, slow, dt); if (L || kind === "out") laid.slerp(q1.setFromUnitVectors(V(0, -1, 0), L?.way ?? S.W.way), lays.x < 0.03 ? 1 : 1 - exp(-dt / 0.045)); // from one thing to the next it turns, it does not flip
@@ -665,10 +666,18 @@ export async function loadHands() {
     }
     else if (key.startsWith("climb")) out = climb(plan, clamp(p.climbing.t));
     else if (game.mode === "caught") { key = "caught"; out = {}; for (const hand of both) { const k = hand.k, w = 0.4 * sin(time * 9 + k); out[hand.s] = pose(cm(k * (2.6 + 0.3 * w), -4.9 + 0.5 * w, -3.9), V(-k * 0.3, -0.12, -1), V(-k * 0.2, -1, 0.1), hand, w > 0 ? FINGERS.flat : FINGERS.flat); } }
+    // Optional support on the left tape, with the normal rest pose and
+    // the existing arm blend taking over when he needs his hand for work.
+    const idle = (hand) => {
+      const r = restPose(hand, p);
+      if (hand !== left || !bag.object.visible || game.mode !== "play") return r;
+      const bearing = takeTape(hand, r, bag.grip, pose, V, toBody, FINGERS, between);
+      return between(bearing, r, ease(.21, .64, fear.x));
+    };
     // Both fists hold the mouth open, left and right. For what lies under the mouse the right one lets go and reaches down.
     if ((packs || pack?.out) && (!act || kind === "out")) {
       if (kind === "out") pack.put(), delete freed[act.item.name];
-      const grip = { pose, V, toBody, fingers: FINGERS, between, shaped, tuck, rest: (hand) => restPose(hand, p) };
+      const grip = { pose, V, toBody, fingers: FINGERS, between, shaped, tuck, rest: idle };
       const take = hand => reachAcross(pack, hand, graspRim(pack, bag, hand, grip), grip);
       out = { R: take(right), L: take(left) };
       key = "pack";
@@ -684,7 +693,7 @@ export async function loadHands() {
     // The shirt hangs from his shoulders; bent over, it bends with him.
     set("trunk", h.copy(bodyTurn).multiply(turn(V(1, 0, 0), 5 * bend.d.x)), packs ? b.set(0, -0.03, 0.12 * clamp(pack.open * 2)).applyQuaternion(bodyTurn).add(eye) : eye);
     for (const hand of both) {
-      const want = out?.[hand.s] ?? restPose(hand, p), own = key === "drag-1" && hand === left ? "rest" : key;
+      const want = out?.[hand.s] ?? (key === "rest" ? idle(hand) : restPose(hand, p)), own = key === "drag-1" && hand === left ? "rest" : key;
       // Dragging: the shoulders work, a haul at every step.
       if (key.startsWith("drag") && out?.[hand.s]) { const haul = 0.5 + 0.5 * sin(2 * pace + 0.4 * hand.k), work = clamp(p.speed / 0.05); hand.load = mix(hand.load, 0.45 + 0.5 * haul * work, 1 - exp(-dt * 8)); hand.ahead.lerp(V(0, -0.004 - 0.003 * haul * work, 0.005 * haul * work), 1 - exp(-dt * 8)); }
       else if (kind !== "loot") hand.ahead.multiplyScalar(exp(-dt * 9)), (hand.load *= exp(-dt * 9));
@@ -696,6 +705,7 @@ export async function loadHands() {
   }
   for (const hand of both) Object.assign(hand.now, copy(restPose(hand, { speed: 0 })));
   const api = { object: root, tuck, update, lean, hands: { left, right }, bones: pos, turns: q, state: () => ({ plan, shapes, body, knob, thought: early && { name: early.name, all: early.total, longest: early.cost, left: early.todo.length } }), bagHem: bag.hem, shoulders: () => [pos.arm1_L, pos.arm1_R], yaw: () => 2 * atan2(bodyTurn.y, bodyTurn.w) };
+  api.tapeGrip = bag.grip;
   api.wear = (pose) => { if (bag.object.visible) bag.wear(pose); };
   root.userData.hands = api;
   return api;

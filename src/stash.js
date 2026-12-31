@@ -79,7 +79,7 @@ export function createStash({ things, scene, food, house, hands, input }) {
 
   const v = new Vector3(), w = new Vector3(), facing = new Vector3(0, 0, -1);
   const camp = (c) => c.position.z > 2.1 && c.position.x > 0;
-  const search = space([...BOXES, ...WALLS]), trips = new WeakMap();
+  const walls = [...BOXES, ...WALLS], search = space(walls), trips = new WeakMap();
   let borrowed = null, now = 0;
   const state = contents(food, input, (p, of) => {
     const loose = [];
@@ -94,11 +94,11 @@ export function createStash({ things, scene, food, house, hands, input }) {
   });
   hands.stash = state;
   return Object.assign(state, {
-    things, own, homely: [],
+    things, own, walls, homely: [],
     // Optional travelling inspectors. Index by the actual journey, not by
     // a global player, so the companion keeps a separate rig and camera.
-    travelling(root, controls, g, props) {
-      const pack = travelling(controls, g, props);
+    travelling(root, controls, g, props, adapters) {
+      const pack = travelling(controls, g, props, adapters);
       trips.set(g, pack);
       root.add(pack.nest);
       return pack;

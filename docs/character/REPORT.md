@@ -77,3 +77,18 @@ python3 scripts/character/route.py ../table-trip --hdr
 The dense canvas panels and 1,892,025-vertex hand are generated outside the game. The paintings are procedural and work in bind millimetres. The diffuse maps use sRGB. The other maps are linear with tangent X and Y in RG, roughness in B and, on the hands, a thickness cue for transmitted light in A. Only the bakes and the deformed game meshes are submitted. A raw read of the scene and resolved half-float frames in `--hdr` mode checks for invalid values. Omit this flag for timings. The test-only rig can also be dressed with `light`, `full`, `market`, `long` or `fine` loads. These are stress cases over the real models. Some exceed the ordinary packing rules. The separate kitchen trip uses the normal controls.
 
 Camera call order, cut winding, guest and traveller hooks are in [integration](INTEGRATION.md). Each guest has a separate mesh, material and pile. The original credited surfaces and compressed shapes are retained in the repository.
+
+## A carried grip and a moving inspection
+
+The shoulder tape now has a padded bearing for four fingers. The rest of the loop still runs over the right shoulder. When a wall pushes the knot behind his elbow he lets go. During Tab both hands rotate with the knot instead of snapping to its final facing. A lowered side wall and eye preserve the crouch. A held movement key keeps the support with the actor. Moving the pointer, clicking and putting an object down still use the original packing grid and rule times.
+
+The rig probes need Node 24. They use actual geometry, skinning and rules. They set a starting point and a purse directly. The table trip above is the ordinary control check. The second and third CLI arguments select cases and aspect ratios. Each run prints JSON lines for retention or comparison.
+
+```sh
+node scripts/character/inspection.mjs 60 rug,table,wall,reverse,crouch,walk
+node scripts/character/inspection.mjs 30,60,120 low,stop,fish 4/3,16/9,21/9
+```
+
+Grip distances are in mm from the actual skinned fingers to the nearest roll segment. Positive means air. Negative means overlap. The thumb bears against the cloth below the roll. The separate panel check uses its nearest triangle in the pressure patch. The visibility and protrusion check uses 384 radial planes, 0.5 mm height samples and one vertex in nine on each model. Vertices above a free edge are counted separately in the section routine. This is a leak detector, not a proof of continuous collision. The shoulders are compared with the resting anchors, including the previous frame's tuck. The limits in the script are regression tolerances for this particular 20 cm skeleton.
+
+At 60 Hz on the rug the new tape had no finger deeper than 0.10 mm into the roll and the largest gap amongst the four fingers was 0.16 mm. The wrist deviated 3.74° sideways. On the forward table pose the spread left and right wrists deviated 15.62° and 17.42° sideways. The thumbs touched the panel within 0.1 mm. An approach to the north wall from 45 mm off it in either direction had no sampled wall crossing. Bending underneath a full load is still a more difficult transfer than the final hold. The crouched shoulder peak was 16.72 mm from the rest anchor in this pass.

@@ -3,13 +3,14 @@
 import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Group, Mesh, Vector3 } from "three";
 import shapes from "../assets/sack/shapes.bin.gz";
 import { inflate } from "./render/load.js";
-import { U, V, NECK, CUT, ease, fitRows, spreadPattern } from "./character/pattern.js";
+import { U, V, NECK, CUT, GRIPS, ease, fitRows, spreadPattern } from "./character/pattern.js";
 import { canvas } from "./character/canvas.js";
 import { surface } from "./character/surface.js";
 import { binding } from "./character/tape.js";
 import { drawcord } from "./character/cord.js";
 import { sling } from "./character/sling.js";
 import { pinch } from "./character/rim.js";
+import { carrier } from "./character/carrier.js";
 import { lining } from "./character/lining.js";
 
 export { U, V, NECK };
@@ -18,6 +19,21 @@ const spread = spreadPattern();
 const N = U * V;
 const { cos, sin, PI, min, max, abs } = Math;
 const fall = Float32Array.from({ length: V }, (_, j) => ease(j, NECK + 1, V - 6));
+// A parcel inside the bag holds the panels apart below the draw channel.
+const supported = Float32Array.from({ length: V }, (_, j) => ease(j, .3, 7.0));
+// The corners are already under tension when the passage between them
+// opens. Keep the fingertips clear of the parcel as they take purchase.
+const tension = Float32Array.from({ length: U * V }, (_, k) => {
+  const i = k % U, j = (k / U) | 0;
+  const dist = min(abs(i - GRIPS.L), abs(i - GRIPS.R));
+  const here = (1 - ease(dist, 2, 11));
+  return supported[j] + (1 - supported[j]) * here;
+});
+const room = Float32Array.from({ length: U * V }, (_, i) => {
+  const r = Math.hypot(spread[3*i], spread[3*i+2]);
+  return 1 / max(.028, r);
+});
+const puff = Float32Array.from({ length: V }, (_, j) => 1 - ease(j, 14, 29));
 const shoulder = Float32Array.from({ length: V }, (_, j) => ease(j, NECK, 18));
 let patterns;
 async function load() {
@@ -80,7 +96,7 @@ export async function makeSack() {
 
   const panel = surface(part, at), patch = darn(part, panel.on);
   const trim = binding(part, at), draw = drawcord(part);
-  const strap = sling(part), bed = lining(part);
+  const strap = sling(part), bed = lining(part), belt = carrier();
 
   // at is the centre of the mouth, in world metres. full is the occupied
   // fraction. The weight load is independent of it. The held shape can
@@ -97,17 +113,19 @@ export async function makeSack() {
     weights[5] = lies * full;
     fitRows(rows, open, grow, wide, deep, lies);
     const spreadBy = frame?.spread ?? 0, lift = frame?.lift ?? 0;
+    const seat = frame ? max(0, frame.cradle - spreadBy) * frame.support : 0;
     const base = frame ? floor + (frame.centre.y - floor) * lift : floor;
     const c = cos(yaw), s = sin(yaw), bodyC = cos(yaw - CUT), bodyS = sin(yaw - CUT);
     // The suspension point belongs to the arms. Below that point the empty
     // canvas folds back against the thigh. Wide, laden haunches need room.
     const free = over[0] ? (1 - ease(open, .01, .6)) * (1 - lift) * (1 - lies) : 0;
-    const side = .0136 * free * (1 - .88 * full);
-    const back = .0142 * free * (1 - .56 * full);
+    const side = -.0023 * free * (1 + full);
+    const back = .0021 * free;
+    const touch = belt.near && spreadBy < 1;
     const tilt = lean ? .5 * (lean.x * lean.x + lean.z * lean.z) : 0;
     const drag = .045 * min(1, max(0, load)) * (1 - lies);
     for (let j = 0; j < V; j++) {
-      const waist = shoulder[j], end = fall[j];
+      const waist = shoulder[j], end = fall[j], reach = spreadBy + seat * supported[j];
       const toward = side * (.33 * waist + .67 * end);
       const rear = back * (.57 * waist + .43 * end);
       const biasX = bodyC * toward + bodyS * rear, biasZ = bodyC * rear - bodyS * toward;
@@ -144,9 +162,15 @@ export async function makeSack() {
           v.x += (anchor.x - o.x) * lift;
           v.y += (anchor.y - o.y) * lift;
           v.z += (anchor.z - o.z) * lift;
-          v.x += (centre.x + c * u + s * w - v.x) * spreadBy;
-          v.y += (centre.y + h * (1 - frame.drop / .086) - v.y) * spreadBy;
-          v.z += (centre.z + c * w - s * u - v.z) * spreadBy;
+          const k = i / 3, station = k % U, height = h * (1 - frame.drop / .086);
+          const over = frame.parcel.top[station] - height;
+          const full = seat && j <= NECK + 2 ? ease(over, -.017, -.002) : 0;
+          const openSide = spreadBy + seat * max(tension[k], full);
+          const pressure = max(0, frame.parcel.radius[station] * room[k] - 1);
+          const size = 1 + puff[j] * pressure * frame.support;
+          v.x += (centre.x + (c * u + s * w) * size - v.x) * openSide;
+          v.y += (centre.y + height - v.y) * reach;
+          v.z += (centre.z + (c * w - s * u) * size - v.z) * openSide;
         }
         if (inside && spreadBy < 1) {
           v.applyMatrix4(inside.toShape);
@@ -154,6 +178,7 @@ export async function makeSack() {
           v.applyMatrix4(inside.toWorld);
         }
         if (v.y < base + .001) v.y = max(base + .00025, base + .001 + .015 * (v.y - base - .001));
+        if (touch) belt.press(v);
         v.toArray(at, i);
       }
     }
@@ -168,7 +193,7 @@ export async function makeSack() {
     patch(base);
     trim(opened, radii, panel, base);
     draw(at, opened, base, dt, panel.on);
-    strap.place(over, frame, base, load, panel.on);
+    strap.place(over, frame, base, load, panel.on, opened, bodyC, bodyS);
   }
 
   // A smoothly sampled position along the unrolled cut. Keep the same
@@ -185,7 +210,7 @@ export async function makeSack() {
     return out.multiplyScalar(1 / 3);
   }
   return {
-    object, wear: strap.wear, update, hem,
+    object, wear: strap.wear, update, hem, fit: belt.fit, grip: strap.grip,
     binding(i, out) { return out.fromArray(at, 3 * i); },
   };
 }

@@ -4,7 +4,8 @@ import { Box3, Group, Object3D, Quaternion, Vector3 } from "three";
 import { createPile, SMALL } from "../pile.js";
 import { inspection, PACK_SCALE, RIM } from "../sack-open.js";
 import { ease } from "./pattern.js";
-import { space } from "./space.js";
+import { parcel } from "./parcel.js";
+import { clearance, space } from "./space.js";
 
 const { min, max, sin, cos, hypot, exp, sqrt, PI } = Math;
 const small = SMALL * PACK_SCALE, up = new Vector3(0, 1, 0);
@@ -55,9 +56,11 @@ export function contents(food, input, locate) {
     known, of, nest, near: [], lies: {}, ready(names) { pile(names); },
   };
   const frame = state.inspection = inspection(state);
-  const right = V(), ahead = V(), v = V(), point = V(), q = new Quaternion();
+  frame.clearance = clearance(state);
+  const owner = V(), right = V(), ahead = V(), v = V(), point = V(), q = new Quaternion();
   const contacts = frame.contacts = [];
   frame.support = 0;
+  frame.parcel = parcel(food, PACK_SCALE);
   let found = null, prior = null, hover = false, first = false, clock = 0;
 
   // Project each oriented bound onto the bottom of the bag. A short
@@ -83,12 +86,30 @@ export function contents(food, input, locate) {
     contacts.push(c);
   }
 
-  function begin(g) {
+  function begin(g, dt) {
     if (!g.keep.open || g.mode !== "play") return false;
-    if (state.on) return true;
+    if (state.on) {
+      // An already-held movement key is still legal during inspection.
+      // Keep the load within reach even as a foot crosses a step. This also
+      // runs in the companion view, which may skip the local camera pass.
+      const p = g.player;
+      if (p.x === owner.x && p.y === owner.y && p.z === owner.z) return true;
+      state.at.x += p.x - owner.x;
+      state.at.y += p.y - owner.y;
+      state.at.z += p.z - owner.z;
+      frame.clearance.find(p);
+      if (!g.keep.laid) frame.clearance.follow(p, dt);
+      right.set(cos(state.yaw), 0, -sin(state.yaw));
+      ahead.set(-sin(state.yaw), 0, -cos(state.yaw));
+      owner.copy(p);
+      return true;
+    }
     const r = found ?? locate(g.player, of);
     found = null;
     if (!r) return false;
+    owner.copy(g.player);
+    frame.clearance.find(g.player);
+    frame.angle = 0;
     state.yaw = r.yaw;
     state.roof = r.roof;
     state.at.set(r.x, r.y, r.z);
@@ -101,8 +122,8 @@ export function contents(food, input, locate) {
     return true;
   }
   function lean(camera, g, dt) {
-    if (!begin(g)) return;
-    frame.place(g.keep.open);
+    if (!begin(g, dt)) return;
+    frame.place(g.keep.open, g);
     frame.lean(camera, clock + dt, g.keep.open);
   }
 
@@ -186,7 +207,7 @@ export function contents(food, input, locate) {
     const p = g.player, t = g.keep.open;
     const a = g.mode === "play" && p.act?.kind === "out" && food.has(p.act.item.name) ? p.act : null;
     if (!a) state.out = null;
-    state.on = begin(g);
+    state.on = begin(g, dt);
     nest.visible = state.on;
     state.open = state.on ? t * t * (3 - 2 * t) : 0;
     if (!state.on) {
@@ -197,9 +218,9 @@ export function contents(food, input, locate) {
       if (a && state.out?.act === a.item.name) lift(a);
       return;
     }
-    frame.place(t);
+    frame.place(t, g);
     nest.position.copy(frame.centre);
-    nest.rotation.y = state.yaw;
+    nest.rotation.y = frame.yaw;
     nest.updateMatrixWorld();
     // Do not repack the other things before the chosen one has left. The
     // original rules retain ownership until 30% and permit an interruption.
@@ -207,17 +228,20 @@ export function contents(food, input, locate) {
     const heap = pile(names);
     frame.filled = min(1, p.purse.filled);
     frame.support = first ? +!!names.length : follow(frame.support, +!!names.length, dt, .125);
-    const low = names.length ? .037 : .026;
-    const goal = max(.018, low + (RIM - low - frame.drop) * frame.filled - heap.high * PACK_SCALE);
+    const low = (names.length ? .037 : .026) - .43 * frame.drop;
+    const goal = max(.018 - .44 * frame.drop,
+      low + (RIM - low - frame.drop) * frame.filled - heap.high * PACK_SCALE);
     if (first) frame.bed = goal;
     else if (!a || a.t > .34) frame.bed = follow(frame.bed, goal, dt, .143);
+    if (prior !== heap) frame.parcel.fit(heap);
+    frame.parcel.settle(dt, first, frame.bed, frame.spread);
     first = false;
     state.bed = frame.bed / PACK_SCALE;
     lip.position.y = (RIM - frame.drop) / PACK_SCALE;
     base.position.y = state.bed;
 
     if (a && state.out?.act !== a.item.name) acquire(a);
-    if (frame.spread > .1) for (const i of heap.list) {
+    if (frame.cradle > .995) for (const i of heap.list) {
       const o = food.get(i.name), key = i.name;
       v.set(i.x, state.bed + i.y, i.z);
       let at = state.lies[key];
@@ -284,10 +308,14 @@ export function contents(food, input, locate) {
 
 // Adventures and Hearth both create one copy per actor. The active world
 // supplies its own floor, headroom and collection of non-authoritative props.
-export function travelling(input, g, food) {
+export function travelling(input, g, food, { site, fittings, kit } = {}) {
   const p = g.player;
   let bridge, search;
   const pack = contents(food, input, () => {
+    // Journeys with their own landing test own both the permission to open
+    // and the point that the simulation uses for placing an object beside it.
+    if (g.keep.laid) return g.keep.laid;
+    if (site) return site(g);
     if (!search || bridge !== g.level.shortcut?.active) {
       bridge = g.level.shortcut?.active;
       search = space(g.level.boxes.filter(b => b.active));
@@ -298,11 +326,27 @@ export function travelling(input, g, food) {
       }));
     return search(p, p.yaw, .172 - .088 * g.body.low, around);
   });
+  // The spring, wire and felt are authored for the original 1:1 grid.
+  // Keep them as a group and lift the mount with the far binding. Check
+  // for both adapters so an older observer can still use a plain sack.
+  const mount = new Group();
+  const inspect = kit && fittings && g.gear?.size ? fittings(kit, mount, g) : null;
+  if (inspect) pack.nest.add(mount);
   return Object.assign(pack, {
+    walls: g.level.boxes,
     aim(camera, dt) {
       pack.aimAt(camera, g, dt);
       pack.open = ease(g.keep.open);
     },
-    arrange(dt) { pack.arrangeAt(dt, g, g.night.clock); },
+    arrange(dt) {
+      pack.arrangeAt(dt, g, g.night.clock);
+      if (!inspect) return;
+      const frame = pack.inspection;
+      mount.visible = pack.on && frame.spread > .18;
+      if (!mount.visible) return;
+      mount.position.y = (RIM + .003 - frame.drop) / PACK_SCALE - .06;
+      mount.scale.set(1.11, 1, 1.17).multiplyScalar(ease(frame.spread, .18, .64));
+      inspect(g.items[pack.pick]);
+    },
   });
 }

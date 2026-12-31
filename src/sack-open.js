@@ -7,7 +7,17 @@ import { ease } from "./character/pattern.js";
 export const PACK_SCALE = .62, RIM = .086;
 const TUCK = .014;
 const brow = .172 - AT.head[1], toEar = AT.head[2];
-const { atan2, sin, cos, min, max, PI } = Math;
+const { atan2, sin, cos, min, max, PI, abs } = Math;
+
+// Integral of a trapezoidal rate. Ease the two ends of a turn but give
+// him time to move his shoulders round before his fingers close.
+function pivot(t) {
+  const ramp = .18;
+  if (t >= 1) return 1;
+  if (t <= ramp) return t * t / (2 * ramp * (1 - ramp));
+  if (t >= 1 - ramp) return 1 - (1 - t) ** 2 / (2 * ramp * (1 - ramp));
+  return (t - .5 * ramp) / (1 - ramp);
+}
 
 // The settler clears the head 74 mm behind the grid centre. Use some of
 // the free ground to bring the binding to his wrists instead of moving his
@@ -18,32 +28,55 @@ export function inspection(state) {
   return {
     centre, anchor, spread: 0, lift: 0, bed: 0, c: 1, s: 0, dip: 0,
     // The rule clock controls both directions, including an interrupted Tab.
-    place(t) {
-      const yaw = state.yaw;
-      this.c = cos(yaw);
-      this.s = sin(yaw);
-      this.spread = ease(t, .21, .97);
-      this.lift = ease(t, .01, .74);
-      this.drop = .36 * max(0, .164 - (state.roof - .015));
-      centre.copy(state.at);
-      centre.x += this.s * TUCK;
-      centre.z += this.c * TUCK;
+    place(t, g) {
+      const p = g.player, low = this.low = g.body.low;
+      const delta = state.yaw - p.yaw - this.angle;
+      const turn = this.angle += atan2(sin(delta), cos(delta));
+      const angle = abs(turn), side = this.side = ease(angle, .12, 1.8);
+      this.turn = pivot(t / (1 - side * .083));
+      this.start = p.yaw;
+      this.yaw = p.yaw + turn * this.turn;
+      this.c = cos(this.yaw);
+      this.s = sin(this.yaw);
+      this.spread = ease(t, .21 + .06 * side, .97);
+      this.lift = ease(t, .037 + .08 * side, .574 + .06 * side);
+      this.cradle = ease(t, .14 + .19 * side, .435 + .185 * side);
+      this.drop = max(.032 * low, .55 * max(0, .168 - (state.roof - .016)));
+      // Rotate the load about the planted feet, not about the final point
+      // on the floor. Take it round on the inside of the turn, close to the
+      // ribs, until the forearms can reach both sides together.
+      const arc = this.yaw - state.yaw, c = cos(arc), s = sin(arc);
+      const dx = state.at.x - p.x, dz = state.at.z - p.z;
+      const close = side * (1 - ease(t, .32, .675));
+      const back = TUCK + .022 * close, across = -.021 * close * Math.sign(turn);
+      centre.set(p.x + c * dx + s * dz + this.s * back + this.c * across,
+        state.at.y, p.z + c * dz - s * dx + this.c * back - this.s * across);
+      // Keep the emerging corners clear as one goes past masonry. Slide
+      // the support as a whole so packed items retain their local position.
+      this.clearance.slide(p, centre, .035 + .023 * max(this.spread, this.cradle));
+      // The seam takes the load first. The forearms are still bent, with
+      // the knot high and a little closer to the trunk than the seam.
+      const high = ease(t, .105, .418) * (1 - ease(t, .48, .81));
       anchor.copy(centre);
-      anchor.y += RIM - this.drop + .012 * sin(PI * this.lift);
+      anchor.x += this.s * .012 * high;
+      anchor.z += this.c * .012 * high;
+      anchor.y += RIM - this.drop + .016 * high + .005 * sin(PI * this.lift);
     },
     hold() {
       // Weight transfers away from each bearing point before the hand lifts.
-      this.left = ease(state.open, .23, .45) * (1 - ease(state.both ?? 0, 0, .45));
-      this.right = ease(state.open, .36, .56) * (1 - ease(state.reach, 0, .45));
+      this.left = ease(state.open, .23 + .15 * this.side, .45 + .13 * this.side) * (1 - ease(state.both ?? 0, 0, .45));
+      this.right = ease(state.open, .36 + .1 * this.side, .56 + .102 * this.side) * (1 - ease(state.reach, 0, .45));
     },
     lean(camera, clock, t) {
       const move = ease(t, 0, .98);
-      const back = .0775;
-      const tall = min(state.roof - .016, .168 + min(.003, max(0, 1.6 - camera.aspect) * .018));
+      const back = .0775 - .006 * this.low;
+      const narrow = min(.003, max(0, 1.6 - camera.aspect) * .018);
+      const tall = min(state.roof - .016, .168 + narrow - .039 * this.low);
       const side = -.001 + .00045 * sin(clock * 1.1);
       const up = tall + .00065 * sin(clock * 1.7);
-      target.set(state.at.x + this.s * back + this.c * side, state.at.y + up,
-        state.at.z + this.c * back - this.s * side);
+      const c = cos(state.yaw), s = sin(state.yaw);
+      target.set(state.at.x + s * back + c * side, state.at.y + up,
+        state.at.z + c * back - s * side);
       camera.position.lerp(target, move);
       // The reference point for shoulders is above the visible eye during a
       // nod. Lower the eye on the arc around the ear so looking into the
@@ -58,8 +91,8 @@ export function inspection(state) {
       // Turn on a level horizon even when the nearest usable spot is at
       // his side. Never replace the player's actual aim on the way back.
       rot.setFromQuaternion(camera.quaternion, "YXZ");
-      const off = state.yaw - rot.y;
-      rot.y += atan2(sin(off), cos(off)) * t * t * (3 - 2 * t);
+      const off = this.start - rot.y;
+      rot.y += atan2(sin(off), cos(off)) * this.turn + this.yaw - this.start;
       rot.x -= (angle + rot.x) * move;
       rot.z *= 1 - move;
       camera.quaternion.setFromEuler(rot);

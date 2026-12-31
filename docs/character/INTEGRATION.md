@@ -17,12 +17,22 @@ The [log](LOG.md) records exact checkpoints and combined builds.
 
 ## Shared travel adapter
 
-At Adventures `36baaf7` and Hearth `614fe46`, add one optional early return at the start of `travellingBag` in the Adventure-owned `src/adventures/view/bag.js`.
+At Adventures `d59058e` add one optional early return at the start of `travellingBag` in the Adventure-owned `src/adventures/view/bag.js`. Both imports already exist.
 
 ```js
-if (state.stash.travelling) return state.stash.travelling(root, state.input, g, food);
+if (state.stash.travelling) return state.stash.travelling(root, state.input, g, food, { site, fittings, kit });
 ```
 
-This leaves Adventures' original implementation available in its own checkout. The function on this branch uses the existing Active boxes and `g.keep.open`. It returns `room`, `aim`, `arrange`, `put`, `open`, `pick`, `over`, `reach`, `hand`, `left`, `right`, `other` and `both`. The house, a journey, and the other player's journey each get an independent pile. No actor reads the viewer's pointer. The game object keys a weak map local to the inspector on that person's hands. The visitor passes its own input, camera and copied models. No new network messages or identifiers are needed.
+This leaves Adventures' original implementation available in its own checkout. This passes through the original site decision and the wire, spring and felt. With earlier versions omit the last argument. The fallback uses the active boxes and `g.keep.open`. It returns `room`, `aim`, `arrange`, `put`, `open`, `pick`, `over`, `reach`, `hand`, `left`, `right`, `other` and `both`. The house, a journey, and the other player's journey each get an independent pile. No actor reads the viewer's pointer. The game object keys a weak map local to the inspector on that person's hands. The visitor passes its own input, camera and copied models. No new network messages or identifiers are needed.
 
 The original `nest` is a transform for the logical coordinates. Its two children are reference frames at the opening and the bed. No visible mesh is duplicated. The visitor may keep using `sack.lies[item.name].p` in the original grid. On a new journey, call `travelling` again. The older extra mouth decode in Hearth's visitor is redundant with this track. It is harmless and still needed by Hearth alone.
+
+
+Adventures now passes a workshop as the first argument to `travellingBag`. At Hearth `d61e042` the observer is still asking the old four-argument version for the travelling view. In a disposable build or the guest owner, a direct call on the actor's own `sack` also works.
+
+```js
+pack = sack.travelling ? sack.travelling(travel, input, g, food)
+  : travellingBag(travel, { stash: sack, hands, input }, g, food);
+```
+
+That fallback displays the physical sack and selected props without the optional workshop fittings. Keep its arguments in sync with the installed Adventures version if testing without Character. With Character there is no need to rewrite `createStash` using the previous text substitution.

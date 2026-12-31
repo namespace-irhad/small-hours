@@ -48,7 +48,7 @@ export function lining(part) {
   }
 
   return function update(at, frame) {
-    const t = frame?.spread ?? 0;
+    const t = frame ? max(frame.spread, frame.cradle * frame.support) : 0;
     bed.m.visible = t > .015;
     if (!bed.m.visible) return;
     const { centre, contacts } = frame, y = centre.y + frame.bed;
