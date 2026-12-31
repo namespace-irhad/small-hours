@@ -52,7 +52,7 @@ export class Room {
       old?.close("The line was picked up in another window.");
     } else {
       const id = hello.op === "host" ? "a" : "b";
-      if (this.departed || this.members.has(id)) return "Both hooks are in use.";
+      if (this.departed || this.members.has(id) || this.run?.joined.has(id)) return "Both hooks are in use.";
       if (this.night && !routes(hello.routes).includes(this.run.id)) return "That passage is missing in this copy.";
       s = newMember(id, hello);
       this.members.set(id, s);
@@ -191,7 +191,7 @@ export class Room {
     if (!id || !this.destinations.includes(id) || !team.every((s) => s.vote === id && !s.pending)) return;
     this.run = {
       token: secret(), id, seed: randomInt(0x100000000), change: randomInt(CHANGES),
-      home: departure(this.home, []),
+      home: departure(this.home, []), joined: new Set(),
     };
     this.night = id === "house" ? houseNight(this.run) : this.adventures(this.run);
     this.projection = 0;
@@ -202,6 +202,7 @@ export class Room {
 
   enter(s) {
     const { token, id, seed, change, home } = this.run;
+    this.run.joined.add(s.id);
     s.ticket = { token, id, seed, change, actorId: s.id, progression: departure(home, s.kit) };
     s.actor = this.night.enter(s.ticket);
     s.keys = controls(s.actor.game.player);

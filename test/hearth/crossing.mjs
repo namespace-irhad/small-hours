@@ -1,0 +1,293 @@
+// Optional. Run in the disposable three-track checkout described in the notes.
+// Exercise Adventures' real maps, stepper and event exchange by movement only.
+import assert from "node:assert/strict";
+import test from "node:test";
+import { Room } from "../../server/room.js";
+import { loadAdventures } from "../../server/crossing.js";
+import { showCrossing } from "../../src/hearth/crossing-view.js";
+import { STATIONS } from "../../src/hearth/den.js";
+import { available, newProfile, publicHome, transact } from "../../src/hearth/ledger.js";
+import { createAdventure } from "../../src/adventures/index.js";
+import { traveller } from "../../tests/adventures/route.js";
+
+const adventures = await loadAdventures();
+const dash = { run: true };
+function use(profile, action) {
+  const result = transact(profile, { revision: profile.revision, ...action });
+  assert.ok(result.ok, result.why);
+  return result.profile;
+}
+
+function group(home = newProfile(), guest = newProfile()) {
+  const room = new Room("CANDLE", { home: publicHome(home) }, adventures);
+  function steps(n) { for (let i = 0; i < n; i++) room.tick(); }
+  function open(op, profile, previous) {
+    let sequence = 0, yaw = 0, pitch = -0.08;
+    const c = {
+      writable: () => true,
+      send(msg) {
+        switch (msg.type) {
+          case "welcome": c.secret = msg.secret; c.id = msg.id; break;
+          case "start":
+            c.ticket = msg.ticket;
+            c.mirror = createAdventure({ ...c.ticket, world: msg.world });
+            c.world = msg.world;
+            break;
+          case "room": c.room = structuredClone(msg); break;
+          case "slip": c.receipt = msg.receipt; break;
+          case "frame":
+            c.frame = JSON.parse(JSON.stringify(msg));
+            if (msg.token) {
+              const self = c.frame.bodies.find((body) => body.id === c.id);
+              showCrossing(c.mirror.game, self.view);
+            }
+            break;
+        }
+      },
+      close() { c.detach(); },
+      get seat() { return room.members.get(c.id); },
+      get run() { return c.seat.actor.sim; },
+      choose(id) {
+        c.receipt = null;
+        const [x, , z] = STATIONS[id], p = c.seat.pose;
+        c.receive({ type: "touch", object: id, aim: { yaw: Math.atan2(p.x - x, p.z - z) } });
+      },
+      input(fields = {}) {
+        yaw = fields.yaw ?? yaw;
+        pitch = fields.pitch ?? pitch;
+        c.receive({ type: "input", token: c.ticket.token, seq: ++sequence, wish: { ...fields, yaw, pitch } });
+      },
+      travel(together) {
+        return traveller(c.run, (dt, fields) => {
+          c.input(fields);
+          together?.input(fields);
+          steps(Math.round(dt * 120));
+        });
+      },
+      ack() { c.receive({ type: "ack", token: c.receipt.token }); },
+      reconnect() { c.detach(); return open("resume", profile, c); },
+      sync() {
+        room.frame(c.seat);
+        const { player: p, threat: t, tick } = c.run.game, m = c.mirror.game;
+        assert.equal(m.tick, tick);
+        assert.ok(Math.hypot(p.x - m.player.x, p.y - m.player.y, p.z - m.player.z) < 0.00002);
+        assert.deepEqual(m.player.bag.map((x) => x.id), p.bag.map((x) => x.id));
+        assert.equal(m.threat.active, t.active);
+        assert.equal(m.threat.marks?.length, t.marks?.length);
+        assert.ok(Math.hypot(m.threat.head.x - t.head.x, m.threat.head.z - t.head.z) < 0.00002);
+        assert.equal(m.changed, c.run.game.changed);
+      },
+    };
+    const error = room.connect(c, {
+      op, secret: previous?.secret, routes: ["house", "cellar", "attic"],
+      equippedIds: profile.equippedIds, home: publicHome(profile),
+    });
+    assert.equal(error, null);
+    return c;
+  }
+  const a = open("host", home), b = open("join", guest);
+  const go = (id, first = a, second = b) => {
+    first.choose(id);
+    second.choose(id);
+    steps(162);
+    assert.equal(room.run.id, id);
+    assert.equal(first.ticket.token, second.ticket.token);
+  };
+  return { a, b, room, steps, go };
+}
+
+function takeKey(who) {
+  const { go, press } = who.travel();
+  go(0, 0.72); go(0.475, 0.48); go(0.477, -0.228); press("brass_key");
+  go(0.48, 0.225); go(1.142, 0.058); go(1.09, 1.64); go(0.65, 1.86); go(0, 2.5); press("arch");
+}
+function takeRing(who) {
+  const { go, press } = who.travel();
+  go(0, -1.51); press("tide_ring");
+  go(0.24, -1.55); press("sluice"); go(0, -1.5);
+  go(0, 2.505, dash); press("arch");
+}
+function takeSun(who) {
+  const { go, press } = who.travel();
+  go(-0.22, 2.018); press("iris");
+  go(0, 1.87); go(0, -1.849); go(1.16, -1.766); press("sun_crumb");
+  go(0, -1.831); go(-0.31, -1.56); press("wick");
+  go(0, -1.52); go(0, 2.51, dash); press("arch");
+}
+const abandon = (c) => c.receive({ type: "retreat", token: c.ticket.token });
+
+for (const sell of [false, true]) test("a real key " + (sell ? "sold" : "kept") + ", a guest's ring, the keeper's loss, the sunlight and the shared projection", () => {
+  let keeper = newProfile(), visitor = newProfile();
+  const { room, a, b, go, steps } = group(keeper, visitor);
+  go("cellar");
+  takeKey(a);
+  steps(200);
+  abandon(b);
+  assert.deepEqual(a.receipt.goods, ["brass_key"]);
+  keeper = use(keeper, { type: "settle", receipt: a.receipt });
+  assert.equal(available(keeper, "brass_key"), 1);
+  a.ack(); b.ack();
+  if (sell) keeper = use(keeper, { type: "sell", from: "lining", at: 0, itemId: "brass_key", quantity: 1 });
+  a.receive({ type: "profile", home: publicHome(keeper), equippedIds: [] });
+  assert.equal(b.room.home.soldIds.includes("brass_key"), sell);
+  go("cellar");
+  assert.deepEqual(b.ticket.progression.soldIds, keeper.soldIds);
+  assert.deepEqual(b.ticket.progression.clues, []);
+  a.travel().go(0, 1.18);
+  takeRing(b);
+  steps(340);
+  assert.equal(a.receipt.result, "caught");
+  assert.deepEqual(b.receipt.clues, ["tide_ring"]);
+  assert.deepEqual(a.room.home.clues, ["tide_ring"]);
+  assert.equal(room.home.storyRevision, 1);
+  keeper = use(keeper, { type: "settle", receipt: a.receipt });
+  visitor = use(visitor, { type: "settle", receipt: b.receipt });
+  const replay = transact(visitor, { revision: visitor.revision, type: "settle", receipt: b.receipt });
+  assert.equal(replay.ok, false);
+  assert.equal(visitor.coins, 0);
+  assert.deepEqual(visitor.home.clues, []);
+  assert.deepEqual(visitor.soldIds, []);
+  assert.deepEqual(visitor.receipts, []);
+  const back = b.reconnect();
+  assert.deepEqual(back.receipt, b.receipt);
+  assert.deepEqual(back.room.home, a.room.home);
+  assert.equal(back.room.home.soldIds.includes("brass_key"), sell);
+  a.ack(); back.ack();
+  a.choose("lens");
+  assert.deepEqual(back.room.home.seated, ["tide_ring"]);
+  assert.equal(room.projection, 0);
+  go("attic", a, back);
+  assert.equal(a.ticket.progression.storyRevision, 2);
+  assert.deepEqual(a.ticket.progression.clues, ["tide_ring"]);
+  takeSun(a);
+  steps(220);
+  assert.equal(a.receipt.result, "home");
+  assert.deepEqual(a.receipt.clues, ["sun_crumb"]);
+  abandon(back);
+  a.ack(); back.ack();
+  back.choose("lens");
+  assert.equal(room.home.storyRevision, 4);
+  assert.equal(a.room.home.seated.length, 2);
+  assert.ok(room.projection > 0);
+  steps(1440);
+  assert.equal(room.projection, 0);
+  a.choose("lens");
+  assert.ok(room.projection > 0);
+  assert.equal(room.home.storyRevision, 4);
+  go("cellar", a, back);
+  assert.deepEqual(back.ticket.progression.clues, ["tide_ring", "sun_crumb"]);
+  assert.ok(a.run.game.items.every((i) => !i.memory));
+});
+
+test("only one carrier of a trade piece. A resumed actor keeps the same bag, clock, controls and owner", () => {
+  const { a, b, go, steps } = group();
+  go("cellar");
+  const t = a.travel(b);
+  t.go(0.24, 2.14); t.press("wax");
+  a.sync(); b.sync();
+  assert.deepEqual(a.run.game.player.bag.map((i) => i.cargo), ["wax"]);
+  assert.deepEqual(b.run.game.player.bag, []);
+  t.go(0, 1.7); t.go(0, -1.51); t.press("tide_ring");
+  assert.deepEqual(a.room.home.clues, []);
+  const before = a.run;
+  const resumed = a.reconnect();
+  assert.equal(resumed.run, before);
+  assert.equal(resumed.world.tick, before.game.tick);
+  assert.ok(resumed.world.events.some((e) => e.type === "loot" && e.actorId === "a"));
+  resumed.sync(); b.sync();
+  const escape = resumed.travel();
+  escape.go(0.24, -1.55); escape.press("sluice");
+  assert.equal(b.run.game.open("sluice"), true);
+  b.sync();
+  assert.ok(b.mirror.game.open("sluice"));
+  escape.go(0, -1.5); escape.go(0, 2.505, dash); escape.press("arch");
+  steps(200);
+  assert.deepEqual(resumed.receipt.goods, ["wax"]);
+  assert.deepEqual(resumed.receipt.clues, ["tide_ring"]);
+  if (!b.receipt) abandon(b);
+  assert.deepEqual(b.receipt.goods, []);
+});
+
+test("two captured carriers and an abandoned replay cannot seat a tentative memory", () => {
+  const { a, b, room, go, steps } = group();
+  go("cellar");
+  const t = a.travel(b);
+  t.go(0, -1.51); t.press("tide_ring");
+  assert.equal(room.home.storyRevision, 0);
+  t.go(0, 1.18);
+  steps(120 * 22);
+  assert.equal(a.receipt.result, "caught");
+  assert.equal(b.receipt.result, "caught");
+  assert.deepEqual(room.home.clues, []);
+  a.ack(); b.ack();
+  go("cellar");
+  assert.ok(a.run.game.items.some((it) => it.memory));
+  abandon(a); abandon(b);
+  assert.equal(room.home.storyRevision, 0);
+});
+
+test("the Hollow walks the same connected shadow and commits to one mark on both pages", () => {
+  const { a, b, go, steps } = group();
+  go("attic");
+  b.travel().go(0, 1.27);
+  let active = false, strike = false;
+  for (let i = 0; i < 240 && !b.receipt; i++) {
+    steps(6);
+    if (b.receipt) break;
+    a.sync(); b.sync();
+    const x = a.mirror.game.threat, y = b.mirror.game.threat;
+    assert.deepEqual(x.head, y.head);
+    assert.deepEqual(x.strike, y.strike);
+    active ||= x.active;
+    strike ||= !!x.strike;
+  }
+  assert.ok(active);
+  assert.ok(strike);
+  assert.equal(a.run.game.mode, "play");
+  assert.equal(b.receipt.result, "caught");
+});
+
+for (const fitted of [false, true]) test((fitted ? "fitted" : "unfitted") + " carrier loses a ring in the salt and resolves one wax once", () => {
+  const profile = newProfile();
+  if (fitted) profile.gear = profile.equippedIds = ["false_bottom"];
+  const { room, a, b, go, steps } = group(profile);
+  go("cellar");
+  const t = a.travel();
+  t.go(0.24, 2.14); t.press("wax"); t.go(0, 1.7); t.go(0, -1.51); t.press("tide_ring");
+  t.go(0, -0.48);
+  steps(120 * 18);
+  assert.equal(a.receipt.result, "caught");
+  assert.deepEqual(a.receipt.goods, fitted ? ["wax"] : []);
+  assert.deepEqual(a.receipt.clues, []);
+  assert.deepEqual(room.home.clues, []);
+  assert.equal(b.run.game.items.find((item) => item.cargo === "wax").away, fitted);
+  assert.equal(b.run.game.changed, true);
+  const u = b.travel();
+  if (!fitted) {
+    u.go(0.24, 2.14); u.press("wax");
+    u.go(0, 2.505); u.press("arch");
+    steps(200);
+    assert.deepEqual(b.receipt.goods, ["wax"]);
+  } else abandon(b);
+  assert.equal(a.receipt.goods.length + b.receipt.goods.length, 1);
+});
+
+test("a shutter held by a guest also dries the host's path. One piece of cheese makes one supper", () => {
+  const { a, b, go, steps } = group();
+  go("attic");
+  const u = b.travel();
+  u.go(-0.22, 2.018); u.press("iris");
+  assert.equal(a.run.game.open("iris"), true);
+  assert.equal(a.run.game.until("iris"), b.run.game.until("iris"));
+  const v = a.travel();
+  v.go(-0.19, 1.93); v.go(-0.7, 1.78); v.go(-0.81, 1.575);
+  v.go(-0.863, 1.421); v.press("cheese");
+  b.sync();
+  assert.ok(b.mirror.game.items.find((i) => i.name === "cheese").away);
+  v.go(-0.75, 1.78); v.go(0, 2.54); v.press("arch");
+  steps(240);
+  assert.equal(a.receipt.food, 4);
+  assert.ok(b.run.game.items.find((i) => i.name === "cheese").away);
+  abandon(b);
+  assert.equal(b.receipt.food, 0);
+});

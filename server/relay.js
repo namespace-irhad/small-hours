@@ -7,6 +7,7 @@ import { randomInt } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { WebSocketServer, WebSocket } from "ws";
 import { INVITE, MAX_BACKLOG, STEP, VERSION, key } from "../src/hearth/wire.js";
+import { loadAdventures } from "./crossing.js";
 import { Room } from "./room.js";
 
 const ALPHABET = "ABCDEFGHJKMNPQRSTVWXYZ23456789";
@@ -147,7 +148,7 @@ export function createRelay({ adventures, manual = false } = {}) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const port = Number(process.env.PORT ?? 4343), host = process.env.HOST || "127.0.0.1";
-  const relay = createRelay();
+  const relay = createRelay({ adventures: await loadAdventures() });
   relay.http.listen(port, host, () => {
     console.log("Small Hours at http://" + host + ":" + relay.http.address().port + "/");
   });

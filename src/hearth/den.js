@@ -33,8 +33,8 @@ const inside = (x, z) => x >= FLOOR.left + radius && x <= FLOOR.right - radius &
 
 export function spawn(id = "a") {
   return {
-    x: id === "a" ? 0.79 : 0.996, y: 0, z: id === "a" ? 3.965 : 4.074,
-    yaw: id === "a" ? 0 : 0.357, pitch: 0, vx: 0, vy: 0, vz: 0, speed: 0, low: 0,
+    x: id === "a" ? 0.79 : 0.97, y: 0, z: id === "a" ? 3.965 : 4.032,
+    yaw: id === "a" ? 0 : 0.34, pitch: 0, vx: 0, vy: 0, vz: 0, speed: 0, low: 0,
     foot: 1, stride: 0, still: 1, grounded: true,
   };
 }
