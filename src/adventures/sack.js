@@ -103,9 +103,12 @@ export function nearby(g) {
 
 // Look either side of the player, then at his feet. Keep the weight and
 // the model together. A dropped sack must be retrievable even on a stair.
-function beside(g, radius, height) {
+function beside(g, radius, height, unpacking = false) {
   const p = g.player;
-  for (const offset of [-1.55, 1.55, 0, Math.PI]) {
+  // Lay a chosen item in sight, just off the open mouth of the bag.
+  // A shed sack goes beside him so his path out remains clear.
+  const slots = unpacking ? [-0.93, 0.93, -1.38, 1.38, 0, Math.PI] : [-1.55, 1.55, 0, Math.PI];
+  for (const offset of slots) {
     const x = p.x - Math.sin(p.yaw + offset) * (0.061 + radius);
     const z = p.z - Math.cos(p.yaw + offset) * (0.061 + radius);
     const y = g.space.ground(x, p.y + 0.023, z);
@@ -164,7 +167,7 @@ export function reachFor(g, it) {
 export function unpack(g, index) {
   const it = g.items[index];
   if (!it || !g.player.bag.includes(it)) return;
-  act(g, "out", it, beside(g, 0.023, it.size[1]), 1.15 + it.weight * 0.9);
+  act(g, "out", it, beside(g, 0.023, it.size[1], true), 1.15 + it.weight * 0.9);
 }
 
 export function toss(g) {

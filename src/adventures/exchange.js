@@ -111,7 +111,7 @@ export function exchange(g, actorId, onEvent, world) {
       if (agrees(e) && e.tick <= g.tick && validActor(e.actorId)) apply(e, true);
     }
   }
-  return { receive, snapshot, owns: (it) => {
+  return { actorId, receive, snapshot, owns: (it) => {
     const owner = owns.get(it.id);
     return owner?.actorId === actorId && !owner.at;
   } };

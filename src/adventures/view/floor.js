@@ -1,0 +1,193 @@
+// The colour and the danger come from one model. Wet ground is sampled from
+// brine(). Each shadow below a hoist is the capsule used by shadowWays().
+// A control only repaints a few strips. No scene reads or GPU queries.
+import * as T from "three";
+import { clamp, random } from "../measure.js";
+import { brine } from "../places/sea.js";
+
+function weather(n, bounds) {
+  const data = new Uint8Array(n * n * 4), roll = random(285);
+  const cols = 38, cells = Array.from({ length: cols * cols }, (_, i) => [
+    (i % cols) + 0.12 + 0.76 * roll(), (i / cols | 0) + 0.12 + 0.76 * roll(), 75 + 148 * roll(),
+  ]);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const x = ((i + 0.5) * 2 / n - 1) * bounds.x, z = ((j + 0.5) * 2 / n - 1) * bounds.z;
+    const px = 1 + (i + 0.5) * (cols - 2) / n + Math.sin(z * 31 + Math.sin(x * 17)) * 0.065;
+    const pz = 1 + (j + 0.5) * (cols - 2) / n + Math.sin(x * 41) * 0.051;
+    let a = 100, b = 100, dye = 0;
+    for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) {
+      const cell = cells[(px | 0) + u + ((pz | 0) + v) * cols];
+      if (!cell) continue;
+      const d = (cell[0] - px) ** 2 + (cell[1] - pz) ** 2;
+      if (d < a) { b = a; a = d; dye = cell[2]; }
+      else if (d < b) b = d;
+    }
+    const k = (i + n * j) * 4;
+    data[k] = Math.round(clamp(0.5 + brine(x, z) * 11) * 255);
+    data[k + 1] = Math.round(clamp((Math.sqrt(b) - Math.sqrt(a)) * 2.15) * 255);
+    data[k + 2] = dye;
+    data[k + 3] = 255;
+  }
+  return data;
+}
+
+// Soft contact at the foot of a solid. Run once per departure, only on the
+// small neighbourhood of its base. Cylinders leave a curved print.
+function bake(level, data, n) {
+  const { x: w, z: d } = level.bounds;
+  const start = (a, b) => Math.max(0, Math.floor(n * (a / b + 1) * 0.5));
+  for (const b of level.boxes) {
+    if (!b.active || b.min[1] > 0.24) continue;
+    const pad = Math.min(0.23, b.max[1] * 0.48 + 0.028);
+    const strength = 0.55 * clamp(1 - b.min[1] * 2) * clamp(0.44 + b.max[1] * 4);
+    const v = Math.min(n, start(b.max[2] + pad, d) + 1), u = Math.min(n, start(b.max[0] + pad, w) + 1);
+    for (let j = start(b.min[2] - pad, d); j < v; j++) for (let i = start(b.min[0] - pad, w); i < u; i++) {
+      const x = ((i + 0.5) * 2 / n - 1) * w, z = ((j + 0.5) * 2 / n - 1) * d;
+      const r = b.radius ? Math.hypot(x - b.x, z - b.z) - b.radius :
+        Math.hypot(x - clamp(x, b.min[0], b.max[0]), z - clamp(z, b.min[2], b.max[2]));
+      const s = 1 - strength * (1 - clamp(r / pad)) ** 3;
+      const k = (i + n * j) * 4 + 3;
+      data[k] = Math.min(data[k], 255 * s);
+    }
+  }
+}
+
+export function shadows(n, bounds, list) {
+  const data = new Uint8Array(n * n * 4), { x: w, z: d } = bounds;
+  const u = (x) => Math.floor(n * (x / w + 1) * 0.5);
+  const v = (z) => Math.floor(n * (z / d + 1) * 0.5);
+  let before = -1;
+  function paint() {
+    let pattern = 0;
+    for (const e of list) pattern = (pattern << 2) | (e.live ? 2 : e.on ? 1 : 0);
+    if (pattern === before) return false;
+    before = pattern;
+    for (let k = 0; k < data.length; k += 4) data[k] = data[k + 1] = data[k + 2] = 0;
+    for (const e of list) {
+      if (!e.on && !e.control) continue;
+      const pad = e.width + 0.063, x1 = e.x + e.dx, z1 = e.z + e.dz;
+      const right = Math.min(n - 1, u(Math.max(e.x, x1) + pad));
+      const top = Math.min(n - 1, v(Math.max(e.z, z1) + pad));
+      const left = Math.max(0, u(Math.min(e.x, x1) - pad));
+      for (let j = Math.max(0, v(Math.min(e.z, z1) - pad)); j <= top; j++) for (let i = left; i <= right; i++) {
+        const x = ((i + 0.5) * 2 / n - 1) * w - e.x, z = ((j + 0.5) * 2 / n - 1) * d - e.z;
+        const t = clamp((x * e.dx + z * e.dz) / (e.length * e.length));
+        const gap = e.width - Math.sqrt((x - t * e.dx) ** 2 + (z - t * e.dz) ** 2);
+        const a = Math.round(clamp(0.5 + gap * 10) * 255), k = (i + j * n) * 4;
+        const channel = e.live ? 0 : e.on ? 1 : 2;
+        data[k + channel] = Math.max(data[k + channel], a);
+      }
+    }
+    return true;
+  }
+  return { data, paint };
+}
+
+const salt = `
+  float edge = smoothstep(.36, .63, field.r);
+  float wet = smoothstep(.41, .58, field.r);
+  float grains = fine.b * .4 + stone.g * .44 + fibre.g * .16;
+  float white = .59 + .78 * grains + .37 * (field.b - .43) + .43 * (stone.r - .48);
+  float crack = (1. - smoothstep(.06, .253, field.g + .061 * stone.g)) * smoothstep(.23, .78, stone.r);
+  vec3 bed = vec3(.88, .865, .794) * white * (1. - .64 * crack);
+  vec3 water = mix(vec3(.062, .165, .201), vec3(.18, .34, .32), grains);
+  vec3 frost = vec3(.42, .58, .46) * (1. - abs(2. * edge - 1.));
+  diffuseColor.rgb = mix(bed, water, wet) + frost;
+  diffuseColor.rgb *= field.a;
+  float grit = (.36 * stone.g + .38 * fine.g + .25 * fibre.b) * mix(.0027, .00058, wet);
+  float relief = grit + (.23 * field.g - .7 * crack) * .0015 * (1. - wet) - .00118 * edge;
+  float polish = mix(.8, .21, wet) + (stone.r - .55) * .18;`;
+
+const ash = `
+  float mark = max(field.r, field.g);
+  float edge = smoothstep(.31, .69, mark);
+  float live = smoothstep(.39, .60, field.r);
+  float seam = smoothstep(.01, .98, field.b) * (1. - edge);
+  float inner = smoothstep(.62, .96, mark);
+  float grains = fine.b * .36 + stone.g * .34 + fibre.g * .30;
+  vec2 grid = abs(fract((vWay.xz + vec2(.11, .315)) / vec2(.431, .52)) - .5);
+  float plate = smoothstep(.476, .5, max(grid.x, grid.y));
+  vec3 alloy = mix(vec3(.126, .087, .063), vec3(.36, .278, .185), grains + .26 * (stone.r - .5));
+  alloy *= 1. - .7 * plate;
+  vec3 hidden = vec3(.057, .062, .082) * (grains * .93 + .57);
+  diffuseColor.rgb = mix(alloy, hidden * (1. - live * .92), edge) * field.a;
+  diffuseColor.rgb *= 1. + 1.25 * seam;
+  float relief = (.43 * stone.g + .39 * fine.g + .38 * fibre.b) * .0019 - .0018 * plate;
+  float polish = .64 + .22 * (fine.r - .5) + .13 * edge;`;
+
+const waterlight = `
+  vec3 r = inverseTransformDirection(reflect(-normalize(vViewPosition), normal), viewMatrix);
+  float breeze = .5 + .5 * cos(vWay.x * 7. + vWay.z * 68. + stone.r * 8. + t * 2.);
+  float moon = pow(max(0., dot(r, normalize(vec3(-.44, .33, -.81)))), 55.);
+  float glint = smoothstep(.74, .98, fine.b) * smoothstep(.61, .89, fibre.b);
+  totalEmissiveRadiance += vec3(.42, .76, 1.) * (glint * (.4 + .8 * breeze) + moon * .53 * wet);
+  totalEmissiveRadiance += vec3(.014, .068, .081) * wet * (.69 + .64 * breeze) * field.a;
+  float line = pow(1. - min(1., abs(r.y - .32)), 8.);
+  totalEmissiveRadiance += vec3(.045, .089, .121) * wet * line;
+  if (tide > 0.) {
+    float outwards = distance(vWay.xz, vec2(.346, -1.623));
+    float lap = max(0., 1. - abs(outwards - (1. - tide) * 12.) * 3.4);
+    totalEmissiveRadiance += vec3(.31, .9, .76) * lap * (stone.r + .4);
+    totalEmissiveRadiance += vec3(.05, .12, .18) * smoothstep(.0, .12, tide);
+  }`;
+
+const soot = `
+  float rim = (1. - smoothstep(.07, .38, abs(field.r - .5))) * .65;
+  float spark = smoothstep(.7, .94, fibre.b) * (.6 + .4 * sin(t * 4. + 73. * stone.r));
+  totalEmissiveRadiance += vec3(.91, .161, .033) * (rim * (.31 + .83 * grains) + spark * live * .42);
+  totalEmissiveRadiance += vec3(1., .65, .18) * seam * (1.06 + .53 * stone.r);
+  totalEmissiveRadiance += vec3(.018, .033, .058) * edge * (1. - live);
+  totalEmissiveRadiance += vec3(.13, .066, .021) * (1. - edge) * field.a;`;
+
+export function makeFloor(kit, root, g) {
+  const { sea } = kit;
+  const n = 512, bounds = g.level.bounds, field = sea ? null : shadows(n, bounds, g.threat.ways.list);
+  field?.paint();
+  const data = sea ? weather(n, bounds) : field.data;
+  bake(g.level, data, n);
+  const world = kit.own(new T.DataTexture(data, n, n));
+  world.minFilter = T.LinearMipmapLinearFilter;
+  world.magFilter = T.LinearFilter;
+  world.generateMipmaps = true;
+  world.needsUpdate = true;
+  const at = { value: 0 }, tide = { value: 0 };
+  const m = kit.own(new T.MeshStandardMaterial({ metalness: sea ? 0.07 : 0.26, roughness: 0.8 }));
+  m.customProgramCacheKey = () => sea ? "salt-bed" : "ash-yard";
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, {
+      pits: { value: kit.map }, site: { value: world }, t: at, tide,
+      span: { value: new T.Vector2(bounds.x, bounds.z) },
+    });
+    s.vertexShader = s.vertexShader.replace("#include <common>", `#include <common>
+      varying vec3 vWay;`).replace("#include <begin_vertex>", `#include <begin_vertex>
+      vWay = position;`);
+    s.fragmentShader = s.fragmentShader
+      .replace("#include <common>", `#include <common>
+        varying vec3 vWay;
+        uniform sampler2D site, pits;
+        uniform float t, tide;
+        uniform vec2 span;`)
+      .replace("#include <color_fragment>", `#include <color_fragment>
+        vec4 field = texture2D(site, .5 + .5 * vWay.xz / span);
+        vec4 stone = texture2D(pits, vWay.xz * .86);
+        vec4 fine = texture2D(pits, vWay.xz * 4.4);
+        vec4 fibre = texture2D(pits, vWay.xz * 9.6);
+        ${sea ? salt : ash}`)
+      .replace("#include <roughnessmap_fragment>", "float roughnessFactor = clamp(polish, .11, .98);")
+      .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+        vec3 across = dFdx(-vViewPosition), along = dFdy(-vViewPosition);
+        vec3 a = cross(along, normal), b = cross(normal, across);
+        float det = dot(across, a);
+        float slope = sign(det) / max(abs(det), 1e-11);
+        normal = normalize(normal - slope * (a * dFdx(relief) + b * dFdy(relief)));`)
+      .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
+        ${sea ? waterlight : soot}`);
+  };
+  const ground = kit.mesh(root, new T.PlaneGeometry(bounds.x * 2.04, bounds.z * 2.04).rotateX(-Math.PI / 2), m);
+  ground.castShadow = false;
+  return () => {
+    at.value = g.night.clock;
+    tide.value = sea ? clamp((g.until("sluice") - g.tick) / (8.5 * 120)) : 0;
+    if (field?.paint()) world.needsUpdate = true;
+  };
+}

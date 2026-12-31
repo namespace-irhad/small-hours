@@ -22,6 +22,7 @@ When `globalThis.thief.ready` is true, feature-detect `thief.adventures`. The pa
 
 ```js
 const bridge = thief.adventures;
+if (bridge) bridge.standalone = false; // Hearth supplies departure choices
 const off = bridge?.onEvent(event => {
   if (event.type === "outcome") remember(event.outcome);
   if (event.type === "return") showHome();
@@ -38,6 +39,12 @@ off?.();
 - `bridge.root` is a Three.js group in the level for extra world objects (null at home). All positions use metres, +Y up, facing -Z at yaw 0. Read `bridge.game.player.{x,y,z,yaw,pitch,speed}` and `bridge.game.body.low`. The player origin is at the feet.
 - `bridge.state` gives a copy of the local story memory. Omit `state` to use local memory. Always let each browser keep its own food and previous nights. Do not put network/session data into adventure memory.
 - `bridge.onEvent(fn)` returns an unsubscribe function. `bridge.receive(event)` accepts matching peer world events described below and returns a boolean. Hearth owns transport, validation of sender/session, de-duplication and remote avatars. Adventures never opens a socket. Without a bridge, keep the standalone house available.
+
+### Integrated play
+
+`bridge.standalone` defaults to true, with two enamel travel seals just inside the front way during play. Setting it to false disables their visibility, hints and E presses. Keep `bridge.launch()` on the page for explicit QA queries. Passing an explicit `state` or `progression` to `enter` disables the separate standalone save for that trip. The original house continues from where it was left.
+
+Hearth can optionally pass `drive({ run, dt, input, paused })` in `enter`. If present, the browser sends one snapshot of the held controls and current press edges to this callback per update. The callback owns the clock. Apply a trusted server view to the existing `run.game` there and append any new sounds to `run.game.events`. During local pause, input is idle and the callback can still consume state. The world group and camera remain attached. Call `bridge.leave()` on the authoritative return. In this mode an unadvanced client simulation makes no `outcome`, saves nothing and the browser `return` event has a null outcome. Use the server receipt. Without `drive` the ordinary `run.update(dt, input)` clock and extraction events apply.
 
 ## Extraction and progression
 
@@ -60,7 +67,7 @@ Equipment IDs are `felt_wraps` (lower footfall noise), `false_bottom` (protect o
 
 Each factory call owns one run. Pass the same unsigned 32-bit seed, story memory and timed inputs to replay. A seed synchronizes the initial world, **not** divergent player actions. State is copied on entry. No external object or previous run is mutated.
 
-- `run.id`, `run.seed`, `run.game`, `run.level`, `run.outcome` (initially null), `run.state` (a copy).
+- `run.id`, `run.seed`, `run.actorId`, `run.game`, `run.level`, `run.outcome` (initially null), `run.state` (a copy).
 - `run.update(dt, input?)` takes elapsed seconds, with no input meaning idle. As in play.js, x/z are local strafe/forward axes in [-1,1], W is z = -1, yaw/pitch are radians. `run`, `low`, `hold`, `look` are held. `take`, `drop`, `toss` are press edges. Physics uses fixed steps. `run.dispose()` stops further updates and events.
 - `run.receive(event)` accepts a matching peer's `noise`, `shortcut`, `loot`, `release` or `seam` event for the same id and seed. Received events are never echoed. Distractions, shortcuts, pickup claims and changes to the world are shared. Sacks, captures and banked food are personal. No one can grant loot with an incoming outcome.
 

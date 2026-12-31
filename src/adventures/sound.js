@@ -1,0 +1,221 @@
+// Wood knocks, salt, iron and a very distant tide. An independent bus keeps
+// the fire and the original giants quiet outside the house. Reuse the title
+// volume control. No downloads and no browser input devices are involved.
+import { ways } from "../title/ways.js";
+import { clamp, flat, random } from "./measure.js";
+
+function hiss(ctx, roll) {
+  const b = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate), a = b.getChannelData(0);
+  for (let i = 0; i < a.length; i++) a[i] = roll() * 2 - 1;
+  return b;
+}
+
+export function score(ctx, run, volume) {
+  const g = run.game, sea = run.id === "cellar", roll = random(run.seed ^ 710731);
+  const wave = hiss(ctx, roll), sustained = [], voices = new Set();
+  const gain = (value, dest) => {
+    const node = ctx.createGain();
+    node.gain.value = value;
+    node.connect(dest);
+    return node;
+  };
+  const mix = gain(volume, ctx.destination), base = gain(0, mix);
+  const ease = (param, value, time = .07) => param.setTargetAtTime(value, ctx.currentTime, time);
+  const spatial = (at, p = g.player) => {
+    const x = at.x - p.x, z = at.z - p.z, d = Math.hypot(x, z);
+    const pan = (x * Math.cos(p.yaw) - z * Math.sin(p.yaw)) / (.09 + d);
+    const level = 1 / (1 + .83 * d + .41 * d * d);
+    return { pan, level };
+  };
+  function pan(to, p) {
+    const o = ctx.createStereoPanner();
+    o.pan.value = p;
+    o.connect(to);
+    return o;
+  }
+  function source(level, f, noise = false, q = .9) {
+    const a = noise ? ctx.createBufferSource() : ctx.createOscillator();
+    if (noise) {
+      a.buffer = wave;
+      a.loop = true;
+      a.playbackRate.value = .67 + roll() * .61;
+      const filter = ctx.createBiquadFilter();
+      filter.type = "bandpass";
+      filter.frequency.value = f;
+      filter.Q.value = q;
+      a.connect(filter);
+      filter.connect(level);
+    } else {
+      a.frequency.value = f;
+      a.connect(level);
+    }
+    return a;
+  }
+  function bed(f, level, left, isNoise, quality) {
+    const stereo = pan(base, left), send = gain(level, stereo);
+    const a = source(send, f, isNoise, quality);
+    a.start();
+    sustained.push(a);
+    let at = 0, value = level;
+    return (v, p = left) => {
+      if (ctx.currentTime - at < .036) return;
+      at = ctx.currentTime;
+      if (Math.abs(v - value) > .0003) { ease(send.gain, v, .16); value = v; }
+      ease(stereo.pan, p, .12);
+    };
+  }
+  const deep = bed(sea ? 173 : 68, .031, -.36, true, .84);
+  const air = bed(sea ? 824 : 2714, .012, .36, true, .6);
+  const turn = bed(sea ? 397 : 56, .007, .17, false);
+  const harm = bed(sea ? 404 : 113, .004, -.08, false);
+  const presence = bed(sea ? 1448 : 47, 0, 0, sea, 1.07);
+  const out = (semitones) => 2 ** (semitones / 12);
+
+  function knock(at, level, f, seconds, options = {}) {
+    if (level <= .0005 || voices.size > 49) return;
+    const near = spatial(at), t = ctx.currentTime + (options.after ?? 0), wait = options.rise ?? .004;
+    const stereo = pan(base, near.pan);
+    const envelope = gain(.00001, stereo);
+    const a = source(envelope, f, options.hiss, options.q ?? .86);
+    if (options.end && a.frequency) a.frequency.exponentialRampToValueAtTime(options.end, t + seconds);
+    const peak = Math.max(.00002, near.level * level);
+    envelope.gain.setValueAtTime(.00001, t);
+    envelope.gain.exponentialRampToValueAtTime(peak, t + wait);
+    envelope.gain.exponentialRampToValueAtTime(.00001, t + wait + seconds);
+    voices.add(a);
+    a.onended = () => { voices.delete(a); stereo.disconnect(); envelope.disconnect(); };
+    a.start(t);
+    a.stop(t + wait + seconds + .01);
+  }
+  function bell(at, f, size = .05) {
+    knock(at, size, f, 1.04);
+    knock(at, size * .41, f * 2.023, .78, { after: .008 });
+    knock(at, size * .28, f * 3.83, .36, { after: .016 });
+  }
+  const pace = { wood: 371, board: 297, brine: 1526, crust: 2660, stone: 628, cloth: 753,
+    rail: 1802, metal: 1117, ash: 583 };
+  function sound(e) {
+    const s = e.surface, v = .018 + .31 * clamp(e.loud), f = (.86 + roll() * .31) * (pace[s] ?? 348);
+    switch (e.type) {
+      case "step": case "land": case "climb": case "bounce": case "other": {
+        knock(e, v * 1.28, f, .153, { hiss: true, q: .69 });
+        knock(e, v * .46, f > 1200 ? 149 : .61 * f, .127, { end: 77 });
+        if (s === "brine") {
+          knock(e, v * .62, 411, .196, { after: .017, end: 842 });
+          knock(e, v, f * 1.3, .24, { after: .026, hiss: true });
+        }
+        if (s === "rail" || s === "metal") knock(e, v * .36, f, .38);
+        if (e.type === "bounce") knock(e, v * .72, .89 * f, .15, { after: .091, hiss: true });
+        break;
+      }
+      case "gasp": case "sack": case "rummage": case "stow": case "throw":
+        knock(e, v * 1.6, e.type === "sack" ? 244 : 930, .38, { hiss: true, rise: .037 });
+        break;
+      case "take":
+        if (["ring", "marble", "spoon", "key", "thimble", "watch"].includes(e.name)) bell(e, sea ? 957 : 724, v * .79);
+        else knock(e, .061, 545, .26, { hiss: true });
+        break;
+      case "refuse": knock(e, .076, 315, .23, { end: 177 }); break;
+      case "line": knock(e, .069, 179, .43, { end: 498 }); break;
+      case "sluice":
+        knock(e, .56, 414, 2.33, { hiss: true, rise: .26 });
+        knock(e, .29, 1589, 2.88, { hiss: true, rise: .58 });
+        break;
+      case "iris": case "wick":
+        knock(e, .34, 271, .71, { hiss: true });
+        knock(e, .122, 142, .97, { end: 83 });
+        bell(e, e.type === "wick" ? 718 : 431, .037);
+        break;
+      case "crack":
+        for (let i = 0; i < 4; i++) knock(e, .167, 2400 + roll() * 2100, .12, { after: .029 * i, hiss: true });
+        break;
+      case "crystal":
+        bell(e, 1404, .049);
+        knock(e, .117, 3912, .84, { rise: .27, hiss: true });
+        break;
+      case "split":
+        knock(e, .29, 1204, .83, { hiss: true, q: .4 });
+        knock(e, .091, 561, .64, { end: 82 });
+        break;
+      case "press": case "dent": case "slam":
+        knock(e, v, 97, .44, { end: 36 });
+        knock(e, v * 1.44, 211, .31, { hiss: true });
+        knock(e, v * .24, 412, .39, { after: .042 });
+        break;
+      case "draw":
+        knock(e, .142, 92, .19, { rise: .39, end: 611 });
+        knock(e, .28, 1742, .17, { rise: .35, hiss: true });
+        break;
+      case "strike":
+        knock(e, .136, 207, .91, { end: 49 });
+        knock(e, .37, 427, .72, { hiss: true });
+        break;
+      case "turn": case "home":
+        for (const i of [0, 1, 2]) knock(e, .052, 287 * out([0, 7, sea ? 12 : 14][i]),
+          1.2, { after: i * .21, rise: .041 });
+        break;
+      case "caught": case "day":
+        knock(e, .14, 157, 2.17, { end: 26 });
+        break;
+    }
+  }
+  let paused = true, when = 3.8;
+  return {
+    volume(level) { ease(mix.gain, clamp(level)); },
+    tick(stopped) {
+      if (stopped !== paused) { paused = stopped; ease(base.gain, paused ? 0 : .72); }
+      if (paused || ctx.state === "suspended") return;
+      const t = g.night.clock, tide = Math.sin(1.14 * t + Math.sin(t * .33)) * .5 + .5;
+      const h = g.threat, danger = h.warning || h.active, at = spatial(h.active ? h.head : h.next ?? h.head);
+      deep(sea ? .083 + .19 * tide : .21 + .077 * Math.cos(t * 2.16));
+      air(sea ? .028 + .04 * tide : g.changed ? .015 : .033);
+      turn(sea ? .0032 * tide : .014 + .0048 * Math.sin(2.23 * t));
+      harm(sea ? .0025 * tide : .0061);
+      presence(danger ? (sea ? .13 : .092) * at.level : 0, at.pan);
+      if (t > when) {
+        const distant = { x: 3 * (roll() - .5), z: -1.6 };
+        if (sea) bell(distant, 548 * out([0, 5, 7][Math.floor(roll() * 3)]), .039);
+        else knock(distant, .21, 253, 1.89, { end: 62 });
+        when = t + (sea ? 9 : 5) + roll() * 7;
+      }
+      for (const e of g.events) sound(e);
+      if (g.pulse?.beat && g.pulse.level > .26) {
+        knock(g.player, .059 * g.pulse.level, 74, .24);
+        knock(g.player, .036 * g.pulse.level, 61, .19, { after: .153 });
+      }
+    },
+    dispose() {
+      mix.gain.cancelScheduledValues(ctx.currentTime);
+      mix.gain.setTargetAtTime(0, ctx.currentTime, .024);
+      for (const a of [...sustained, ...voices]) a.stop(ctx.currentTime + .17);
+    },
+  };
+}
+
+export function soundscape(original) {
+  let ctx, layer, before, volume;
+  return {
+    enter(run) {
+      volume = clamp(ways().sound ** 1.6 * 1.6);
+      before = original.setVolume;
+      before(0);
+      original.setVolume = (v) => {
+        volume = clamp(v);
+        layer?.volume(volume);
+      };
+      try {
+        ctx ??= new AudioContext({ latencyHint: "interactive" });
+        layer = score(ctx, run, volume);
+        this.resume();
+      } catch (e) { console.warn("Away sound unavailable", e); }
+    },
+    resume() { if (ctx?.state === "suspended") ctx.resume().catch(() => {}); },
+    update(dt, game, stopped) { layer?.tick(stopped); },
+    leave() {
+      layer?.dispose();
+      layer = null;
+      original.setVolume = before;
+      before(volume);
+    },
+  };
+}

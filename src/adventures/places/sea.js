@@ -21,6 +21,7 @@ export function standingSea(seed) {
   // A warm bit of the burrow carried out here. A rail interrupts a trail at
   // any weight. The broken middle rail leaves a conspicuous choice of paths.
   box("landing", -0.46, 0.46, 1.79, 2.7, 0, 0.016, "wood", "deck");
+  box("notice", -0.45, -0.154, 1.811, 1.838, 0.016, 0.244, "none", "notice");
   exit("arch", 0, 0.016, 2.57, Math.PI);
   box("rail-west", -2.65, -0.34, 0.075, 0.24, 0, 0.018, "rail");
   box("rail-east", 0.34, 2.65, 0.075, 0.24, 0, 0.018, "rail");

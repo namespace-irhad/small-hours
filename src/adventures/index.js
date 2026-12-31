@@ -121,7 +121,7 @@ export function createAdventure({ id, seed = 1, state: prior, progression, actor
 
   const { game: g, state } = trip(id, seed, prior, progression), p = g.player;
   let outcome = null, ended = false, rest = 0;
-  const shared = exchange(g, actorId, onEvent, world);
+  const shared = exchange(g, actorId, onEvent, world), incoming = [];
   const wish = { x: 0, z: 0, yaw: 0, pitch: g.level.pitch, take: false, drop: false, toss: false };
 
   function finish(result) {
@@ -185,6 +185,10 @@ export function createAdventure({ id, seed = 1, state: prior, progression, actor
   function update(dt, input = {}) {
     if (ended || !(dt > 0) || !Number.isFinite(dt)) return;
     g.events.length = 0;
+    if (incoming.length) {
+      g.events.push(...incoming);
+      incoming.length = 0;
+    }
     wish.x = clamp(finite(input.x), -1, 1);
     wish.z = clamp(finite(input.z), -1, 1);
     wish.yaw = finite(input.yaw, wish.yaw);
@@ -207,12 +211,21 @@ export function createAdventure({ id, seed = 1, state: prior, progression, actor
   }
 
   const run = {
-    id, seed, game: g, level: g.level, update,
+    id, seed, actorId: shared.actorId, game: g, level: g.level, update,
     get state() { return clone(state); },
     get outcome() { return outcome && clone(outcome); },
     get returned() { return !!outcome && g.since >= (g.mode === "caught" ? 2.35 : 1.58); },
     snapshot: shared.snapshot,
-    receive: (event) => !ended && !outcome && shared.receive(event),
+    receive(event) {
+      if (ended || outcome) return false;
+      // Peer sounds affect danger immediately. Keep an audible copy until
+      // the next frame, even if the packet arrived between two updates.
+      const start = g.events.length;
+      const changed = shared.receive(event);
+      for (let i = start; i < g.events.length && incoming.length < 32; i++) incoming.push(g.events[i]);
+      g.events.length = start;
+      return changed;
+    },
     leave: () => finish("retreat"),
     dispose() { ended = true; },
   };

@@ -144,3 +144,29 @@ test("a foreign seed, an invented pickup or altered story cannot award a find", 
   assert.deepEqual(b.run.snapshot().events, []);
   assert.equal(b.g.player.bag.length, 0);
 });
+
+test("the bridge can return as the original actor, even without any shared changes", () => {
+  const a = party("host.G1:85"), b = party("!");
+  assert.equal(a.run.actorId, "host.G1:85");
+  assert.equal(b.run.actorId, "solo");
+  for (const p of [a, b]) {
+    p.run.leave();
+    assert.deepEqual(p.run.snapshot().events, []);
+    assert.equal(find(p, "outcome").actorId, p.run.actorId);
+  }
+});
+
+test("a peer sound arriving between frames is heard on the next frame only", () => {
+  const a = party("caller"), b = party("listener");
+  a.t.go(0, 1.55, { run: true });
+  const e = find(a, "noise");
+  assert.ok(e.loud > 0.2);
+  assert.equal(b.run.receive(e), true);
+  b.t.tick();
+  const heard = b.g.events.find((e) => e.type === "other");
+  assert.equal(heard.loud, e.loud);
+  assert.equal(heard.z, e.z);
+  b.t.tick();
+  assert.equal(b.g.events.find((e) => e.type === "other"), undefined);
+  assert.ok(!find(b, "noise"));
+});

@@ -30,6 +30,7 @@ export function noonFoundry(seed) {
   // Brass collars and sunlit lips. Stand just outside the long shadow to
   // open the iris and see the dent stop moving before the first crossing.
   box("landing", -0.55, 0.55, 1.76, 2.7, 0, 0.016, "wood", "deck");
+  box("notice", 0.122, 0.418, 1.811, 1.838, 0.016, 0.244, "none", "notice");
   exit("arch", 0, 0.016, 2.57, Math.PI);
   control("iris", "shutter", -0.34, 0.115, 1.893, 0.21);
   box("iris-stand", -0.43, -0.262, 1.817, 1.995, 0.016, 0.083, "metal", "die");
