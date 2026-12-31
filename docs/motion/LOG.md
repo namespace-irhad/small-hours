@@ -1,0 +1,10 @@
+# Motion work log
+
+Times are UTC. The starting game is [d12b0b2](https://github.com/namespace-irhad/small-hours/commit/d12b0b2203dc235f712e1566465571b2ba6959e8). This branch owns character posing and inspection. The rules, room layouts, progression, title, storage and networking remain with their owners.
+
+## 2026-12-31
+
+- **16:40:29** Started. Verified remote HEAD and main at d12b0b2, cloned a clean copy and created `feat/small-hours-motion`. No repository AGENTS.md. Read README, credits, monster and hands sources, controls, build, rules and save path. The existing models and textures are the source of truth.
+- **16:41–16:43** Node 24.22.3, locked dependencies via `npm ci` with a writable cache, `npm run build` passed (79.7 MB). The original page reached the candlelit title and play state in headless Chromium 156, ANGLE SwiftShader, 640 × 360. The browser blocks direct file URLs. Served the same single HTML over ephemeral loopback with no external resources. Saved the original build outside Git. Blood CLI absent. The committed WebAssembly runs. Inspected the existing game update order, camera, rig entry points, sounds and step rules before changing motion. First screenshot after title skip still contains temporal history. Refresh the history before comparing poses.
+- **16:43–16:48** Measured all four bind skeletons and lantern geometry, reviewed gait, turn, respiration and reach literature and established working joint limits in [BIOMECHANICS.md](BIOMECHANICS.md). Read the Adventures v1 contract at c3efd56. Coordinated an optional load input and post-pose sole contacts for salt prints in [CONTRACT.md](CONTRACT.md). A 60 Hz patrol probe on unchanged code produced ten steps, the first at 1.50 s and final one at 10.00 s. A weight transfer and a change of support are separate from a gameplay sound.
+- **16:48** `node --test scripts/motion/survey.test.js` 2/2 passed. GLB proportions match on both sides. The patrol covered 3.51 m and came to rest at 24, 60 and 120 Hz. This is the initial interface agreement. Contacts and tuning follow the pre-change measurements.

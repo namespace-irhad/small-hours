@@ -1,0 +1,80 @@
+# Character movement study
+
+These are animation choices, based on the shipped fantasy characters. No muscle forces or physical body masses are available. Joint envelopes are art constraints in the rig's own frames. They are not clinical measurements.
+
+## Measure the characters first
+
+Units are metres, +Y is up, +X is the character's right at yaw zero, and forward is −Z. Measured from the decoded bind pose of each GLB with `survey` in [models.mjs](../../scripts/motion/models.mjs). Lengths are distances between joints, including both twist bones in each arm segment.
+
+| Rig | Height reference | Thigh / shank | Upper arm / forearm | Supports |
+|---|---|---|---|---|
+| Lantern walker | 1.985 crown, eyes 1.815 | 0.4954 / 0.5650 | 0.3846 / 0.3584 | Bare left foot and wrapped right foot. Pelvis 1.1668 high in bind pose. Ball joint 0.018 above ground. |
+| Sleeper | 1.506 seated crown, hips 0.750 | One fixed lower body | 0.5518 / 0.4713 | Seat and shins fixed. Palms rest at y 0.660 on the knees. |
+| Thief | Rules 0.200, eye 0.172, mesh hood 0.1863 | 0.03852 / 0.04184 | 0.02913 / 0.02833 | Bare feet, ball joint 0.00296 above ground. Arms and legs come from separate models. |
+
+The walker's long neck already projects his head about 0.47 m ahead of the pelvis. A trunk correction of a few degrees shows in both silhouette and lamp height. His lantern wire spans 0.118 m and the tin base hangs 0.228 m below its origin. The thief's arm reaches just 57.5 mm from shoulder to wrist, the sack is 82 mm tall. A full bag needs a different carrying posture. Keep the existing visual and collision heights. Scaling up the thief to match a camera would break the game.
+
+## Timing budget
+
+One step goes from one footfall to the opposite one. A stride returns to the same foot. At steady speed, step length = speed × step period and stride = two steps. Planned values below serve as targets. The inspection report measures actual contacts, including the uneven right side, fixed game ticks and broken strides.
+
+| State | Speed m/s | Step Hz | Step / stride m | Added forward lean | Whole-body flight |
+|---|---:|---:|---|---|---|
+| Lantern patrol | 0.45 | about 1.1 | 0.41 / 0.82 | 3–5° | 0 |
+| Lantern hurry | 0.75 | about 1.4 | 0.54 / 1.07 | 4–7° | 0 |
+| Turn in place | 0, up to 0.75 rad/s | about 1.5 while stepping | arc 0.06–0.12 / 0.12–0.24 at the foot | 0–3° | 0 |
+| Listen / sniff / seated breathing | 0 | 0 | 0 / 0 | small head and rib movements | 0 |
+| Thief walk | 0.21 | 2.47 | 0.085 / 0.170 | 2–6° | 0 |
+| Thief low | 0.1155 | 2.10 | 0.055 / 0.110 | fold hips and trunk to the 84 mm eye | 0 |
+| Thief run | 0.62 | 4.13 | 0.150 / 0.300 | 6–12° | brief foot overlap in swing |
+| Thief drag | up to 0.12 or 0.19 × action modifiers | speed / 0.055 | 0.055 / 0.110 | brace away from the pull | 0 |
+| Pickup, stow, sort | 0 at rest | 0 | 0 / 0 | hinge to the item's height | 0 |
+
+The walker step targets span 0.39–0.51 of his 1.0604 m leg. His acceleration limit is 0.34 m/s² and yaw acceleration limit is 1.2 rad/s² in [walker.blood](../../rules/walker.blood). A stop from patrol takes about 1.32 s and 0.30 m. Watch for a sliding last step, premature settling and pivoting in place on two fixed feet.
+
+The thief's steps are fixed in [game.blood](../../rules/game.blood), with a 1/120 s simulation overshoot. A 0.15 m run step consumes 1.87 leg lengths. At 0.62 m/s, v²/(g × leg length) is about 0.49. A short swing overlap of 0.22 of a step would give about 53 ms flight and a 3.5 mm ballistic rise (g × time² / 8). The body may show that beat without moving the collision capsule. Hops follow the rules' own height and duration. A sack load slows the actor through the existing rules. Do not force cadence back up or add extra sound events.
+
+## Motion cues
+
+### Loading, advancing, braking
+
+An initial pressure shift toward the moving foot is distinct from mass transfer toward the supporting foot. Ankle dorsiflexors activate as the calf relaxes. Hip abductors stabilize the pelvis. Let the stance knee yield, transfer weight first, then allow heel release. [Gait initiation and balance](https://pmc.ncbi.nlm.nih.gov/articles/PMC3598600/) [Mediolateral preparation](https://pmc.ncbi.nlm.nih.gov/articles/PMC5015477/)
+
+The support leg carries the trunk through mid-stance. At low speed retain a comparatively long leg and leave time on both feet. Hip extensors and calf supply propulsion. The lead leg's vasti brake on stopping. Shorten the final swing, lower into the receiving leg, then settle the trailing foot and let the arm and lamp keep moving. Keep some asymmetry on the wrapped foot. [Speed and support](https://www.sciencedirect.com/science/article/pii/S0021929008003771) [Braking and propulsion](https://pubmed.ncbi.nlm.nih.gov/25096545/) [Stopping strategies](https://pubmed.ncbi.nlm.nih.gov/15336282/)
+
+At contact, lock heel or ball to the world and solve hip–knee–ankle by IK. On swing, guide flexion from the hip, fold the knee early, clear the toes, then recover to the contact target. Counter-rotate pelvis and thorax with opposing arm swing. Compare the head against the chest in the world frame. Preserve the gaze cue when countering trunk roll.
+
+### Turning, hearing and the light
+
+Turn the eyes and head into the change of direction first, then the shoulders, pelvis and stepping feet. Turning with a fixed pair of soles winds up the legs. At a stop use a small repositioning step under the body. [Whole-body turns](https://www.nature.com/articles/s41598-023-49201-2) [Curved walking](https://pubmed.ncbi.nlm.nih.gov/18688604/)
+
+For listening, catch the breath, turn an ear toward the supplied sound point and hold still long enough for the player to see it. Allow one restrained reassessment instead of continuous tracking. This is an authored suspense cue. Hearing, detection and noise remain authoritative in Blood. [Active listening and head motion](https://pmc.ncbi.nlm.nih.gov/articles/PMC10338176/)
+
+The lit hand stabilizes load with elbow flexion and a closed grip. The shoulder leads, elbow and wrist cushion motion, and wire and tin pendulate from the actual hand. Check the visible wire against the fingers as well as the transform origin. A hand target is insufficient proof of contact. [Grip and load coupling](https://pubmed.ncbi.nlm.nih.gov/7964530/)
+
+### Seated sleep and waking
+
+Inspiration lowers the diaphragm, displaces the abdomen and expands the lower ribs via the intercostals. Quiet exhalation largely follows elastic recoil. Keep shoulders subdued and stagger belly, chest, jaw and chin. [Breathing mechanics](https://pmc.ncbi.nlm.nih.gov/articles/PMC5709795/) [Exhalation](https://pmc.ncbi.nlm.nih.gov/articles/PMC11228173/)
+
+Keep the chair, hips and feet still. Use the game's 5.4 s sleep, 11 s stir and 3.8 s awake periods, with its intake before phase 0.4 and exhale at 0.5–0.85. On waking, the snore fades, eyes open, neck extensors lift the head and the trunk takes its weight. On reaching, brace through the seat and resting hand while the working shoulder rounds forward. The hand must still land when the rules strike. [Seated reaching](https://pubmed.ncbi.nlm.nih.gov/10502647/) [Monster timing](../../rules/monster.blood)
+
+### Low stance, reaching and load
+
+Knee extensor demand increases with crouch. Keep the travel short and effort legible through sustained hip and knee flexion, chest inclination and controlled return. Minimize head jolt. The source study is a gait simulation, used only for the qualitative relation. [Crouch mechanics](https://pmc.ncbi.nlm.nih.gov/articles/PMC3524281/)
+
+When picking up, stabilize the support side before the reach. Lead with the collarbone, flex the elbow around obstacles, open the fingers during transport and close before the object accelerates. Use the rules' action fraction for touch, grip and stow. Counterbalance a load hanging on the left with the pelvis and trunk, brace the strap with a free hand, and let cloth follow with damped lag. Preserve two-hand holds, dragging, climbing and stowing over this secondary motion. [Trunk and grasp coordination](https://pubmed.ncbi.nlm.nih.gov/9860274/) [Load torque](https://pubmed.ncbi.nlm.nih.gov/9861711/)
+
+## Joint checks
+
+Working envelopes in degrees for upright and crouched motion, selected before tuning. Measure elbow and knee between adjacent segment directions (straight = 0), shoulder elevation from chest-down, hip flexion from pelvis-down and ankle dorsiflexion from a vertical shank in the foot frame. A bent joint must also keep the correct hinge direction. Measure wrist deviation using the palm's forward axis relative to the forearm. Inspect axial twist separately. The characters' extended reach, clothing and loaded squats require slack beyond typical midrange activity. Flag excursions instead of hiding them by averaging across a clip.
+
+| Joint | Working envelope |
+|---|---|
+| Shoulder | 0–165° elevation |
+| Elbow | 3–150° flexion |
+| Wrist | Up to 60° total bend, aim for less than 35° lateral deviation |
+| Hip | −30° extension through 135° flexion |
+| Knee | 3–145° flexion |
+| Ankle | −60° plantarflexion through 32° dorsiflexion |
+
+These bounds draw on the [CDC range of motion study](https://archive.cdc.gov/www_cdc_gov/ncbddd/jointrom/index_1704899060.html) and [functional wrist movements](https://pubmed.ncbi.nlm.nih.gov/1861019/). They are chosen thresholds for these meshes. The reference values describe humans and do not prescribe animation limits for fantasy creatures.
