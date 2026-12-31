@@ -47,6 +47,9 @@ export function carrier() {
   }
   function fit(hip, body, p, boxes, volume, low) {
     obstacles(p, boxes);
+    // A null target leaves the suspension point to the attached arm
+    // rig. Keep wall pressure on the loose portion of the cloth.
+    if (!hip) return;
     const f = min(1, max(0, volume));
     const m = body.elements, c = m[0], s = m[8];
     const thickness = .022 + .026 * f;

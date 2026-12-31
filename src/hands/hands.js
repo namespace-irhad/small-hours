@@ -11,7 +11,7 @@ import { REST } from "./rest.js";
 import { materials } from "./look.js";
 import { makeSack } from "../sack.js";
 import { turnCuffs } from "../character/workshirt.js";
-import { graspRim, reachAcross, takeTape } from "../character/rim.js";
+import { graspRim, reachAcross, takeTape as restOnTape } from "../character/rim.js";
 import { slowly, grip, shapeOf } from "./grip.js";
 import { ARMS, carried, full, gentle, sides, string } from "../holds.js";
 import { WAYS, drawn, endFirst, foodAt as moved, hugs, kindOf, makeStow, onTop, opened, pack, reach, sackFor, stowAt, tight, under } from "../packing.js";
@@ -544,7 +544,9 @@ export async function loadHands() {
     const much = bagFull.x;
     M.set(-0.026, max(feet + 0.081, -0.095), -0.056); if (L) M.copy(L.M); else if (S) M.x = S.W.mouth.x, M.z = S.W.mouth.z - 0.034, M.y -= S.W.low; // held further off when it comes out or does not go in
     hip.set(-0.064, feet + 0.09 - 0.006 * much - 0.042 * low + 0.001 * (1 + 2 * much) * cos(2 * pace), -0.036 - 0.012 * ease(0.45, 1, much));
-    bag.fit(hip, body, p, pack?.walls, much, low);
+    // Motion has already measured the bearing for this pose. In that
+    // case collect the pressure planes without writing a new target.
+    bag.fit(api.attach ? null : hip, body, p, pack?.walls, much, low);
     // Lying full before him it stays thick, sags slowly and is dragged round, it does not snap shut.
     const slow = broken.left ? 0.045 : S ? 0.08 : 0.6;
     lays.go(S && kind !== "full" ? front : 0, slow, dt); wide.go(L ? L.wide * open : kind === "out" ? S.W.wide * open : 0, 0.07, dt); deepBy.go(L ? (L.long ? L.long / (0.093 * (1 + GROW * clamp(much))) - 1 : L.deep) : kind === "out" ? S.W.deep * open : 0, slow, dt); if (L || kind === "out") laid.slerp(q1.setFromUnitVectors(V(0, -1, 0), L?.way ?? S.W.way), lays.x < 0.03 ? 1 : 1 - exp(-dt / 0.045)); // from one thing to the next it turns, it does not flip
@@ -675,8 +677,8 @@ export async function loadHands() {
     // the existing arm blend taking over when he needs his hand for work.
     const idle = (hand) => {
       const r = restPose(hand, p);
-      if (hand !== left || !bag.object.visible || game.mode !== "play") return r;
-      const bearing = takeTape(hand, r, bag.grip, pose, V, toBody, FINGERS, between);
+      if (api.attach || hand !== left || !bag.object.visible || game.mode !== "play") return r;
+      const bearing = restOnTape(hand, r, bag.grip, pose, V, toBody, FINGERS, between);
       return between(bearing, r, ease(.21, .64, fear.x));
     };
     // Both fists hold the mouth open, left and right. For what lies under the mouse the right one lets go and reaches down.

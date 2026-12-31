@@ -15,6 +15,14 @@ Motion at `96d3d88` fits the sole of the visible skinned mesh named `skin`. Char
 
 The head arc belongs to the look into the bag. In `loadFigure` the normal nod tapers into the inspector's measured `dip`. Run the unchanged motion update next. Only once it returns should the visual attachments follow the chest, head and shoulder. Apply those offsets once per actor, including in a spectator view.
 
+## One resting hand and one bearing
+
+At Motion `8fd8054` the presence of `hands.attach` means the resting hand and hip target are already solved. Use Motion's `bagArm.grasp` at `bag.hem(-1.97, out)`, lowering, strap anchors and turn with the opposite foot. Character's `idle` returns that pose untouched. Its call to `bag.fit` passes **null for the target** in this configuration. It gathers the wall planes for `belt.press` and exits before the recentering code. No separate vector or reassignment of Motion's hip is needed.
+
+With the original House alone, the free left hand still takes the padded tape and the fitting centres the loaded sack. In both configurations `graspRim` and `reachAcross` remain responsible for contacts in the Tab view. No new solve or render is added.
+
+Hearth recorded the earlier conflict in `dbf5ed3`. Its two source substitutions in `scripts/hearth-context.mjs` are needed only up to Character `f3f9f8b`. The script's conditional checks skip them for the new call sites. Keep its disjoint line assembly at the shared imports and update functions. Check the combination with `node --test scripts/motion/thief-arms.test.js` on a detached checkout. The specific regression was a 3.77 mm forearm intersection in the far coin case.
+
 ## Inspection timing
 
 On the original page `look` calls `stash.lean` **before** `place` calls `stash.update`. Hands and then figure run after that. Read the current rules clock once per pose and avoid writing player yaw. Retain `stash.room`, `ready`, `pick`, `put` and the existing pointer space. A rim target is a point on visible cloth. Measure the skinned fingers as well as their targets.
