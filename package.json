@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "test:hearth": "node --test test/hearth/*.test.js",
     "build": "ROOMS=walls=rooms/walls,hall=rooms/hall,pantry=rooms/pantry,bedroom=rooms/bedroom node scripts/build.cjs src/main.js src/game.html Small-Hours.html"
   },
   "dependencies": { "three": "0.188.0" },

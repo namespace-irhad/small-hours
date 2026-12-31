@@ -1,0 +1,208 @@
+// A transaction always works on a fresh draft. Neither the UI nor a room can
+// credit coins directly. Only a sale of a real, unpinned stack does that.
+import { FINDS, GEAR, KIT_LIMIT, MEMORY, POCKETS, ROUTES, clue, gear, good, route, small } from "./catalog.js";
+import { count, empty, fit, lift, move, stackOf, validGrid } from "./grid.js";
+
+const MAX = 1e9, ARCHIVE = 12, STAMP_BOOK = 40;
+const units = (n, max = MAX) => Number.isInteger(n) && n >= 0 && n <= max;
+const names = (ids, valid, limit) => Array.isArray(ids) && ids.length <= limit && ids.every(valid) && new Set(ids).size === ids.length;
+const token = (s) => typeof s === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(s);
+const results = ["home", "caught", "dawn", "retreat"];
+const historical = (r, key) => units(r?.[key]) ? r[key] : 0;
+export const copy = (data) => structuredClone(data);
+
+export function newProfile(record) {
+  // The existing routes and keepsakes are still read by the old game. Bring
+  // across only evidence for the drawing, never sell or duplicate an heirloom.
+  return {
+    v: 2, revision: 0, coins: 0, meals: 0, sales: 0, soldIds: [], gear: [], equippedIds: [],
+    stock: { drawer: empty("drawer"), lining: empty("lining") },
+    receipts: [], settled: [], voyages: [], wins: { house: 0, cellar: 0, attic: 0 },
+    earlier: { nights: historical(record, "nights"), safe: historical(record, "safe") },
+    home: { storyRevision: 0, clues: [], seated: [] },
+  };
+}
+
+export function validHome(home) {
+  return !!home && units(home.storyRevision) && names(home.clues, clue, 2) &&
+    names(home.seated, (id) => home.clues.includes(id), 2);
+}
+
+export function validProfile(p) {
+  return p?.v === 2 && [p.revision, p.coins, p.meals, p.sales, p.earlier?.nights, p.earlier?.safe].every((n) => units(n)) &&
+    validHome(p.home) && Object.keys(ROUTES).every((id) => units(p.wins?.[id])) &&
+    names(p.gear, gear, Object.keys(GEAR).length) && names(p.equippedIds, (id) => p.gear.includes(id), KIT_LIMIT) &&
+    names(p.soldIds, good, Object.keys(FINDS).length) && names(p.settled, token, STAMP_BOOK) &&
+    Array.isArray(p.receipts) && p.receipts.length <= ARCHIVE && p.receipts.every((r) =>
+      good(r?.itemId) && units(r.number, p.sales) && !!r.quantity && units(r.quantity, FINDS[r.itemId].stack) &&
+      r.paid === r.quantity * FINDS[r.itemId].price) &&
+    Array.isArray(p.voyages) && p.voyages.length <= ARCHIVE && p.voyages.every((r) =>
+      route(r?.id) && results.includes(r.result) && units(r.food, 512) && Array.isArray(r.goods) && r.goods.length <= 64 &&
+      r.goods.every(good) && names(r.clues, clue, 1)) &&
+    Object.keys(POCKETS).every((name) => validGrid(name, p.stock?.[name]));
+}
+
+export function available(p, itemId) {
+  return count(p.stock.drawer, itemId, false) + count(p.stock.lining, itemId, false);
+}
+
+// The hatch accepts either coins or parts plus the fitting fee. A hot meal
+// can be offered once per purchase. It never consumes food automatically.
+export function quote(p, id, parts, meal) {
+  const item = GEAR[id];
+  const price = parts ? item.fitting : item.price;
+  const due = Math.max(1, price - (meal ? 2 : 0));
+  const missing = parts ? item.parts.filter((part) => !available(p, part)) : [];
+  const why = p.gear.includes(id) ? "Already in the drawer." :
+    missing.length ? "Still needed \u00b7 " + missing.map((part) => FINDS[part].title).join(", ") :
+    meal && price === due ? "Save the meal. The fitting costs one coin." :
+    meal && !p.meals ? "Bring food home for a meal." :
+    due > p.coins ? "Short by " + (due - p.coins) + (due - p.coins === 1 ? " coin." : " coins.") : "";
+  return { due, missing, why };
+}
+
+function buy(p, { itemId, parts, meal }) {
+  if (!gear(itemId)) return "That fitting is unavailable.";
+  const { due, why } = quote(p, itemId, parts, meal);
+  if (why) return why;
+  if (parts) for (const id of GEAR[itemId].parts) {
+    for (const grid of [p.stock.lining, p.stock.drawer]) {
+      const at = grid.findIndex((s) => s?.itemId === id && !s.kept);
+      if (at >= 0) { lift(grid, at, 1); break; }
+    }
+  }
+  p.coins -= due;
+  if (meal) p.meals--;
+  p.gear.push(itemId);
+  if (p.equippedIds.length < KIT_LIMIT) p.equippedIds.push(itemId);
+}
+
+function stow(p) {
+  const pieces = [...p.stock.drawer, ...p.stock.lining].filter(Boolean);
+  const area = (s) => FINDS[s.itemId].size[0] * FINDS[s.itemId].size[1];
+  pieces.sort((a, b) => area(b) - area(a));
+  const drawer = empty("drawer");
+  for (const piece of pieces) if (fit("drawer", drawer, piece)) return "Drawer full. Take a sale to the brass hatch.";
+  p.stock = { drawer, lining: empty("lining") };
+}
+
+// Claims are per-run item ids, not catalog ids. They must still belong to the
+// carrier when a receipt is issued. A memory can never be a false-bottom find.
+export function reward(ticket, outcome, owns) {
+  if (!token(ticket?.token) || !route(ticket.id) || ticket.id !== outcome?.id ||
+    ticket.seed !== outcome.seed || !results.includes(outcome.result)) return null;
+  const home = outcome.result === "home", single = outcome.result === "caught" &&
+    ticket.progression.equippedIds.includes("false_bottom");
+  const seen = new Set(), goods = [];
+  if (home || single) for (const x of outcome.extracted ?? []) {
+    if (typeof x?.id !== "string" || seen.has(x.id) || !good(x.itemId) || x.quantity !== 1 || !owns(x)) continue;
+    if (!home && (x.id !== outcome.protectedId || !small(x.itemId))) continue;
+    seen.add(x.id);
+    goods.push(x.itemId);
+    if (single || goods.length === 64) break;
+  }
+  const key = MEMORY[ticket.id];
+  return {
+    token: ticket.token, id: ticket.id, result: outcome.result,
+    food: home && units(outcome.food, 512) ? outcome.food : 0,
+    goods, clues: home && key && outcome.clues?.includes(key) ? [key] : [],
+  };
+}
+
+export function recover(home, clues) {
+  for (const key of clues) if (clue(key) && !home.clues.includes(key)) {
+    home.clues.push(key);
+    home.storyRevision++;
+  }
+}
+
+export function seat(home) {
+  const next = home.clues.find((key) => !home.seated.includes(key));
+  if (next) home.seated.push(next), home.storyRevision++;
+  return next;
+}
+
+function settle(p, receipt, owner) {
+  const { token: stamp, ...entry } = receipt;
+  if (!token(stamp) || p.settled.includes(stamp)) return "That trip is already counted.";
+  if (!route(entry.id) || !results.includes(entry.result) || !units(entry.food, 512) ||
+      !Array.isArray(entry.goods) || entry.goods.length > 64 || !entry.goods.every(good) ||
+      !names(entry.clues, (c) => c === MEMORY[entry.id], 1)) return "This slip is damaged.";
+  if (entry.result !== "home" && (entry.food || entry.clues.length ||
+      entry.goods.length && !(entry.result === "caught" && entry.goods.length === 1 && small(entry.goods[0])))) return "This slip is damaged.";
+  const sorted = [...entry.goods].sort((a, b) => FINDS[b].size[0] - FINDS[a].size[0]);
+  for (const id of sorted) {
+    if (fit("lining", p.stock.lining, stackOf(id)) && fit("drawer", p.stock.drawer, stackOf(id))) return "No room. Keep the parcel sealed.";
+  }
+  if (entry.result === "home") {
+    p.wins[entry.id]++;
+    p.meals += entry.food;
+    if (owner) recover(p.home, entry.clues);
+  }
+  p.settled.push(stamp);
+  p.settled = p.settled.slice(-STAMP_BOOK);
+  p.voyages.push(entry);
+  p.voyages = p.voyages.slice(-ARCHIVE);
+}
+
+function change(p, action) {
+  const from = action.from, at = action.at;
+  const grid = Object.hasOwn(POCKETS, from) && p.stock[from];
+  const s = Number.isInteger(at) && grid && grid[at];
+  switch (action.type) {
+    case "move": return move(p.stock, action);
+    case "stow": return stow(p);
+    case "pin":
+      if (!s) return "That stitch is empty.";
+      s.kept = !s.kept;
+      return;
+    case "sell": {
+      if (!s || s.itemId !== action.itemId) return "That stack has changed.";
+      if (s.kept) return "Unpin this piece before selling it.";
+      const sale = lift(grid, at, action.quantity);
+      if (!sale) return "Check the quantity.";
+      const { itemId, quantity } = sale, paid = FINDS[itemId].price * quantity;
+      p.coins += paid;
+      if (!p.soldIds.includes(itemId)) p.soldIds.push(itemId);
+      p.receipts.push({ number: ++p.sales, itemId, quantity, paid });
+      p.receipts = p.receipts.slice(-ARCHIVE);
+      return;
+    }
+    case "buy": return buy(p, action);
+    case "equip": {
+      const id = action.itemId;
+      if (!p.gear.includes(id)) return "Take that fitting to the hatch first.";
+      if (p.equippedIds.includes(id)) p.equippedIds = p.equippedIds.filter((n) => n !== id);
+      else if (p.equippedIds.length >= KIT_LIMIT) return "Only two loops. Put one fitting away.";
+      else p.equippedIds.push(id);
+      return;
+    }
+    case "settle": return settle(p, action.receipt, !!action.owner);
+    case "seat":
+      if (!seat(p.home)) return "The setting is empty.";
+      return;
+    case "home":
+      if (!validHome(action.home) || action.home.storyRevision <= p.home.storyRevision ||
+        p.home.clues.some((c) => !action.home.clues.includes(c)) ||
+        p.home.seated.some((c) => !action.home.seated.includes(c))) return "The drawing has not changed.";
+      p.home = copy(action.home);
+      return;
+    default: return "Unknown action.";
+  }
+}
+
+export function transact(profile, action) {
+  if (action?.revision !== profile.revision) return { ok: false, why: "Check the latest stock before trying again." };
+  const next = copy(profile), why = change(next, action);
+  if (why) return { ok: false, why };
+  next.revision++;
+  return validProfile(next) ? { ok: true, profile: next } : { ok: false, why: "The drawer could not be balanced." };
+}
+
+// No visitor's balance, private history, equipment or personal inventory on the wire.
+export function publicHome(profile) {
+  return copy({ ...profile.home, soldIds: profile.soldIds, wins: profile.wins, earlier: profile.earlier, meals: profile.meals });
+}
+export function departure(home, equippedIds) {
+  return copy({ storyRevision: home.storyRevision, clues: home.clues, soldIds: home.soldIds, equippedIds });
+}
