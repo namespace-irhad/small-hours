@@ -3,7 +3,7 @@
 import * as T from "three";
 import { brass, bronze, cord, linen, tar, HALF, workshop } from "./workshop.js";
 import { find } from "./pieces.js";
-import { dimensions } from "../grid.js";
+import { dimensions, occupied } from "../grid.js";
 import { packFinds } from "../house-run.js";
 
 const wide = .0147, deep = .0114;
@@ -72,19 +72,72 @@ export function studies(coat) {
   };
 }
 
-function sleeve(coat, study, scene, name) {
+// The existing hand can move seven centimetres above the sack centre.
+// The last three centimetres belong to the raised flap. A real mouth pick
+// always has priority, regardless of its size or position in the heap.
+export function stitch(handX, handY, over, cover) {
+  if (!cover || over >= 0 || !Number.isFinite(handX + handY) || handY < .041 || Math.abs(handX) > .053) return;
+  const col = T.MathUtils.clamp(Math.floor(handX / wide + 2.5), 0, 4);
+  const row = T.MathUtils.clamp(Math.floor((.07 - handY) / .01), 0, 2);
+  const slot = row * 5 + col;
+  return { slot, at: cover[slot] };
+}
+
+// Four short stitches leave the whole silhouette clear, even on metal
+// with a bright edge. Keep the thread thickness the same on a turned piece.
+function corners(w, h) {
+  const x = .5 * w * wide - .0003, y = .5 * h * deep - .0003;
+  const shape = [];
+  for (const dx of [-1, 1]) for (const dy of [-1, 1]) {
+    const line = new T.Shape();
+    line.moveTo(x * dx, y * dy);
+    for (const [u, v] of [[.0039, 0], [.0039, .0006], [.00069, .00071], [.0006, .0032], [0, .0032]])
+      line.lineTo((x - u) * dx, (y - v) * dy);
+    shape.push(line);
+  }
+  return new T.ShapeGeometry(shape);
+}
+
+function eyelet(flap) {
+  const dot = new T.RingGeometry(.0013, .00182, 14), stitches = new Map();
+  const pin = new T.Mesh(dot, new T.MeshBasicMaterial({
+    color: new T.Color(.73, .43, .095), side: T.DoubleSide,
+  }));
+  pin.name = "Chosen stitch";
+  pin.rotation.x = -HALF;
+  pin.visible = false;
+  flap.add(pin);
+  return (focus, cloth) => {
+    pin.visible = !!focus;
+    if (!focus) return;
+    const part = cloth[focus.at];
+    const [w, h] = part ? dimensions(part) : [1, 1];
+    const i = part ? focus.at : focus.slot;
+    pin.position.set((i % 5 + w / 2 - 2.5) * wide, part ? .006 : .003,
+      (Math.floor(i / 5) + h / 2 - 1.5) * deep - .018);
+    if (!part) { pin.geometry = dot; return; }
+    const key = w + 10 * h;
+    if (!stitches.has(key)) stitches.set(key, corners(w, h));
+    pin.geometry = stitches.get(key);
+    return { at: i, from: "lining", itemId: part.itemId, quantity: part.quantity, claim: part.claim };
+  };
+}
+
+function sleeve(coat, study, scene, name, owner) {
   const holder = new T.Group(), flap = strip(coat), goods = new T.Group();
   holder.name = name;
   holder.add(flap);
   flap.add(goods);
+  const hover = owner ? eyelet(flap) : null;
   scene.add(holder);
-  let stamp, ties;
+  let stamp, ties, cloth, cover;
 
   function sew(cargo) {
     ties?.traverse(o => o.geometry?.dispose());
     ties = null;
     goods.clear();
-    const cloth = packFinds(cargo);
+    cloth = packFinds(cargo);
+    cover = owner && cloth ? occupied("lining", cloth) : null;
     if (!cloth) return;
     const cotton = workshop(coat, 912, null);
     cloth.forEach((part, i) => {
@@ -108,7 +161,7 @@ function sleeve(coat, study, scene, name) {
     holder.userData.mask = null;
   }
 
-  return (pack, cargo, house) => {
+  return (pack, cargo, house, input) => {
     holder.visible = !!(pack?.nest?.visible && pack.open > .55 && cargo?.length);
     if (!holder.visible) return;
     const key = cargo.map(f => f.id + "." + f.version).join("|");
@@ -126,6 +179,8 @@ function sleeve(coat, study, scene, name) {
     flap.scale.z = .025 + .975 * open;
     const p = holder.position;
     house.follow(holder, p.x, p.y + .072, p.z, .082);
+    const pick = input && pack.open > .9 ? stitch(input.handX, input.handY, pack.pick, cover) : null;
+    return hover?.(pick, cloth);
   };
 }
 
@@ -136,9 +191,10 @@ export function openPockets(state, coat) {
     const house = model.mode === "house";
     const local = house && state.stash;
     const remote = house && peer;
-    if (local?.open && !own) own = sleeve(coat, study, state.scene, "My lining");
+    if (local?.open && !own) own = sleeve(coat, study, state.scene, "My lining", true);
     if (remote?.open && !other) other = sleeve(coat, study, state.scene, "Other lining");
-    own?.(local, model.cargo, state.house);
+    const aim = !model.menu && state.input.look && state.game.mode === "play" && !state.game.player.act;
+    model.patch = own?.(local, model.cargo, state.house, aim && state.input);
     other?.(remote, model.otherPocket, state.house);
   };
 }

@@ -4,13 +4,31 @@ import { FINDS, GEAR, ROUTES } from "../../src/hearth/catalog.js";
 import { currentStock, page, pick, selection, bar } from "../../src/hearth/table/cloth.js";
 import { mark } from "../../src/hearth/table/marks.js";
 import { newProfile, publicHome, transact } from "../../src/hearth/ledger.js";
-import { stackOf } from "../../src/hearth/grid.js";
+import { occupied, stackOf } from "../../src/hearth/grid.js";
+import { stitch } from "../../src/hearth/home/pocket.js";
 
 function room() {
   const profile = newProfile();
   return { profile, home: publicHome(profile), equipped: [], mode: "home", cargo: [] };
 }
 const content = (m, view) => bar(m, view) + page(m, view, currentStock(m));
+
+test("the raised flap selects every stitch by hand, after food and across turns", () => {
+  const grid = Array(15).fill(null);
+  grid[0] = { ...stackOf("silver_spoon"), turned: true };
+  grid[3] = stackOf("mirror_shard");
+  const cover = occupied("lining", grid);
+  assert.ok(cover);
+  for (let i = 0; i < 15; ++i) {
+    const x = (i % 5 - 2) * .0147, y = .065 - .01 * Math.floor(i / 5);
+    assert.deepEqual(stitch(x, y, -1, cover), { slot: i, at: cover[i] });
+    assert.equal(stitch(x, y, 0, cover), undefined);
+  }
+  assert.equal(stitch(-.031, .046, -1, cover).at, 0);
+  assert.equal(stitch(.031, .055, -1, cover).at, 3);
+  assert.equal(stitch(.066, .068, -1, cover), undefined);
+  assert.equal(stitch(0, .04, -1, cover), undefined);
+});
 
 test("every find has artwork, an inspectable unrotated size, unit mass, price and purpose", () => {
   const m = room(), stock = currentStock(m);

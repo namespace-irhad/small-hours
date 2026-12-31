@@ -131,7 +131,12 @@ export function table({ state, model, clear, apply, withdraw, lining, speak, ret
       panel: station === "chart" ? "book" : station === "bed" ? "gear" : station === "plan" ? "plan" : "piles" });
     if (item?.fitting) Object.assign(view, { panel: "gear", fitting: item.fitting });
     if (item?.receipt) Object.assign(view, { panel: "book", readNumber: item.receipt.number });
-    if (item?.itemId) view.sel = pick(model.profile.stock, item.from, item.at);
+    if (item?.itemId) {
+      const pieces = currentStock(model);
+      const part = pieces[item.from]?.[item.at];
+      if (part?.itemId === item.itemId && (!item.claim || part.claim === item.claim))
+        view.sel = pick(pieces, item.from, item.at);
+    }
     draw();
   }
 
@@ -174,6 +179,7 @@ export function table({ state, model, clear, apply, withdraw, lining, speak, ret
         close();
         withdraw();
       } else if (model.mode === "house" && ["lay", "tuck", "pad"].includes(action)) {
+        if (state.game.player.purse.looking) return hint("Let the sack close first.");
         const stack = selection(stock, view.sel);
         if (!stack) return draw("Check the lining again.");
         const item = FINDS[stack.itemId].stack === 1 ? view.held.find(f => f.id === stack.claim) :
@@ -381,13 +387,26 @@ export function table({ state, model, clear, apply, withdraw, lining, speak, ret
     if (!out()) hint("Enter to pick · M to place or swap · X to transfer · R to turn");
   }
 
+  function onFlap() {
+    return model.mode === "house" && !model.menu && state.input?.look && state.stash.pick < 0 &&
+      state.game.mode === "play" && !state.game.player.act && model.patch;
+  }
+
+  addEventListener("mousedown", (e) => {
+    if (e.button !== 0 || document.pointerLockElement !== canvas || !onFlap() ||
+        state.title.mode !== "play" || state.title.stopped) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    open("lining", model.patch);
+  }, true);
+
   function keys(e) {
     if (state.title.mode !== "play" || model.mode === "title") return;
     const line = e.code === "KeyH" && speak, bag = e.code === "KeyI";
     if (host.hidden) {
       if (e.ctrlKey || e.metaKey || e.altKey || !(line || bag || (!out() && e.code === "Tab"))) return;
       e.preventDefault(); e.stopImmediatePropagation();
-      if (!e.repeat) open(line ? "line" : out() ? "lining" : "drawer");
+      if (!e.repeat) open(line ? "line" : out() ? "lining" : "drawer", bag && onFlap());
       return;
     }
     e.stopImmediatePropagation();

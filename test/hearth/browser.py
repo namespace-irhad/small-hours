@@ -206,13 +206,25 @@ def fittings(browser, options):
         p.walk(n, key, yaw, -.34)
     assert p.get("m.cargo.map(o => o.itemId)") == ["wax", "red_thread", "copper_wire", "brass_key"]
     assert not p.get("m.profile.stock.lining.some(Boolean)")
+    p.page.wait_for_function("document.pointerLockElement === thief.renderer.domElement", timeout=5000)
+    p.page.mouse.move(0, 0)
     p.page.keyboard.press("Tab")
     p.walk(60)
     p.draw("carried", 3)
     assert p.get("s.scene.getObjectByName('My lining')?.visible")
     assert p.get("m.cargo.every(f => s.scene.getObjectByName('My lining').getObjectByName(f.itemId))")
-    p.page.keyboard.press("Tab")
+    # Point through the trailing half of the two-stitch brass key. This
+    # travels through the native hand deltas, without setting a pick in JS.
+    p.page.mouse.move(134, -250, steps=2)
+    p.draw("hand")
+    assert p.get("s.stash.pick < 0 && m.patch?.itemId === 'brass_key' && m.patch.at === 3"), p.get(
+        "[s.stash.pick, m.patch, s.input.handX, s.input.handY, s.stash.open, s.input.look]")
+    p.page.mouse.down()
+    p.page.mouse.up()
+    assert p.page.locator("[data-from=lining][data-slot='3'][aria-pressed=true]").count() == 1
+    p.page.keyboard.press("Escape")
     p.walk(36)
+    assert p.get("!m.menu && !s.input.look && !s.game.player.purse.looking && m.cargo.length === 4")
     for n, key in [(206, "d"), (344, "s"), (231, "a"), (106, "s")]:
         p.walk(n, key, 0)
     p.walk(27, yaw=.55, pitch=-.34)
@@ -313,7 +325,7 @@ def fittings(browser, options):
     assert not p.get("s.hearth.object.getObjectByName('Company').visible")
     assert not p.sockets
     p.close()
-    print("PASS · four finds, key sale, echo, parts, worn fitting, drawer, ferry and retracing the House plan")
+    print("PASS · four finds, pointer on the physical flap, key sale, echo, parts, worn fitting, drawer, ferry and retracing the House plan")
 
 
 def main():

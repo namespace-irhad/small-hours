@@ -72,6 +72,12 @@ export function prompt(model, state) {
       "Trade pushes as the rim knocks on the table."];
     if (g.mode === "jar" && model.help) return [model.help > 0 ? "S" : "W", "Push with the swing",
       "Let go on the way back. Your companion has that side."];
+    if (g.mode === "play" && p.purse.looking && !p.act && model.patch) {
+      const { itemId, quantity } = model.patch;
+      const { title, grams, price } = FINDS[itemId];
+      return ["click", "Inspect " + title.toLowerCase(),
+        quantity * grams + " g   ·   " + quantity * price + (quantity * price === 1 ? " coin" : " coins")];
+    }
     if (g.mode !== "play" || p.purse.looking || p.act) return [];
     if (brace(g, model.other, input)) return ["hold E", "Push on the glass", "Let your companion take the other swing."];
     const near = nearFind(g, model.finds, input.yaw);
@@ -143,9 +149,10 @@ export function hints(state) {
     const drawer = model.waiting ? "I   Retry return" : model.profile.parcel?.length ? "I   Open parcel" : "I   Drawer";
     const tap = near ? (atHome ? "Q   Tap" : "Q   Tap (audible)") :
       !atHome && model.line.other?.online && "Q   Call home (audible)";
-    put(fine, [atHome && drawer, (atHome || model.online) && line, tap, spool,
+    const hem = model.mode === "house" && state.game.player.purse.looking && model.cargo.length && !model.patch;
+    put(fine, [atHome && drawer, (atHome || model.online) && line, tap, spool, hem && "Move up to the blue stitches",
       !atHome && model.cargo.length && "I   Lining   ·   " + model.cargo.length].filter(Boolean).join("     ·     "));
-    point.hidden = !text;
+    point.hidden = !text || !!model.patch;
     say.style.visibility = text || model.mode === "home" ? "hidden" : "";
   };
 }
