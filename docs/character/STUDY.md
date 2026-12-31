@@ -1,0 +1,56 @@
+# What the hands have to do
+
+Pre-animation study for the original House, 2026-12-31 UTC. The game supplies kinematics, time and normalized load. Muscle activity and the centre of mass below are visual hypotheses for the rig. There is no measured force or muscle simulation.
+
+## Scale and support
+
+A rule height of 200 mm puts the eye at 172 mm. Decode the meshopt GLBs in metres, multiply distances by 1,000 for this table. The arms have their own rest origin. Use differences between the joints there, never the height of that origin in the world.
+
+| Measured on the shipped character | Millimetres |
+| --- | ---: |
+| Pelvis above the sole in bind pose | 88.74 |
+| Crown of the outer hood | 186.3 |
+| Left or right shoulder from centre | 23.69 |
+| Upper arm and forearm including twist bones | 29.13 + 28.33 |
+| Wrist to middle fingertip, extended | 30.3 |
+| Wrist to centre of knuckles | 14.4 |
+| Femur and tibia | 38.52 + 41.84 |
+| Ankle to ball, forward | 15.68 |
+
+At 95% extension the wrist can travel 54.6 mm from the shoulder. Allow a flexed elbow for shocks. A 71 mm lateral hand target, 74 mm forward of the eye as on the original inspector, already demands about 96 mm from the nearest shoulder before vertical differences. The original wrist solver can move the shoulder itself to meet that request. The 120 mm displacement of the old shirt tube does not lengthen the bones. Bring the bearing points closer and leave the upper edge soft enough to conform. Compare both wrists and the deformed pads, separately.
+
+For walking, use the rules' own cadence and the existing Motion solver. In [game.blood](../../rules/game.blood), effective load is held weight plus 0.8 times sack load. Away from obstructions, multiply walking speed by (1 − 0.35 × effective load) and running speed by (1 − 0.45 × effective load). Beyond half full multiply again by (1 − 0.16 × snug). Volume and mass have different roles. The rule clock ticks at 120 Hz and can overshoot a step slightly.
+
+| Uniform case | m/s | step / stride in mm | steps/s | flight |
+| --- | ---: | ---: | ---: | --- |
+| Walk | 0.210 | 85 / 170 | 2.47 | none |
+| Walk low, speed × 0.55 | 0.1155 | 55 / 110 | 2.10 | none |
+| Run | 0.620 | 150 / 300 | 4.13 | see below |
+| Full, normalized load 1, walk | 0.1270 | 85 / 170 | 1.49 | none |
+| Full, normalized load 1, run | 0.3541 | 150 / 300 | 2.36 | shorter, measure from contacts |
+| Drag on flat ground | up to 0.12 or 0.19 before pull and weight | 55 / 110 | speed ÷ 0.055 | none |
+| Inspect at rest | 0 | 0 | 0 | none |
+
+At 0.62 m/s, v²/(g × 0.08036) is 0.49. Using Motion's visual swing overlap target of 22% of a step gives 53 ms aloft and 3.5 mm of ballistic rise. A loaded run at 0.3541 m/s has a ratio of 0.16. Avoid reproducing the same bounce at that slower speed. Body lean should follow acceleration and weight. Aim for 2–6° forward walking, 6–12° running, with a rightward countermoment against the loaded left hip. Never add flight to the collision capsule.
+
+On a plant let the quadriceps absorb weight, the gluteals stabilize the pelvis and the calf take over towards toe release. Preserve Motion's world-space bearing foot and blend towards hip-led swing. Clothes rotate with the pelvis against the chest. Lowering needs eccentric hip and knee extensor work, shins forward and hips back. Keep both soles loaded while sorting. The chest inclines and the head compensates. On straightening, hip and knee extension precede the heel settling and the loose end of the cord. A support change is a cue from the actor, never a new gameplay sound.
+
+## From strap to rim
+
+The rule in [stash.blood](../../rules/stash.blood) gives 0.5 s each way. Keep the operation reversible under another Tab or a movement key. The bag hangs from a diagonal strap at the left hip. Its combined centre of mass moves lower as it fills. Look for tension in the strap, inertia below the knot, a slight late change of direction in the belly and slack in the two tails. Once the base bears weight its movement should reduce. The cavity must not pulsate with idle breathing.
+
+1. **Find the cord.** Maintain a stable base. Let the eyes follow the object down as the left shoulder rounds and the elbow flexes. Serratus anterior brings the scapula around, anterior deltoid drives the reach. Keep the wrist near neutral. The right hand opens before it crosses the torso.
+2. **Lift and settle.** Elbow flexors take weight before the bag moves. Draw the closed neck forward, then let the bottom settle. Transfer the apparent load from left arm and strap to the support. The hand leads the rim and the hem leads the last swinging thread.
+3. **Spread.** Pull in opposite directions. Thumb opposition and finger flexors clamp the rolled binding. The wrist extensors resist the flexors. Digits 2–5 curl around the edge, with slightly different depths. At the bearing patches flatten the binding and let folds radiate out of the grip. Loose cloth sags nearer the sternum, giving sight of the contents. Resist the temptation to scale the whole bag like a balloon.
+4. **Choose.** Keep the left bearing patch. The right fingers release, clear the lip and descend to the selected item. Move from shoulder through elbow to wrist. For bulky loot shift support to the bottom, open the left fingers too and support opposite sides. Increase grip before lift, rise above the binding, carry across and cushion before release. `Out` takes 0.7 + 0.8 × weight seconds. Preserve the game's transfer time and use the same item through the move.
+5. **Close.** Unload the edge, gather before bringing it back. Eye and shoulder recover without changing the player's requested aim. A weighty belly and the free rope should arrive after the hand.
+
+For taking from the floor brace at hips and knees. The hand opens on approach and makes contact at the existing 0.42 fraction. The other hand frees the neck once the object is supported. On a throw transfer weight into the forward support as the chest turns, then the elbow opens, followed by the wrist and fingers. The other hand balances at the sack. For putting it down let the arm pay out the strap, the cloth spread and the rope settle last. On recovery the shoulder takes up slack before the load clears the support. Leave the solver, release events and timing to Motion and Blood.
+
+## Review limits
+
+In the same frames as [Motion's study](https://github.com/namespace-irhad/small-hours/blob/2daa65f/docs/motion/BIOMECHANICS.md), flag shoulder elevation beyond 165°, elbow outside 3–150°, wrist bend above 60° or lateral deviation beyond 35°, hip outside −30…135°, knee outside 3–145° and ankle outside −60…32°. The original wrist has a soft stop at 0.70 rad and a hard asymptote at 0.90 rad. Watch twisting and look for elbow poles crossing the torso even if the angles pass. These bounds are art review thresholds. Measure the rendered sole and pads, support drift and penetration, changes in pelvis and load centre, loop closure and discontinuous speed or rotation across handovers. A stable grip marker alone cannot establish contact.
+
+## References used
+
+[Wang and Stelmach](https://pubmed.ncbi.nlm.nih.gov/9860274/) inform the staged trunk and hand reach. [Johansson and colleagues](https://pubmed.ncbi.nlm.nih.gov/3477448/) describe correcting grip for friction at first touch. [Flanagan and Tresilian](https://pubmed.ncbi.nlm.nih.gov/7964530/) describe temporal coupling of grip and load. [Anticipation of off-centre loads](https://pubmed.ncbi.nlm.nih.gov/9861711/) motivates the left-hand brace. [Fast transport](https://pubmed.ncbi.nlm.nih.gov/12122221/) cautions against a rigid force relationship during quick lifts. The timing, tiny scale and character proportions come from the game.

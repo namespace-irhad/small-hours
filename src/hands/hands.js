@@ -10,6 +10,8 @@ import { LOOT, THROW } from "../rules.js";
 import { REST } from "./rest.js";
 import { materials } from "./look.js";
 import { makeSack } from "../sack.js";
+import { turnCuffs } from "../character/workshirt.js";
+import { graspRim } from "../character/rim.js";
 import { slowly, grip, shapeOf } from "./grip.js";
 import { ARMS, carried, full, gentle, sides, string } from "../holds.js";
 import { WAYS, drawn, endFirst, foodAt as moved, hugs, kindOf, makeStow, onTop, opened, pack, reach, sackFor, stowAt, tight, under } from "../packing.js";
@@ -47,7 +49,13 @@ export async function loadHands() {
   const bone = {}, at = {}, q = {}, pos = {};
   object.updateMatrixWorld(true);
   object.traverse((o) => { if (o.isBone) (bone[o.name] = o), (at[o.name] = o.getWorldPosition(new Vector3())), (q[o.name] = new Quaternion()), (pos[o.name] = at[o.name].clone()); });
-  object.traverse((o) => { if (o.isMesh) (o.material = o.name === "arms" ? look.skin : look.sleeve), (o.castShadow = o.receiveShadow = true), (o.frustumCulled = false); });
+  object.traverse((o) => {
+    if (!o.isMesh) return;
+    if (o.name === "sleeves") turnCuffs(o.geometry);
+    o.material = o.name === "arms" ? look.skin : o.name === "sleeves" ? look.sleeve : look.shirt;
+    o.castShadow = o.receiveShadow = true;
+    o.frustumCulled = false;
+  });
   const bag = await makeSack();
   root.add(bag.object);
   // The same sack once more, for when it lies on the floor without him.
@@ -497,7 +505,9 @@ export async function loadHands() {
       if (bodyYaw.from === null || act.t < bodyYaw.t) bodyYaw.from = p.yaw;
       bodyYaw.t = act.t; bodyYaw.s.x += turned(bodyYaw.from - p.yaw - bodyYaw.s.x) * (1 - exp(-dt * 30)); bodyYaw.s.v = 0;
     } else (bodyYaw.from = null), (bodyYaw.s.x = turned(bodyYaw.s.x)), bodyYaw.s.go(0, 0.06, dt);
-    bodyYaw.off = bodyYaw.s.x; const yaw = p.yaw + bodyYaw.off;
+    bodyYaw.off = bodyYaw.s.x;
+    const pack = api.stash, packs = !!pack?.open;
+    const yaw = p.yaw + bodyYaw.off + (packs ? turned(pack.yaw - p.yaw) * pack.open : 0);
     pace += p.speed * dt * 37; fear.go(p.fear, 0.5, dt); load.go(p.load, 0.4, dt);
     eye.copy(camera.position); bodyTurn.setFromAxisAngle(UP, yaw);
     if (game.mode === "caught") { camera.getWorldDirection(a); bodyTurn.setFromAxisAngle(UP, atan2(-a.x, -a.z)); }
@@ -510,8 +520,7 @@ export async function loadHands() {
     // Known before he needs it: how everything here is shaped, and where the ham is held.
     if (!shapes.ready) { shapes.ready = true; for (const [name, o] of food) if (sizes[name]) { shapes[name] = shapeOf(o); shapes[name].exact(shapes[name].mid); shapes[name].push(shapes[name].mid.clone(), 0, 0); if (name === "ham") planHam(name, food); if (!shapes[name]) continue; const s = shapes[name], r = s.size.length() / 2; for (let i = 0; i < 1500; i++) s.push(V(sin(i) * r, sin(i * 1.7) * r, sin(i * 2.3) * r).add(s.mid), 0.0012, 0.9); } }
     let open = 0, front = 0, spread = 0;
-    const pack = globalThis.thief?.stash, packs = !!pack?.open;
-    bag.object.visible = !(pack?.open > 0.35) && game.body.hasSack;
+    bag.object.visible = game.body.hasSack;
     const purse = p.purse;
     const S = kind === "loot" || kind === "full" || kind === "out" ? { kind: kindOf(sizes[act.item.name].size), W: WAYS[kindOf(sizes[act.item.name].size)] } : null, su = S && (kind === "loot" ? act.t : kind === "full" ? full(act.t) : wayOut(act.t));
     if (S) (open = kind === "full" ? ease(0.18, 0.4, act.t) : opened(S, su)), (front = kind === "full" ? ease(0.1, 0.34, act.t) : drawn(S, su));
@@ -585,7 +594,8 @@ export async function loadHands() {
       const upper = onTopNow();
       if (upper) inside = upper;
       const w = (x, y, z) => cm(x, y, z).applyMatrix4(body), neck = bag.hem(-2.3, V()).lerp(sackAt.clone().add(V(0.006, -0.005, 0.006)).applyMatrix4(body), 1 - clamp(bagOpen.x));
-      bag.update({ open: clamp(bagOpen.x), full: clamp(bagFull.x), grow: 1 + GROW * clamp(bagFull.x), wide: wide.x, deep: deepBy.x, lay: lays.x > 0.001 ? bodyTurn.clone().multiply(q1.identity().slerp(laid, clamp(lays.x))).multiply(bodyTurnBack) : null, at: sackAt.clone().applyMatrix4(body), yaw: atan2(2 * (bodyTurn.w * bodyTurn.y), 1 - 2 * bodyTurn.y ** 2) + around, lean: sway, dt, floor: p.y, inside, strap: [w(2.2, -2.4, 2.4), w(1.45, -3.6, -0.55), w(-0.2, -5.7, -1.05), w(-1.9, -7.4, -0.75).lerp(neck, 0.35), null] });
+      bag.update({ inspection: packs ? pack.inspection : null, load: clamp(p.motionLoad ?? p.load),
+        open: clamp(bagOpen.x), full: clamp(bagFull.x), grow: 1 + GROW * clamp(bagFull.x), wide: wide.x, deep: deepBy.x, lay: lays.x > 0.001 ? bodyTurn.clone().multiply(q1.identity().slerp(laid, clamp(lays.x))).multiply(bodyTurnBack) : null, at: sackAt.clone().applyMatrix4(body), yaw: atan2(2 * (bodyTurn.w * bodyTurn.y), 1 - 2 * bodyTurn.y ** 2) + around, lean: sway, dt, floor: p.y, inside, strap: [w(2.2, -2.4, 2.4), w(1.45, -3.6, -0.55), w(-0.2, -5.7, -1.05), w(-1.9, -7.4, -0.75).lerp(neck, 0.35), null] });
     };
     if (kind === "loot") { const F = foodAt(plan, act.t); drawSack(F); out = stowing(plan, act.t, F, L ?? sackFor(plan, act.t, tableOf(plan), feet)); }
     else if (kind === "out") { plan.out = true; plan.kindOfAct = kind; const F = foodAt(plan, su); drawSack(F); out = loot(plan, su); }
@@ -656,8 +666,9 @@ export async function loadHands() {
     // Both fists hold the mouth open, left and right. For what lies under the mouse the right one lets go and reaches down.
     if (packs && (!act || kind === "out")) {
       if (kind === "out") pack.put(), delete freed[act.item.name];
-      const l = pose(V(), V(0.42, -0.45, -0.8), V(0.25, -0.9, 0.2), left, FINGERS.hem), r = pose(V(), V(-0.42, -0.45, -0.8), V(-0.25, -0.9, 0.2), right, FINGERS.hem), g = ease(0, 1, clamp(pack.reach));
-      l.p.copy(toBody(pack.left.clone())).add(V(-0.002, 0.004, 0.004)).sub(left.palm.clone().applyQuaternion(l.q)); r.p.copy(toBody(pack.right.clone())).add(V(0.002, 0.004, 0.004)).sub(right.palm.clone().applyQuaternion(r.q));
+      const grip = { pose, V, toBody, fingers: FINGERS, between, rest: (hand) => restPose(hand, p) };
+      const l = graspRim(pack, bag, left, grip), r = graspRim(pack, bag, right, grip);
+      const g = ease(0, 1, clamp(pack.reach));
       const d = pose(V(), V(-0.12, -0.62, -0.78), V(-0.05, -0.8, 0.6), right, FINGERS.near), s = shaped(d, FINGERS.hook, 0.4 * g); s.p.copy(toBody(pack.hand.clone())).add(V(0.003, 0.012, 0.010)).sub(right.palm.clone().applyQuaternion(s.q));
       // A big one he takes with both.
       const both = ease(0, 1, clamp(pack.both ?? 0)); let m = l; if (both > 0.001) { m = shaped(pose(V(), V(0.3, -0.5, -0.8), V(0.75, -0.6, 0.2), left, FINGERS.near), FINGERS.hook, 0.25); m.p.copy(toBody(pack.other.clone())).sub(left.palm.clone().applyQuaternion(m.q)); m = between(copy(l), m, both); }

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Small Hours · The fitting room</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #141519; color: #ecd8b8 }
+  canvas { display: block; touch-action: none; }
+  nav { position: absolute; bottom: 1.5rem; left: 50%; transform: translateX(-50%); display: flex;
+    gap: .3rem; padding: .35rem; background: #171314c9; border: 1px solid #edb76642; }
+  button { background: #f8e9ca09; border: 0; color: inherit; padding: .6em .8em; font: 16px Georgia, serif; cursor: pointer }
+  button:hover, button[aria-pressed=true] { color: #18161a; background: #eac288 }
+  button:focus-visible { outline: 2px solid #f8dbb3 }
+</style>
+<body>
+<nav aria-label="Fitting room">
+  <button data-view="front">Front</button><button data-view="side">Side</button>
+  <button data-view="rear">Rear</button><button data-view="face">Face</button>
+  <button data-view="hands">Hands</button><button data-view="eye">Eye</button>
+  <button id="open">Tab</button>
+</nav>
+<!--ASSETS-->
+<script type="module">/*GAME*/</script>
+</body>
+</html>

@@ -6,6 +6,7 @@ import model from "../../assets/figure/figure.glb.gz";
 import skinColor from "../../assets/figure/figure-skin-color.webp";
 import skinNormal from "../../assets/figure/figure-skin-normal.webp";
 import { asset, loadAll } from "../render/load.js";
+import { dyeShirt } from "../character/workshirt.js";
 import { BOXES } from "../layout.js";
 import { createGround } from "./ground.js";
 import { NAMES, createPose, nod } from "./pose.js";
@@ -16,7 +17,8 @@ export async function loadFigure(hands) {
   color.colorSpace = SRGBColorSpace; color.anisotropy = normal.anisotropy = 8;
   // The tube that stood for his shirt, open at both ends.
   of("shirt").visible = false;
-  const linen = of("sleeves").material, shade = of("arms").material.onBeforeCompile; // now: later others put more on it, on mine as well
+  dyeShirt(object.getObjectByName("cloth").geometry);
+  const linen = of("shirt").material, shade = of("arms").material.onBeforeCompile; // now: later others put more on it, on mine as well
   // Every piece has its own colour and its own shade in the points; the linen gives the threads.
   const cloth = new MeshStandardMaterial({ map: linen.map, normalMap: linen.normalMap, vertexColors: true, roughness: 0.96, metalness: 0, side: DoubleSide });
   cloth.normalScale.set(0.55, -0.55);
