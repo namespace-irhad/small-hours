@@ -1,6 +1,8 @@
 import * as T from "three";
+import { clamp, smooth } from "../measure.js";
 import { instances } from "./marks.js";
 import { silvering } from "./silvering.js";
+import { impacts } from "./impacts.js";
 
 // The original bread, fruit and linen. The house owns these materials and
 // meshes. Only the transforms on the new instances are used during a trip.
@@ -204,6 +206,8 @@ function memory(k, root, g, food) {
 
 export function cargo(kit, root, g, room) {
   const food = new Map(), shadow = shade(kit), pool = [];
+  const scatter = impacts(kit, root, g);
+  const axis = new T.Vector3(), pivot = new T.Vector3(), q = new T.Quaternion();
   for (const it of [...g.items, g.crumb]) {
     let o;
     if (make[it.cargo]) {
@@ -220,17 +224,48 @@ export function cargo(kit, root, g, room) {
     const blob = flat(kit.mesh(root, new T.PlaneGeometry(1, 1), shadow, 0, 0, 0, false));
     const [x, , z] = it.size ?? [.013, .01, .013];
     blob.scale.set(x * 1.55, z * 1.55, 1);
-    pool.push({ it, blob, o });
+    pool.push({ it, blob, o, turn: new T.Quaternion(), previous: null });
+  }
+  // Rotate around the centre, not around a point on the floor. The apple
+  // rolls one revolution per circumference. The long finds tip with the arc
+  // and lie flat before contact. Their yaw stays common to both players.
+  function fly(piece) {
+    const { it, o, turn, previous } = piece;
+    const [w, h, d] = it.size ?? [.013, .012, .013];
+    const speed = Math.hypot(it.vx, it.vz), half = h * .5;
+    let up = half;
+    if (it.name === "apple") {
+      const r = (w + d) * .25;
+      if (previous) {
+        const dx = it.x - previous.x, dz = it.z - previous.z;
+        const angle = Math.hypot(dx, dz) / r;
+        if (angle > 0) turn.premultiply(q.setFromAxisAngle(axis.set(dz, 0, -dx).normalize(), angle));
+      } else piece.previous = new T.Vector3();
+      piece.previous.set(it.x, it.y, it.z);
+      o.quaternion.premultiply(q.identity().slerp(turn, smooth(.045, .21, speed)));
+      const y = pivot.set(0, 1, 0).applyQuaternion(o.quaternion).y;
+      up = Math.sqrt(half * half * y * y + r * r * (1 - y * y));
+    } else if (speed > .01) {
+      const above = it.y - g.space.ground(it.x, it.y + .001, it.z, .012);
+      const below = g.space.roof(it, .019) - h;
+      const tip = Math.atan2(it.vy, speed) * .44 * clamp(Math.min(above, below) / Math.max(w, d));
+      o.quaternion.premultiply(q.setFromAxisAngle(axis.set(-it.vz, 0, it.vx).normalize(), tip));
+    }
+    o.position.y += up;
+    if (it !== g.crumb) o.position.sub(pivot.set(0, half, 0).applyQuaternion(o.quaternion));
   }
   function update() {
-    const now = g.night.clock;
-    for (const { it, o, blob } of pool) {
+    scatter();
+    for (const piece of pool) {
+      const { it, o, blob } = piece;
       const home = it === g.crumb ? false : !it.away && !it.bagged && !it.inHand && !it.flying;
       o.visible = home || it.inHand || it.flying;
       blob.visible = home;
       if (home || it.flying) {
-        o.position.set(it.x, it.y + (it === g.crumb ? .006 : 0), it.z);
-        o.rotation.set(it.flying ? now * 9 : 0, it.turn ?? 0, it.flying ? now * 5 : 0);
+        o.position.set(it.x, it.y, it.z);
+        o.rotation.set(0, it.turn ?? 0, 0);
+        if (it.flying) fly(piece);
+        else if (piece.previous) { piece.previous = null; piece.turn.identity(); }
         o.scale.setScalar(1);
       }
       if (home) {

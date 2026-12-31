@@ -64,6 +64,8 @@ Hearth is the sole owner of the catalog, prices, inventory, equipment and sale h
 
 Equipment IDs are `felt_wraps` (lower footfall noise), `false_bottom` (protect one small item on capture), `spool` (open a traversal shortcut). Food remains separate, measured in mouthfuls. `loot` events are tentative. **Credit only `outcome.extracted`**, once per local run. This array holds `{ id, itemId, quantity: 1 }` entries. A capture with a false bottom can recover a single eligible item, explicitly marked in `outcome.protectedId`. Dawn or abandoning a trip banks nothing. No local stash, gear, sold IDs or money are written to the original house save.
 
+The first one-space valuable in sack order is fastened. Unpacking that one frees the spring for the next eligible find. A throw spends a crumb, then a meal or an unsecured trade item. A moving valuable keeps its claim until it lands. As with unpacking, listen for `release` with the same ID and `at` on the first still frame. The host can continue to own each flight. `bounce` and `roll` are sounds in `game.events`. Loud contacts use ordinary `noise` events. No new transport messages are necessary.
+
 ## Simulation
 
 `src/adventures/index.js` exports `destinations` (an array of `{ id, title, description }`) and `createAdventure({ id, seed, state, progression, actorId, world, onEvent })`. IDs are exactly `"house"`, `"cellar"`, `"attic"`. The pure factory requires no DOM or storage. With `"house"` it is an inert handoff, never a second copy of the Blood rules. Unknown IDs are rejected. For QA use the built page with `?adventure=cellar&seed=137` or `?adventure=attic&seed=137`. Preserve `?test&manual` for scripted checks.

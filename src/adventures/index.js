@@ -8,11 +8,12 @@ import { makeSpace } from "./space.js";
 import { traveller, walk } from "./walk.js";
 import {
   cancelAct, dropSack, entry, equipmentIds, handleSack, liftSack, makeItems, memoryIds,
-  nearby, reachFor, toss, tradeIds, unpack, within,
+  nearby, reachFor, toss, tradeIds, tucked, unpack, within,
 } from "./sack.js";
 import { exchange } from "./exchange.js";
 import { makeTrace } from "./trace.js";
 import { makeHollow, PIN } from "./hollow.js";
+import { throwing } from "./flight.js";
 
 export const destinations = Object.freeze([
   { id: "house", title: "The House", description: "One sleeps beside the fire. The other carries a lantern." },
@@ -43,13 +44,15 @@ function trip(id, seed, previous, progression) {
   };
   game.player.pitch = level.pitch;
   game.footing = game.space.footing;
+  game.thrower = throwing(game);
   game.player.motionLoad = game.gear.size * 0.03;
   game.threat = sea ? makeTrace(game) : makeHollow(game);
   game.sound = (type, at, loud, surface, name) => {
     const e = { type, ...here(at), loud, surface: surface ?? game.space.surface(at), name };
     game.events.push(e);
     game.threat.hear(e);
-    if (type === "bounce" || type === "sack" || ((type === "land" || type === "step") && loud >= 0.22))
+    if (type === "bounce" || type === "sack" || (type === "roll" && loud > .075) ||
+        ((type === "land" || type === "step") && loud >= 0.22))
       game.publish("noise", { ...here(at), loud: clamp(loud), surface: e.surface });
   };
   return { game, state };
@@ -61,10 +64,17 @@ function intent(g) {
   if (p.climbing || !p.grounded || p.act || p.purse.looking) return null;
   if (g.pinned > 0) return { action: "drop" };
   if (!g.body.hasSack && within(g, g.body.sack, 0.16, 0.04, false)) return { action: "lift" };
+  // At the sill an item can be lying right between his shoes. Looking
+  // down at it means pick it up. Looking into the passage means go home.
+  const under = nearby(g);
+  if (under && p.pitch < -.59) {
+    g.near = under;
+    return { action: "take", item: under };
+  }
   for (const e of g.level.exits) {
     if (flat(e, p) <= e.width * 0.5 && Math.abs(p.y - e.y) < 0.072) return { action: "return", name: e.name };
   }
-  g.near = nearby(g);
+  g.near = under;
   if (g.near) return { action: "take", item: g.near };
   for (const c of g.level.controls) {
     if (c.action === "tie" && g.level.shortcut.active) continue;
@@ -134,8 +144,7 @@ export function createAdventure({ id, seed = 1, state: prior, progression, actor
     const bag = result === "home" && g.body.hasSack ? p.bag : [];
     const food = bag.reduce((n, i) => n + i.feeds, 0);
     const clues = bag.filter((i) => i.memory).map((i) => i.cargo);
-    const protectedItem = result === "caught" && g.gear.has("false_bottom") &&
-      [...p.bag, ...g.body.left].find((i) => i.trade && i.room === 1 && shared.owns(i));
+    const protectedItem = result === "caught" && tucked(g, shared.owns);
     const extracted = protectedItem ? [entry(protectedItem)] : bag.filter((i) => i.trade && shared.owns(i)).map(entry);
     state.nights++;
     state.food += food;

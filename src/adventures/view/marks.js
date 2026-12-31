@@ -42,6 +42,7 @@ export function impressions(k, parent, n, fragmentShader) {
   }));
   const ink = instances(k, parent, floor, m, n);
   return {
+    cloud: ink.cloud,
     start: ink.start,
     stamp(x, y, z, w, d, yaw, a, b, c, e) {
       if (ink.cloud.count < n) data.setXYZW(ink.cloud.count, a, b, c, e);

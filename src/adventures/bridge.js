@@ -3,6 +3,7 @@
 // belong to play.js. Neither this page nor a remote event can settle a sale.
 import { createAdventure, destinations } from "./index.js";
 import { clamp } from "./measure.js";
+import { tucked } from "./sack.js";
 import { handbills } from "./view/handbills.js";
 import { makeView } from "./view/main.js";
 import { soundscape } from "./sound.js";
@@ -19,10 +20,18 @@ const save = (value) => { try { localStorage.setItem(key, JSON.stringify(value))
 const idle = { x: 0, z: 0, run: false, low: false, hold: false, take: false, toss: false, drop: false,
   look: false, use: 0, handX: 0, handY: 0, over: -1 };
 
+const labels = { brass_key: "bent key", red_thread: "thread", mirror_shard: "glass", copper_wire: "wire",
+  silver_spoon: "spoon", tide_ring: "tide ring", sun_crumb: "warm light" };
+
 function words(g, open, bag) {
   if (g.mode !== "play" || g.player.act) return "";
   if (g.pinned) return "hold E";
-  if (open) return bag.over ? "E" : "";
+  if (open) {
+    if (g.player.purse.refused >= 0) return "no room";
+    const it = g.items[bag.pick];
+    if (!it || !it.bagged) return "";
+    return (tucked(g) === it ? "E   untuck " : "E   set down ") + (labels[it.cargo] ?? it.cargo);
+  }
   if (g.player.purse.refused >= 0) return "Tab";
   const target = g.intent;
   if (!target) return "";

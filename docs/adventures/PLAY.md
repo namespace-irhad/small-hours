@@ -10,6 +10,10 @@ Use Node 24 and the repository lockfile. Run `npm ci`, then `npm run build`. Ope
 
 WASD or arrows move. The mouse turns the view. Hold Shift to run or Space to crouch. Press against a low lip to climb. E takes a reachable item, operates a mechanism or returns through a lit arch. Wait for the hand to finish stowing a find. Tab opens the actual sack. Reach with the mouse and press E to put an item down. A click throws a crumb. Hold E away from a pickup to shed weight. Escape pauses using the familiar slats.
 
+Use the sack on open ground. It needs headroom to open and space beside it for the object you want to put down. Close it and look down to pick the item back up, even on a doorstep. Lift your eyes to leave. A companion can take a loose valuable. Only the thief who gets out with it can sell it.
+
+Look at the far lip of the sack if you brought gear. A brass spring glows for the first small valuable in the false bottom. To give that place to the next small find, reach for the fastened one, untuck it with E and pick it up again. The coil of red thread pays out when the crossing opens. A folded pad goes with felt wraps.
+
 ## The Standing Sea
 
 The far wedding band frames the smaller ring. The white dry bank holds a light load. Wet salt records where you stand. Look back for your prints and listen for a second set of footsteps. Crystals rise before the split arrives. A little over six seconds in the same patch is too long. Step onto the striped iron to cut the old trail, take the high timber walk or use the sluice to wash away the tracks.
@@ -27,6 +31,10 @@ Bring the ring home and come back on another night. The cable drum by the end of
 The bright lip around a shadow means a path back to the Hollow. The red handle on the left opens a shutter at the start. Cross the middle to the three black steps. On the anvil, turn right and climb toward the pouring lip. Lean over the spoon to take the still-warm crumb.
 
 The casting goes out. Look back at the extra length of dark under the hoist. Set the lamp on the left side of the anvil to sever it. A friend can also hold a control. A second way back leads down the outer treads to the east arch. If a dent pins you, hold E to slip out of the sack. Get into the light before the next blow.
+
+Try turning the pressure around. At the edge of the first shadow, throw a crumb straight down the lane. Listen for it to strike the ash. The Hollow can follow a bounce or a rolling apple along a connected shadow. A shutter or lamp can cut the sound off from it. Once a blow is raised, step away from its mark.
+
+You have three loose crumbs. After the third click, a throw costs a meal or, with no food left, a valuable. It rolls or bounces until it comes to rest. Retrieve it before leaving. The secured find and the memories stay inside.
 
 From the spoon, take the far end of the grating for a close look at the cracked mirror. Go down the four treads. There is room to crouch through the flue between the tall stack and the outer wall. The apple on the far side is now in shadow. Listen for the pressure building as you head out past the oven. Sprint away from the mark once the Hollow commits to a blow.
 
@@ -46,6 +54,7 @@ The ten-minute night runs on simulation time. Only a successful return banks foo
 - `node tests/adventures/built.cjs live` opens the built page with no query. It checks the normal title, pointer lock, both trips from the burrow and the return arches on the game's ordinary frame loop. It prints input event delay and time to the first observed simulation movement. Neither includes scanout time.
 - `node tests/adventures/built.cjs doors` drives real keyboard and mouse events from the original title in a fresh Chromium context. It checks both trips, the house record and the return to a changed location.
 - `node tests/adventures/built.cjs mistakes` tests the torn sack, recovery and a failed escape, followed by an external clock handoff.
+- `node tests/adventures/built.cjs cargo` uses the public departure equipment option, unpacks and recovers wax, finds the low thread route, draws the Hollow with a thrown crumb and brings a meal home.
 - `node tests/adventures/built.cjs cellar` and `node tests/adventures/built.cjs attic` exercise the direct starts and the new route on a second trip to each place. Append `?adventure=cellar&seed=137` or `?adventure=attic&seed=137` to the built page URL for the same starting layout on a fresh profile.
 
 Browser checks need Playwright for Node and Chromium. Neither is a game dependency. Expose an existing Playwright via `NODE_PATH`, if necessary. Set `CHROMIUM` to an executable path to use an installed browser, `WIDTH` and `HEIGHT` for viewport size and `SWIFTSHADER=1` for a software WebGL check on a trusted local build. The test opens only a loopback server. Outside the plain `live` launch the checks use the game's existing `?test&manual` clock, advancing `live` between selected `step` pictures. They sample gameplay without teleporting or granting items. `CAPTURE_DIR` writes optional JPEG samples outside the source tree. Software render times do not predict GPU frame rate.

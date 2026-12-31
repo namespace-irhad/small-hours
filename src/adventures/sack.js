@@ -3,6 +3,7 @@
 // The tide ring and crumb of sun are memories. They can never be sold.
 import { FOOD } from "../layout.js";
 import { STEP, THIEF, clamp, distance, flat, here, pt } from "./measure.js";
+import { beside, clearOfGoods, outline, shed, site, supported } from "./setdown.js";
 
 const forms = {
   brass_key: ["key", 22 / 120, 0.14],
@@ -20,6 +21,14 @@ export const tradeIds = Object.keys(forms).filter((name) => !memoryIds.includes(
 const capacity = 21;
 const far = (it) => Math.max(it.size[0], it.size[2]) * 0.32;
 export const entry = (it) => ({ id: it.id, itemId: it.cargo, quantity: 1 });
+
+// The first small find under the spring. Set it down to free the clip
+// for the next one. The picture and the receipt must agree about which.
+export function tucked(g, owns) {
+  if (!g.gear.has("false_bottom")) return null;
+  const pocket = g.body.hasSack ? g.player.bag : g.body.left;
+  return pocket.find((it) => it.trade && it.room === 1 && (!owns || owns(it))) ?? null;
+}
 
 export function makeItems(level, previous) {
   const items = [];
@@ -69,7 +78,10 @@ export function loseClaim(g, it) {
   if (g.player.act?.item === it) g.player.act = null;
   if (it.bagged) takeOut(g, it);
   const left = g.body.left.indexOf(it);
-  if (left !== -1) g.body.left.splice(left, 1);
+  if (left !== -1) {
+    g.body.left.splice(left, 1);
+    g.body.inside = g.body.left.reduce((n, it) => n + it.room, 0) / capacity;
+  }
   it.away = true;
   it.inHand = it.flying = false;
 }
@@ -101,23 +113,6 @@ export function nearby(g) {
   return best;
 }
 
-// Look either side of the player, then at his feet. Keep the weight and
-// the model together. A dropped sack must be retrievable even on a stair.
-function beside(g, radius, height, unpacking = false) {
-  const p = g.player;
-  // Lay a chosen item in sight, just off the open mouth of the bag.
-  // A shed sack goes beside him so his path out remains clear.
-  const slots = unpacking ? [-0.93, 0.93, -1.38, 1.38, 0, Math.PI] : [-1.55, 1.55, 0, Math.PI];
-  for (const offset of slots) {
-    const x = p.x - Math.sin(p.yaw + offset) * (0.061 + radius);
-    const z = p.z - Math.cos(p.yaw + offset) * (0.061 + radius);
-    const y = g.space.ground(x, p.y + 0.023, z);
-    if (Math.abs(y - p.y) < 0.025 && !g.space.hit(x, y, z, height, radius, 0.001) &&
-        g.space.clear(pt(p.x, p.y + 0.05, p.z), pt(x, y + 0.05, z), 0.013)) return pt(x, y, z);
-  }
-  return here(p);
-}
-
 export function dropSack(g) {
   const { player: p, body: b } = g;
   if (!b.hasSack || p.climbing || !p.grounded) return false;
@@ -126,9 +121,10 @@ export function dropSack(g) {
   b.inside = p.purse.filled;
   b.left = p.bag.splice(0);
   b.slip = 0.001;
-  Object.assign(b.sack, beside(g, 0.04, 0.082));
+  Object.assign(b.sack, shed(g));
   p.purse.looking = false;
   g.keep.open = 0;
+  g.keep.laid = null;
   weigh(g);
   g.sound("sack", b.sack, 0.3);
   return true;
@@ -166,54 +162,35 @@ export function reachFor(g, it) {
 
 export function unpack(g, index) {
   const it = g.items[index];
-  if (!it || !g.player.bag.includes(it)) return;
-  act(g, "out", it, beside(g, 0.023, it.size[1], true), 1.15 + it.weight * 0.9);
+  if (!it || !g.player.bag.includes(it) || !g.keep.laid) return;
+  const at = beside(g, it, g.keep.laid);
+  if (!at) return crowded(g, it);
+  act(g, "out", it, at, 1.15 + it.weight * 0.9);
+}
+
+function crowded(g, it) {
+  const purse = g.player.purse;
+  purse.refused = g.items.indexOf(it);
+  purse.shown = .98;
+  g.sound("refuse", g.player, .044);
 }
 
 export function toss(g) {
   if (!g.body.hasSack || g.crumb.flying) return;
   // As at home the three crumbs go first. Never throw away a memory by
-  // mistake. The next object is the least valuable mouthful of food.
+  // mistake. A small find secured under the spring also stays put.
+  const safe = tucked(g);
   const it = g.body.crumbs > 0 ? g.crumb :
-    g.player.bag.filter((i) => !i.memory).sort((a, b) => (a.trade - b.trade) || a.feeds - b.feeds || a.weight - b.weight)[0];
+    g.player.bag.filter((i) => !i.memory && i !== safe)
+      .sort((a, b) => (a.trade - b.trade) || a.feeds - b.feeds || a.weight - b.weight)[0];
   if (!it) return;
   act(g, "throw", it, here(g.player), 0.95 * (1 + it.weight));
   g.sound("rummage", g.player, 0.03);
 }
 
-function launch(g, it) {
-  const p = g.player, v = it.name === "spoon" ? 3.6 : 3 / (1 + 4.5 * it.weight);
-  const pitch = clamp(p.pitch + 0.28, -1.2, 1.2);
-  const dx = -Math.sin(p.yaw), dz = -Math.cos(p.yaw);
-  const from = pt(p.x, p.y + 0.163 - g.body.low * 0.085, p.z);
-  const out = pt(p.x + dx * 0.078 - dz * 0.03, from.y, p.z + dz * 0.078 + dx * 0.03);
-  Object.assign(it, g.space.clear(from, out, 0.01) ? out : from, {
-    vx: dx * v * Math.cos(pitch), vy: v * Math.sin(pitch), vz: dz * v * Math.cos(pitch),
-    flying: true, inHand: false, asleep: false,
-  });
-  g.sound("throw", p, 0.025);
-}
-
 function land(g, it, at) {
   Object.assign(it, at, { flying: false, inHand: false, asleep: true, vx: 0, vy: 0, vz: 0 });
   if (it.trade) g.publish("release", { ...entry(it), at: here(it) });
-}
-
-function fly(g, it) {
-  const space = g.space;
-  it.vy -= 9.8 * STEP;
-  const x = it.x + it.vx * STEP, z = it.z + it.vz * STEP;
-  if (!space.hit(x, it.y, it.z, 0.014, 0.012, 0.002)) it.x = x;
-  else it.vx *= -0.25;
-  if (!space.hit(it.x, it.y, z, 0.014, 0.012, 0.002)) it.z = z;
-  else it.vz *= -0.25;
-  const y = it.y + it.vy * STEP;
-  const floor = space.ground(it.x, it.y + 0.002, it.z, 0.01);
-  if (y <= floor) {
-    g.sound("bounce", pt(it.x, floor, it.z), clamp(0.07 + Math.abs(it.vy) * (0.05 + it.weight)), space.surface(pt(it.x, floor, it.z)), it.name);
-    land(g, it, pt(it.x, floor, it.z));
-  } else if (it.vy > 0 && space.hit(it.x, y, it.z, 0.015, 0.011, 0.001)) it.vy *= -0.3;
-  else it.y = y;
 }
 
 export function cancelAct(g) {
@@ -230,10 +207,16 @@ export function handleSack(g, input) {
   const { player: p, body: b } = g, a = p.act, purse = p.purse;
   if (b.slip > 0 && (b.slip += STEP / 0.34) >= 1) b.slip = 0;
   if ((purse.shown = Math.max(0, purse.shown - STEP)) === 0) purse.refused = -1;
-  purse.looking = !!(input.look && b.hasSack && p.grounded && !p.climbing && (!a || a.kind === "out"));
+  const asking = input.look && b.hasSack && p.grounded && !p.climbing && (!a || a.kind === "out");
+  if (asking && !g.keep.requested) {
+    g.keep.laid = site(g, input.yaw);
+    if (g.keep.laid) purse.refused = -1;
+  }
+  g.keep.requested = asking;
+  purse.looking = !!(asking && g.keep.laid);
   g.keep.open = clamp(g.keep.open + STEP * (purse.looking ? 2.2 : -3));
-  if (g.crumb.flying) fly(g, g.crumb);
-  for (const it of g.items) if (it.flying) fly(g, it);
+  if (!g.keep.open) g.keep.laid = null;
+  g.thrower.step(land);
   if (!a) return;
   const was = a.t, t = a.t = clamp(a.t + STEP / a.time);
   const it = a.item;
@@ -254,14 +237,27 @@ export function handleSack(g, input) {
     }
   } else if (a.kind === "out") {
     if (was < 0.3 && t >= 0.3) { takeOut(g, it); it.inHand = true; }
-    if (was < 0.86 && t >= 0.86) land(g, it, a.from);
+    if (was < 0.86 && t >= 0.86) {
+      // A companion could have put a second object in that spot or tied
+      // the gangway while his hand was still moving. Keep the original.
+      const shape = outline(it);
+      if (!supported(g, shape, a.from) || !clearOfGoods(g, it, shape, a.from)) {
+        cancelAct(g);
+        return crowded(g, it);
+      }
+      land(g, it, a.from);
+      g.sound("place", it, .017 + it.clink * .37, g.space.surface(it), it.name);
+    }
   } else if (a.kind === "throw") {
     if (was < 0.45 && t >= 0.45) {
       if (it === g.crumb) b.crumbs--;
       else takeOut(g, it);
       it.inHand = true;
     }
-    if (was < 0.8 && t >= 0.8) launch(g, it);
+    if (was < 0.8 && t >= 0.8 && !g.thrower.launch(it)) {
+      cancelAct(g);
+      return g.sound("refuse", p, .042);
+    }
   }
   if (t >= 1) p.act = null;
 }

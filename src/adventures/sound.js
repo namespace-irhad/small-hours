@@ -125,12 +125,23 @@ export function score(ctx, run, volume) {
           knock(e, v, f * 1.3, .24, { after: .026, hiss: true });
         }
         if (s === "rail" || s === "metal") knock(e, v * .36, f, .38);
-        if (e.type === "bounce") knock(e, v * .72, .89 * f, .15, { after: .091, hiss: true });
+        if (e.type === "bounce") {
+          knock(e, v * .72, .89 * f, .15, { after: .091, hiss: true });
+          if (e.name === "spoon") bell(e, 972, v * (s === "cloth" ? .21 : .66));
+        }
         if (e.type === "step" || e.type === "land") clink(e);
         break;
       }
+      case "roll":
+        knock(e, v * .69, 416, .34, { hiss: true, rise: .046 });
+        knock(e, v * .54, 198, .14, { end: 106 });
+        break;
       case "gasp": case "sack": case "rummage": case "stow": case "throw":
         knock(e, v * 1.6, e.type === "sack" ? 244 : 930, .38, { hiss: true, rise: .037 });
+        break;
+      case "place":
+        knock(e, v, f, .11, { hiss: true });
+        if (["key", "spoon", "ring", "watch", "thimble"].includes(e.name)) bell(e, f * 1.41, v * .45);
         break;
       case "take":
         if (["ring", "marble", "spoon", "key", "thimble", "watch"].includes(e.name)) bell(e, sea ? 957 : 724, v * .79);

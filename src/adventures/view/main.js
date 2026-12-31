@@ -72,7 +72,7 @@ export function makeView(state, run) {
   const signs = danger(kit, scene, g);
   const air = motes(kit, scene, g);
   const load = cargo(kit, scene, g, room);
-  const bag = travellingBag(scene, state, g, load.food);
+  const bag = travellingBag(kit, scene, state, g, load.food);
   const film = glass(renderer, scene, camera, g, kit.map);
   scene.add(hands.object, title.near);
   camera.layers.enableAll();

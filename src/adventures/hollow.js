@@ -18,11 +18,11 @@ export function makeHollow(g) {
     kind: "hollow", ways, head: ways.origin(), active: false, marking: false, dents: [],
     strike: null, near: Infinity, connected: false, wake: 0, radius: 0.194,
     hear(event) {
-      if (event.type === "bounce" || event.type === "sack" || event.type === "other") {
+      if (event.type === "bounce" || event.type === "sack" || event.type === "other" || event.type === "roll") {
         const at = ways.closest(event);
         if (at && event.loud > 0.075) { call = at; heardAt = g.tick; }
       }
-      if (["step", "land", "climb", "gasp", "take"].includes(event.type))
+      if (["step", "land", "climb", "gasp", "take", "place"].includes(event.type))
         echo = Math.max(echo, event.loud);
     },
     update() {
