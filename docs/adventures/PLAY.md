@@ -8,7 +8,7 @@ Use Node 24 and the repository lockfile. Run `npm ci`, then `npm run build`. Ope
 2. Walk straight toward the small opening below the title. Two enamel seals hang below the old key marks, linked with a red thread. Stop just short of the opening. Face the blue window on the left or the spoon on the right. The title of the place appears at your feet. Press E.
 3. Walk straight through the gap to play the original house. You can leave for the other places only with the empty sack. In the combined game, Hearth can take over these departures.
 
-WASD or arrows move. The mouse turns the view. Hold Shift to run or Space to crouch. Press against a low lip to climb. E takes a reachable item, operates a mechanism or returns through a lit arch. Wait for the hand to finish stowing a find. Tab opens the actual sack. Reach with the mouse and press E to put an item down. A click throws a crumb. Hold E away from a pickup to shed weight. Escape pauses using the familiar slats.
+WASD or arrows move. The mouse turns the view. Hold Shift to run or Space to crouch. Press against a low lip to climb. E takes a reachable item, operates a mechanism or returns through a lit arch. Wait for the hand to finish stowing a find. Tab opens the actual sack. Reach with the mouse and click or press E to put an item down. With the sack closed, a click throws a crumb. Hold E away from a pickup to shed weight. Escape pauses using the familiar slats.
 
 Use the sack on open ground. It needs headroom to open and space beside it for the object you want to put down. Close it and look down to pick the item back up, even on a doorstep. Lift your eyes to leave. A companion can take a loose valuable. Only the thief who gets out with it can sell it.
 
@@ -37,6 +37,8 @@ Bring the ring home and come back on another night. The cable drum by the end of
 ## The Noon Foundry
 
 The bright lip around a shadow means a path back to the Hollow. The red handle on the left opens a shutter at the start. Cross the middle to the three black steps. On the anvil, turn right and climb toward the pouring lip. Lean over the spoon to take the still-warm crumb.
+
+Look at the two little glasses on the lowest stair. Each line of moving dents is a way through for the Hollow. A little sun in the glass means you have cut that path. Listen for the answering note from the stair. When the last light is running down, a line of gold teeth starts moving on the cold rim. Hold E at a control to keep winding it.
 
 The casting goes out. Look back at the extra length of dark under the hoist. Set the lamp on the left side of the anvil to sever it. A friend can also hold a control. A second way back leads down the outer treads to the east arch. If a dent pins you, hold E to slip out of the sack. Get into the light before the next blow.
 

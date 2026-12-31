@@ -110,7 +110,8 @@ export function block(k, root, b) {
     if (b.name.endsWith("-tread")) {
       k.box(o, m.brass, 0, h - .029, d / 2, w - .072, .006, .005);
       for (let j = -2; j <= 2; j++) {
-        const a = k.group(o, .083 * j, h - .088, d / 2);
+        if (b.name === "first-tread" && Math.abs(j) < 2) continue;
+        const a = k.group(o, (b.name === "first-tread" ? .113 : .083) * j, h - .088, d / 2);
         for (const s of [-1, 1]) k.box(a, m.copper, .009 * s, 0, 0, .004, .029, .003).rotation.z = .68 * s;
       }
     }

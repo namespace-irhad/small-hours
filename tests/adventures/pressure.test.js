@@ -1,10 +1,27 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createAdventure } from "../../src/adventures/index.js";
-import { onEdge, shadowWays } from "../../src/adventures/shadows.js";
+import { onEdge, shadowWays, shadedAt } from "../../src/adventures/shadows.js";
 import { reach } from "../../src/adventures/view/impression.js";
 import { RATE, flat, pt } from "../../src/adventures/measure.js";
 import { traveller } from "./route.js";
+
+test("both sight glasses predict the last safe tick when the shutter and lamp overlap", () => {
+  for (const changed of [false,true]) for (const late of ["wick","iris"]) {
+    const first = late === "wick" ? "iris" : "wick";
+    const timers = { [first]:3*RATE, [late]:7*RATE };
+    const g = { changed, until: name => timers[name] };
+    const w = shadowWays(), expiration = shadedAt(g);
+    const centre = pt(0,0,.83), detour = pt(1.65,0,.46);
+    for (const tick of [3*RATE-1,3*RATE,7*RATE-1,7*RATE]) {
+      w.change(changed,tick<timers.iris,tick<timers.wick);
+      assert.equal(!!w.closest(centre),tick>=expiration);
+      assert.equal(!!w.closest(detour),changed && tick>=expiration);
+      for (const e of w.list) if (e.control)
+        assert.equal(e.live,tick>=shadedAt(g,e.control));
+    }
+  }
+});
 
 test("the ash moves once along each live length, meeting round the far side of a loop", () => {
   const w = shadowWays();

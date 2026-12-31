@@ -4,6 +4,8 @@
 import * as T from "three";
 import { RATE, clamp, random, remaining } from "../measure.js";
 import { brine } from "../places/sea.js";
+import { bearings } from "../places/foundry.js";
+import { shadedAt } from "../shadows.js";
 import { waterfront, tideImage, flood } from "./tide.js";
 
 function weather(n, bounds) {
@@ -208,6 +210,13 @@ const soot = `
   totalEmissiveRadiance += vec3(.016,.045,.094) * cold * grit * (1. - .67 * join);
   float rimCold = (1. - smoothstep(.011,.094,abs(field.g - .49))) * (1. - live);
   totalEmissiveRadiance += vec3(.048,.13,.197) * rimCold * (.23 + .76 * coal);
+  // On the last turns of the ratchet, the edges pull up into little
+  // teeth. Save the continuous red-hot wire for a real connection.
+  if (ratchet.x > 0. && vWay.x < ratchet.y) {
+    float teeth = smoothstep(.41,.85,cos(87.*(vWay.x + vWay.z) + .81*stone.g));
+    float rim = (1.-smoothstep(.023,.16,abs(field.g-.535))) * (1.-live);
+    totalEmissiveRadiance += vec3(1.51,.86,.181)*teeth*rim*(.45+coal)*ratchet.x;
+  }
   // A split beam crosses both tracks. The two hot stripes and a pale
   // landing spot show which lengths of shade have actually been cut.
   float slats = .65 + .35 * cos(81. * yard.x + 29. * yard.y + .31 * fine.r);
@@ -231,14 +240,14 @@ export function makeFloor(kit, root, g) {
   world.magFilter = T.LinearFilter;
   world.generateMipmaps = true;
   world.needsUpdate = true;
-  const at = { value: 0 }, tide = { value: 0 };
+  const at = { value: 0 }, tide = { value: 0 }, ratchet = { value: new T.Vector2() };
   const tap = { value: new T.Vector3() }, weight = { value: new T.Vector3() };
   const wheel = sea && g.level.controls.find((c) => c.action === "wash");
   const m = kit.own(new T.MeshStandardMaterial({ metalness: sea ? 0.07 : 0.26, roughness: 0.8 }));
   m.customProgramCacheKey = () => sea ? "salt-bed" : "ash-yard";
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, {
-      pits: { value: kit.map }, site: { value: world }, t: at, tide, tap, weight,
+      pits: { value: kit.map }, site: { value: world }, t: at, tide, tap, weight, ratchet,
       span: { value: new T.Vector2(bounds.x, bounds.z) },
       houses: { value: sea ? waterfront(kit) : null }, flood: sea ? flood(kit) : { value: null },
     });
@@ -252,7 +261,7 @@ export function makeFloor(kit, root, g) {
         uniform float t, tide;
         uniform vec2 span;
         uniform vec3 weight;
-        ${sea ? "uniform sampler2D houses; uniform vec3 tap;" + tideImage : ""}`)
+        ${sea ? "uniform sampler2D houses; uniform vec3 tap;" + tideImage : "uniform vec2 ratchet;"}`)
       .replace("#include <color_fragment>", `#include <color_fragment>
         vec4 field = texture2D(site, .5 + .5 * vWay.xz / span);
         vec4 stone = texture2D(pits, vWay.xz * .86);
@@ -289,6 +298,12 @@ export function makeFloor(kit, root, g) {
     } else {
       const h = g.threat, at = h.strike ?? h.head;
       weight.value.set(at.x, at.z, h.wake);
+      const left = (shadedAt(g)-g.tick)/RATE;
+      // Before the theft, the far eastern strip is isolated whatever
+      // the shutter does. The space between these two lanes is bare.
+      const limit = g.changed ? bounds.x+1 : (bearings.east[0]+bearings.north[0])*.5;
+      const heat = left > 0 && left < 2 ? (1-left*.5)*(.81+.19*Math.cos(12.566*left)) : 0;
+      ratchet.value.set(heat,limit);
     }
     if (field?.paint()) world.needsUpdate = true;
   }

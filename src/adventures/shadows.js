@@ -4,6 +4,17 @@
 import { clamp, mix } from "./measure.js";
 import { bearings, shades } from "./places/foundry.js";
 
+// The shutter and the lamp overlap on the near feed. Only the lamp
+// reaches the second one, which is bare floor until the spoon goes out.
+// Read both clocks so the ash can warn of a live path *before* the last
+// light dies, even if the two thieves are operating different controls.
+export function shadedAt(g, name) {
+  const wick = g.until("wick");
+  if (name === "wick") return g.changed ? wick : Infinity;
+  const first = Math.max(g.until("iris"), wick);
+  return name === "iris" || !g.changed ? first : wick;
+}
+
 function connect(list) {
   const n = Object.keys(bearings).length;
   const dist = Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => i === j ? 0 : Infinity));

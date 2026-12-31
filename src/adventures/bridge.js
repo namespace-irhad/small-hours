@@ -38,9 +38,9 @@ function words(g, open, bag) {
   switch (target.action) {
     case "lift": return "E   sack";
     case "return": return g.player.bag.length ? "E   home" : "E   leave empty";
-    case "wash": return "E   wash the salt";
-    case "lamp": return "E   set the lamp";
-    case "shutter": return "E   open the shutter";
+    case "wash": return g.open(target.name) ? "hold E   keep it flowing" : "E   wash the salt";
+    case "lamp": return g.open(target.name) ? "hold E   keep it lit" : "E   set the lamp";
+    case "shutter": return g.open(target.name) ? "hold E   keep it open" : "E   open the shutter";
     case "tie": return g.gear.has("spool") ? "E   tie the line" : "needs a spool";
     case "take": return "E";
     default: return "";

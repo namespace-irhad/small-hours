@@ -1,7 +1,7 @@
 import * as T from "three";
 import { warning } from "./print.js";
 import { thresholds } from "./threshold.js";
-import { remaining } from "../measure.js";
+import { RATE, clamp, remaining } from "../measure.js";
 import { webbing } from "./webbing.js";
 
 export const dimensions = ({ min: a, max: b }) => ({
@@ -67,11 +67,21 @@ function anchor(k, parent, b) {
     [x - .016, top - .11, z + .018]], .0022, 18);
 }
 
-function wheel(k, parent, base, action, c) {
-  const m = k.mat;
-  k.peg(parent, m.iron, 0, -.002, 0, .037, .005, 32);
-  const stem = k.peg(parent, m.brass, 0, base * .46, 0, .009, base, 18);
-  const arm = k.group(parent, 0, base, 0);
+function wheel(k, scenery, root, c) {
+  const m = k.mat, action = c.action, base = c.y - c.base;
+  const seat = k.group(scenery,c.x,c.base,c.z);
+  const moving = k.group(root,c.x,c.base,c.z);
+  // Leave the brass socket in the ground after a line has paid out.
+  const socket = k.group(seat);
+  if (action === "tie") socket.scale.y = .18;
+  k.turn(socket,m.iron,0,0,0,[[.037,-.001],[.037,.001],[.034,.003],[.026,.003],
+    [.022,.006],[.016,.006],[.014,.003],[0,.003]],24);
+  for (let i=0;i<6;i++) {
+    const a = i*Math.PI/3;
+    k.peg(socket,m.copper,.03*Math.cos(a),.0033,.03*Math.sin(a),.0026,.0016,6);
+  }
+  const stem = k.peg(action === "tie" ? moving : seat, m.brass, 0, base * .5, 0, .009, base, 18);
+  const arm = k.group(action === "lamp" ? seat : moving, 0, base, 0);
   if (action === "tie") {
     for (const h of [-.022, .002]) k.peg(arm, m.brass, 0, h, 0, .025, .006, 20);
     k.peg(arm, m.wood, 0, -.009, 0, .014, .028, 22);
@@ -80,12 +90,23 @@ function wheel(k, parent, base, action, c) {
     k.cord(arm, m.red, [[.018, -.011, .001], [.036, -.028, .013], [.04, -base + .006, .03],
       [.049, -base + .002, .063], [.028, -base + .002, .081]], .0023, 14);
   } else if (action === "lamp") {
-    k.peg(arm, m.black, 0, -.025, 0, .031, .031, 20, .029);
+    // Blackened oil reservoir and vented hat. A pull on this little
+    // lamp moves the one slung over the west press on its red cable.
+    k.turn(arm,m.black,0,0,0,[[.009,-.042],[.025,-.042],[.031,-.038],
+      [.031,-.017],[.027,-.012],[.018,-.008],[0,-.008]],25);
+    for (const y of [-.037,-.019,-.013])
+      k.ring(arm,m.copper,0,y,0,y === -.013 ? .028 : .031,.0016,26,5).rotation.x=Math.PI/2;
     k.peg(arm, m.brass, 0, .043, 0, .035, .016, 22, .011);
+    k.peg(arm, m.iron, 0, .033, 0, .034, .005, 22);
+    k.peg(arm, m.copper, 0, .052, 0, .012, .008, 18);
     k.ring(arm, m.iron, 0, .061, 0, .016, .003);
-    for (let i = 0; i < 4; i++)
-      k.peg(arm, m.brass, .024 * Math.cos(i * Math.PI / 2), .01, .024 * Math.sin(i * Math.PI / 2), .003, .054, 7);
-    k.peg(arm, m.wick, 0, 0, 0, .012, .027, 18);
+    for (let i=0;i<12;i++) {
+      const a = i*Math.PI/6;
+      k.box(arm,m.brass,.031*Math.cos(a),-.027,.031*Math.sin(a),.002,.013,.002).rotation.y=-a;
+      if (i%3===0) k.peg(arm,m.brass,.024*Math.cos(a),.01,.024*Math.sin(a),.003,.054,7);
+    }
+    k.peg(arm, m.wick, 0, -.005, 0, .018, .012, 18);
+    k.peg(arm,m.iron,0,.004,0,.008,.007,10);
   } else {
     k.ring(arm, m.red, 0, 0, 0, .054, .006, 33, 8).rotation.x = Math.PI * .5;
     for (let i = 0; i < 5; i++) {
@@ -96,20 +117,23 @@ function wheel(k, parent, base, action, c) {
     k.peg(arm, m.iron, .054, .019, 0, .0058, .036, 12);
     k.orb(arm, m.red, .054, .037, 0, .01, 12);
   }
-  k.batch(arm);
-  const flame = k.orb(parent, m.light, 0, base + .018, 0, action === "lamp" ? .017 : .007, 12);
+  if (action !== "lamp") k.batch(arm);
+  const flame = k.orb(moving, m.light, 0, base + .018, 0, action === "lamp" ? .012 : .007, 12);
   let turn = 0;
   return (g, dt) => {
     const on = action === "tie" ? g.level.shortcut.active : g.open(c.name);
-    turn += ((on ? 1 : 0) - turn) * (1 - Math.exp(-dt * 5));
     if (action === "tie") {
       arm.visible = stem.visible = !on;
       flame.position.y = on ? .009 : base + .018;
+    } else if (action !== "lamp") {
+      // Wind back up to the new charge without snapping three radians
+      // when another hand keeps the water or light running.
+      const wound = on ? .73 + 4.06 * remaining(g,c.name) : 0;
+      turn += clamp((wound-turn)*(1-Math.exp(-dt*9)),-dt*4,dt*10);
+      arm.rotation.y = turn;
     }
-    if (action !== "tie" && action !== "lamp")
-      arm.rotation.y = turn * (.73 + 4.06 * remaining(g, c.name));
     flame.visible = on || (action === "tie" && g.gear.has("spool"));
-    const ending = (g.until(c.name) - g.tick) / 120;
+    const ending = (g.until(c.name) - g.tick) / RATE;
     flame.scale.y = 1 + .21 * Math.sin(g.tick * .09) + (ending > 0 && ending < 2 ? .58 * Math.sin(g.tick * .17) : 0);
   };
 }
@@ -122,7 +146,7 @@ export function fixtures(k, scenery, root, g) {
     else if (b.kind === "deck") deck(k, scenery, b);
     else if (b.kind === "anchor" || b.kind === "bar") anchor(k, scenery, b);
   }
-  const mechanisms = level.controls.map((c) => wheel(k, k.group(root, c.x, c.base, c.z), c.y - c.base, c.action, c));
+  const mechanisms = level.controls.map((c) => wheel(k, scenery, root, c));
   return (dt) => {
     arches();
     bridge();

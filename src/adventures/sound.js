@@ -5,6 +5,7 @@ import { ways } from "../title/ways.js";
 import { DAWN, RATE, clamp, flat, random } from "./measure.js";
 import { cycle, drip, impact, presses, tin } from "./places/foundry.js";
 import { waterline } from "./places/sea.js";
+import { shadedAt } from "./shadows.js";
 import { answerAt, listening } from "./places/station.js";
 import { braid } from "./braid.js";
 
@@ -396,8 +397,19 @@ export function score(ctx, run, volume) {
     }
     previous = advance;
   }
-  let shut = null;
+  let shut = null, clear;
+  const step = { x:0, z:-.779 };
   function machinery(t) {
+    // The two glasses at the bottom step sing together only when
+    // the central lane is isolated. A shutter can open without that
+    // answering note once the press has a second path to the lane.
+    const light = shadedAt(g) > g.tick;
+    if (clear != null && light !== clear) {
+      knock(step,.124,865,.53,{ end:light ? 1298 : 273, rise:.086 });
+      if (light) bell(step,1298,.087);
+      else knock(step,.237,314,.74,{ rise:.19, hiss:true, q:1.4 });
+    }
+    clear = light;
     const closing = g.changed && !g.open("iris");
     if (shut === false && closing) {
       const after = (g.tick - g.changedAt) < RATE ? .774 : .34;

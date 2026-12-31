@@ -2,7 +2,8 @@
 // upper press can reach both lengths of shadow. The glass moves on cables.
 // ShadowWays still decides exactly where each of the two openings is.
 import * as T from "three";
-import { RATE, remaining } from "../measure.js";
+import { remaining } from "../measure.js";
+import { sights } from "./sights.js";
 
 const tau = Math.PI * 2;
 const face = (mesh) => { mesh.rotation.x = Math.PI / 2; return mesh; };
@@ -172,6 +173,7 @@ export function hoist(k, scenery, root, g) {
   const net = g.threat.ways.list;
   const cut = beam(k, root, net, "iris"), auxiliary = beam(k, root, net, "wick");
   const dial = aperture(k, scenery, root, g), drop = carriage(k, scenery, root, g);
+  const glasses = sights(k,scenery,root,g);
   const slot = new T.Vector3(-.885, 1.8, .221);
   k.peg(scenery, k.mat.iron, slot.x, slot.y, slot.z, .079, .069, 20);
   const pane = k.bare(0xffb440);
@@ -184,6 +186,7 @@ export function hoist(k, scenery, root, g) {
     open = a + ((open ?? a) - a) * Math.exp(-clock * 8.6);
     lower = b + ((lower ?? b) - b) * Math.exp(-clock * 7.3);
     dial(open);
+    glasses();
     const lamp = drop(lower);
     pane.color.setRGB(1.,.61,.19).multiplyScalar(.043 + 3.81 * open);
     cut(a ? slot : lamp, t, a ? remaining(g, "iris") : remaining(g, "wick"));
