@@ -180,17 +180,23 @@ export function routeTable(shop, source, coat) {
   b.rod([-0.201, 0.081, 0.088], [-0.135, 0.081, 0.097], 0.0045, tar, "paint", 0.002);
   b.rod([-0.188, 0.081, 0.09], [-0.177, 0.081, 0.091], 0.0046, brass);
   return (clock) => {
-    const { routes, focus, votes } = source();
+    const { routes, focus, votes, pull } = source();
     for (const { id, pins, gleam, lock, placed, clockwork } of markers) {
       if (lock) lock.visible = !routes.includes(id);
       gleam.visible = focus === id;
       clockwork(clock, !!lock?.visible, Number(gleam.visible || votes.a === id || votes.b === id));
       gleam.position.y = -0.002 + 0.0015 * Math.sin(clock * 3.1);
       for (let k = 0; k < 2; k++) {
-        const pin = pins[k], here = votes[k ? "b" : "a"] === id;
+        const pin = pins[k], who = k ? "b" : "a";
+        const tug = pull?.id === id && pull.from === who;
+        const here = votes[who] === id || tug;
         if (here && !pin.visible) placed[k] = clock;
         pin.visible = here;
-        if (here) pin.position.z = .026 * (1 - T.MathUtils.smoothstep(clock - placed[k], 0, .145));
+        if (here) {
+          const pulse = tug ? (.5 + .5 * Math.sin(clock * 14)) * (.5 + .5 * Math.cos(clock * 5)) : 0;
+          pin.position.z = .026 * (1 - T.MathUtils.smoothstep(clock - placed[k], 0, .145)) + .016 * pulse;
+          pin.material.emissiveIntensity = .47 + 2.15 * pulse;
+        }
       }
     }
   };

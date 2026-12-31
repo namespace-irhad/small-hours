@@ -69,6 +69,10 @@ async function supper(t) {
   assert.equal(theirs.meals, 0);
   assert.equal(theirs.stock.lining.some(Boolean), false);
   assert.equal((await b.home()).meals, 1);
+  assert.deepEqual(await b.read(() => {
+    const { self, other } = thief.hearth.model.line;
+    return [self.dust.id, self.dust.deep, other.dust.id, other.dust.deep];
+  }), ["house", false, "house", true]);
   console.log("Shared food goal, one meal for the carrier.");
   await a.aim(-1.466, .01);
   await a.down("w");

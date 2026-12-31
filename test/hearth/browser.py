@@ -206,15 +206,23 @@ def fittings(browser, options):
     p.draw("sold")
     assert p.get(echo)
     assert p.get("JSON.parse(localStorage['thief-hearth']).equippedIds") == ["felt_wraps"]
-    p.page.keyboard.press("i")
-    slot(4).click()
+    # Select the actual copper on its high shelf. Its owner can manage
+    # that piece immediately and put it in the wooden drawer.
+    p.walk(14, yaw=p.get("Math.atan2(m.eye.x-1.548, m.eye.z-4.306)"),
+           pitch=p.get("Math.atan2(.204,Math.hypot(m.eye.x-1.548,m.eye.z-4.306))"))
+    assert p.get("m.aim?.itemId === 'copper_wire' && m.aim.at === 4")
+    p.walk(1, "e")
+    assert slot(4).get_attribute("aria-pressed") == "true"
     button("pin").click()
+    slot(4).click(modifiers=["Shift"])
     p.page.keyboard.press("Escape")
     p.walk(12, yaw=-2.398, pitch=-.22)
     assert p.get("m.focus === 'drawer'")
     p.draw("cabinet", 3)
     assert p.get("s.hearth.object.getObjectByName('Sliding drawer').position.z > 0")
     assert p.get("s.hearth.object.getObjectByName('felt_wraps').visible")
+    assert p.get("s.hearth.object.getObjectByName('Under the lid').children.some(b => b.name === 'copper_wire' && b.count)")
+    assert p.get("s.hearth.object.getObjectByName('Across the mat').count > 0")
     p.walk(282, "w", 1.365, -.1)
     p.walk(22, yaw=.258, pitch=.17)
     assert p.get("m.focus === 'ferry'")
@@ -222,7 +230,7 @@ def fittings(browser, options):
     p.walk(179)
     assert p.get("m.ferry.a === 2 && m.ferry.elapsed > 2.9")
     p.draw("ferry")
-    assert p.get("m.profile.stock.lining[4].kept && m.profile.coins === 4")
+    assert p.get("m.profile.stock.drawer.some(s => s?.kept && s.itemId === 'copper_wire') && m.profile.coins === 4")
     p.walk(300, "w", -2.165)
     p.walk(22, yaw=-2.265, pitch=.17)
     assert p.get("m.focus === 'plan'")

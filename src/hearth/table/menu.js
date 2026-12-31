@@ -112,7 +112,7 @@ export function table({ state, model, clear, apply, withdraw, lining, speak, ret
     if (grab && state.title.mode === "play") canvas.requestPointerLock?.()?.catch?.(() => {});
   }
 
-  function open(station = "drawer") {
+  function open(station = "drawer", item) {
     if (station === "line" && !speak) return;
     if (state.title.mode !== "play" || model.mode === "title" ||
       (out() && !["lining", "line"].includes(station))) return;
@@ -128,6 +128,8 @@ export function table({ state, model, clear, apply, withdraw, lining, speak, ret
     }
     Object.assign(view, { station, sel: null, meal: false, receipt: null, trace: lastTrace(model.profile),
       panel: station === "chart" ? "book" : station === "bed" ? "gear" : station === "plan" ? "plan" : "piles" });
+    if (item?.fitting) Object.assign(view, { panel: "gear", fitting: item.fitting });
+    if (item?.itemId) view.sel = pick(model.profile.stock, item.from, item.at);
     draw();
   }
 

@@ -33,6 +33,7 @@ Use **I** to inspect your lining. During a heist the clock keeps running. Tab st
 * Press E at the round grille to sell a chosen quantity or buy a fitting. Pinned pieces cannot be sold or consumed as parts. Each sale earns stamped coins and a receipt. Choose between paying the full price and supplying two parts with a smaller fee. A meal from a successful food run is worth up to two coins toward a purchase. The last coin must always be paid.
 * Select the underlined use on a find to see the matching pattern before accepting a price. A stamped receipt shows what you were paid. Select a piece again for a new sale.
 * Choose two fittings by the bed. Felt wraps soften ordinary footfalls at a cost to running grip. A false bottom protects a single small find if caught. A climbing spool rigs a line at the kitchen table. Fittings stay yours.
+* You can also look straight at a displayed find or fitting in the cabinet. A little brass ring picks it out. Press **E** to open that piece. The drawer slides out as you approach, lifting the green cloth on two brass springs. Look for the red pins and the little brass beads along the edges of a stack.
 * Press Escape to return the pointer to the game. Each grid has a keyboard stop. Use Tab to choose a grid, arrow keys to find a piece or a place, then Enter to select it. **X** sends the selected stack to the other grid. **M** moves or swaps it at the focused stitch.
 
 ### A plan pinned up beside the chalk
@@ -77,6 +78,10 @@ Start the [local relay](RELAY.md). Open the same game address on both devices. P
 5. **H** shows the state of the other hook. Choose **Play alone…** to leave voluntarily. Leaving while out forfeits your current finds. An interrupted line tries to resume automatically for the same tab. See [what survives a disconnect](RELAY.md).
 
 **Q** taps your thimble. A little needle points to the spot for your companion, even if you move. The high and low notes come from different thieves. Use it to lead someone home, or take a risk and draw attention away from them. Anyone listening can hear it.
+
+If only one thief is left outside, that player can still press **Q**. The knock travels to the matching miniature on the workbench. It makes the same audible clink outside. At home, look at the trembling pin and press **E** within fourteen seconds. Three descending notes guide the caller towards the wick or the nearest return arch. The reply travels down the thread quietly. Walls and traps still stand between you and home.
+
+After a safe return, look at the carpet. A heavy sack leaves a deeper print in the flour, salt or soot. The marks wear off in a few steps. Only your own drawer, coins and ledger are visible to you.
 
 On the first grab, look for the jar on the kitchen table. A companion standing on the table can face its left or right side and hold **E** to push. The captive presses the opposite key when the glass comes their way and lets go on the return. Under the same jar, alternate **W** and **S** between you. Watch for the giant's finger.
 

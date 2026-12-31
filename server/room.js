@@ -1,10 +1,10 @@
 import { randomBytes, randomInt } from "node:crypto";
 import { CHANGES } from "../src/rules.js";
 import { controls, wish } from "../src/hearth/input.js";
-import { focus, spawn, walkDen } from "../src/hearth/den.js";
+import { focus, shoeDust, spawn, STATIONS, walkDen } from "../src/hearth/den.js";
 import { advance, wind } from "../src/hearth/ferry.js";
 import { departure, recover, seat as place } from "../src/hearth/ledger.js";
-import { handleFind } from "../src/hearth/house-run.js";
+import { handleFind, WICK } from "../src/hearth/house-run.js";
 import { CUT, MEMORY_SECONDS, STEP, VERSION, kit, readDecor, readStory, routes } from "../src/hearth/wire.js";
 import { houseNight } from "./house.js";
 
@@ -13,6 +13,20 @@ const IDLE_BODY = 60; // Keep a spot while a partner's page reloads.
 const RESUME = 180;   // Keep the key, sealed receipt and home for this long.
 const READY = 1.25;
 const RING = 1.3; // A thimble must stop vibrating before it can sound again.
+const PULL = 14; // seconds to reach the desk and answer a distant knock
+
+function wayOut(route, g) {
+  if (route === "house") return { ...WICK, y: 0 };
+  // The active destination decides where its arches stand. A tug points to
+  // the closest arch, never to an objective or an invisible companion.
+  const p = g.player;
+  let best, reach = Infinity;
+  for (const { x, y, z } of g.level?.exits ?? []) {
+    const d = Math.hypot(p.x - x, p.y - y, p.z - z);
+    if (d < reach) { reach = d; best = { x, y, z }; }
+  }
+  return best;
+}
 
 function newMember(id, hello) {
   return {
@@ -90,6 +104,7 @@ export class Room {
       type: "room", revision: this.revision, home: this.home, routes: this.destinations,
       route: this.run?.id ?? "", members: this.guests.map((s) => ({
         id: s.id, online: !!s.channel, vote: s.vote, away: !!s.actor, pending: !!s.pending,
+        dust: s.dust && (this.step - s.dust.step) * STEP < 55 ? s.dust : undefined,
       })),
     };
     for (const s of this.present) s.send(message);
@@ -158,6 +173,7 @@ export class Room {
       return;
     }
     if (s.actor) return;
+    if (m.type === "answer" && m.aim) return this.answer(s, m);
     if (m.type === "ack" && s.pending && m.token === s.pending.token) {
       s.pending = null;
       this.changed();
@@ -230,6 +246,7 @@ export class Room {
     this.run.joined.add(s.id);
     s.ticket = { token, id, seed, change, actorId: s.id, progression: departure(home, s.kit) };
     s.actor = this.night.enter(s.ticket);
+    s.dust = undefined;
     s.tap = false;
     s.keys = controls(s.actor.game.player);
     s.vote = "";
@@ -241,6 +258,7 @@ export class Room {
     const s = this.members.get(id);
     if (!s?.actor) return;
     s.pending = this.night.leave(id, result, (other, e) => this.tell(other, e));
+    s.dust = shoeDust(s.pending, this.step);
     recover(this.home, s.pending.clues);
     if (s.pending.result === "home") {
       // One stroke for a successful party, even if only the visitor escaped.
@@ -261,6 +279,9 @@ export class Room {
       this.night = this.run = null;
     }
     this.changed();
+    // A voluntary withdrawal can happen between ticks. Prime the new home
+    // input sequence now, just as we do when a resumed socket connects.
+    this.frame(s);
   }
 
   tell(id, event) {
@@ -269,17 +290,52 @@ export class Room {
     if (s.events.length < 48 && s.channel) s.events.push(event);
   }
 
+  pull(s) {
+    const q = this.run?.pull;
+    if (q && q.to === s.id && (this.step - q.step) * STEP < PULL) return q;
+  }
+
+  answer(s, message) {
+    const q = this.pull(s);
+    if (!q || message.step !== q.step) return;
+    const caller = this.members.get(q.from);
+    if (!caller?.channel || !caller.actor) return;
+    const { yaw, pitch } = wish(message.aim);
+    if (focus(s.pose, yaw, pitch) !== q.id) return s.note("Look at the trembling pin.");
+    const spot = wayOut(q.id, caller.actor.game);
+    if (!spot) return;
+    // The answer comes back down the thread. No arbitrary points, sounds
+    // or repeated votes can be injected into another thief's expedition.
+    this.run.pull = null;
+    this.tell(caller.id, { type: "thimble", thread: "out", from: s.id, ...spot });
+    const [x, y, z] = STATIONS[q.id];
+    this.tell(s.id, { type: "thimble", thread: "out", from: s.id, x, y, z });
+    s.note("A tug towards the way home.");
+  }
+
   // Sound comes from the body at the end of this tick. A client can't
   // choose its origin, intensity or recipient, or send arbitrary text.
   ring(s) {
     s.tap = false;
     const peer = this.members.get(s.id === "a" ? "b" : "a");
-    if (!s.channel || !peer?.channel || !!s.actor !== !!peer.actor || this.count || this.projection) return;
+    if (!s.channel || !peer?.channel || this.count || this.projection) return;
+    if (!s.actor && peer.actor) return;
+    const calling = s.actor && !peer.actor;
+    if (calling && this.pull(peer)) return;
     const g = s.actor?.game, p = g?.player ?? s.pose;
     if (g && (g.mode !== "play" || !p.grounded || p.act || p.climbing || p.purse.looking || g.pinned > 0)) return;
     s.nextTap = this.time + RING;
     const at = { x: p.x, y: p.y, z: p.z };
     if (g) this.night.hear(s.actor, at, .24);
+    if (calling) {
+      // Only the person outside can initiate a call. The knock is as loud
+      // and as real in the world as one aimed at a nearby partner.
+      this.run.pull = { step: this.step, from: s.id, to: peer.id, id: this.run.id };
+      const [x, y, z] = STATIONS[this.run.id];
+      this.tell(s.id, { type: "thimble", thread: "in", from: s.id, ...at });
+      this.tell(peer.id, { type: "thimble", thread: "in", from: s.id, x, y, z });
+      return;
+    }
     for (const t of [s, peer]) this.tell(t.id, { type: "thimble", from: s.id, ...at });
   }
 
@@ -313,6 +369,7 @@ export class Room {
     const body = s.actor ? this.night.frame(s) : {
       bodies: this.present.filter((t) => !t.actor).map((t) => ({ id: t.id, pose: t.pose })),
       count: this.count, projection: this.projection, ferry: this.ferry ?? undefined,
+      pull: this.pull(s),
     };
     s.send({
       type: "frame", step: this.step, ack: s.keys.sequence, token: s.ticket?.token ?? "",

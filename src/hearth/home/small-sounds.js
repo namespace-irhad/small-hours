@@ -158,6 +158,12 @@ function instruments({ ctx, ears, play }) {
   function ring(e, eye) {
     const out = signal(e.x, e.z, eye);
     const hz = e.from === "a" ? 988 : 1318;
+    if (e.thread === "out") {
+      brass(hz * 1.49, .034, .005, .54, out);
+      brass(hz, .035, .156, .61, out);
+      brass(hz * .75, .029, .314, .84, out);
+      return;
+    }
     brass(hz, .034, .007, .47, out);
     brass(hz * 1.49, .021, .066, .62, out);
   }

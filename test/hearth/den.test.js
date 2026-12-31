@@ -1,9 +1,44 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { THIEF } from "../../src/layout.js";
-import { FLOOR, FURNITURE, STATIONS, focus, renderBody, spawn, walkDen } from "../../src/hearth/den.js";
+import { FLOOR, FURNITURE, STATIONS, focus, renderBody, shoeDust, spawn, walkDen } from "../../src/hearth/den.js";
+import { SHELF, HOOK, underEye } from "../../src/hearth/home/shelves.js";
 import { IDLE, controls, wish } from "../../src/hearth/input.js";
 import { company } from "../../src/hearth/hints.js";
+
+test("the drawer gives the right find from both heights and only for its owner", () => {
+  const p = { x: 1.02, z: 4.197 };
+  const profile = { gear: [], stock: { drawer: [], lining: [] } };
+  function look(x, y, z) {
+    p.yaw = Math.atan2(p.x - (1.69-z), p.z - (4.217+x));
+    p.pitch = Math.atan2(y - THIEF.eye + .068*p.low, Math.hypot(1.69-z-p.x, 4.217+x-p.z));
+    return underEye(profile, p);
+  }
+  for (const low of [0, 1]) {
+    p.low = low;
+    for (const [itemId, x, y] of SHELF) {
+      const gaze = () => look(x, y+.018, .142);
+      assert.equal(gaze(), undefined);
+      profile.stock.lining.push({ itemId });
+      assert.deepEqual(gaze(), { itemId, from: "lining", at: 0 });
+      profile.stock.drawer.push(null, { itemId });
+      assert.deepEqual(gaze(), { itemId, from: "drawer", at: 1 });
+      profile.stock.lining.length = profile.stock.drawer.length = 0;
+    }
+    profile.gear = Object.keys(HOOK);
+    for (const [fitting, [x,y,z]] of Object.entries(HOOK))
+      assert.deepEqual(look(x, y+.015, z+.003), { fitting });
+    profile.gear = [];
+  }
+});
+
+test("dust records the surface and tread pressure without disclosing the return slip", () => {
+  const salt = { id: "cellar", result: "home", goods: ["wax"], food: 0 };
+  assert.deepEqual(shoeDust(salt, 17), { id: "cellar", deep: false, step: 17 });
+  assert.ok(shoeDust({ ...salt, food: 1 }, 18).deep);
+  assert.ok(shoeDust({ ...salt, goods: ["brass_key", "copper_wire"] }, 19).deep);
+  assert.equal(shoeDust({ ...salt, result: "caught" }, 20), undefined);
+});
 
 test("the speaking line distinguishes split parties, lost connections and matching pins", () => {
   const line = { status: "online" }, model = { mode: "home", line };

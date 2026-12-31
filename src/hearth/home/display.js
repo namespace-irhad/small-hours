@@ -6,6 +6,7 @@ import { keepsakes } from "./keepsakes.js";
 import { find } from "./pieces.js";
 import { pinLight } from "./glint.js";
 import { openPockets } from "./pocket.js";
+import { tracks } from "./traces.js";
 import { aperture, lint } from "./optics.js";
 
 // Four lamps is the house's shader contract. Borrow them for the exposure of
@@ -94,12 +95,12 @@ function room(state, coat) {
   let view;
   const shop = workshop(coat);
   const build = carpentry(shop), pins = routeTable(shop, () => view, coat), shelf = keepsakes(shop, coat);
-  const draught = lint(shop, candles);
+  const draught = lint(shop, candles), dust = tracks(shop);
   const object = shop.assemble("The drawer behind the bed"), light = lend(state);
   state.scene.add(object);
   return {
     object,
-    before(clock, model) {
+    before(clock, model, peer) {
       view = model;
       object.visible = true;
       const company = model.line.other?.online && !model.line.other.away;
@@ -109,12 +110,14 @@ function room(state, coat) {
       draught(clock, lightOnWall, state.renderer.domElement.height);
       pins(clock);
       shelf(model, clock);
+      dust.show(clock, model, state.figure.gait.feet, peer?.feet);
       light.take(levels, clock, company);
     },
     after() { light.give(); },
     hide() {
       if (!object.visible) return;
       object.visible = false;
+      dust.clear();
       coat.glints.set(1, 1, 1, 0);
       light.release();
     },
@@ -174,10 +177,10 @@ export function displays(state) {
   let den, items, borrowed = false;
   return {
     before(clock, model, peer) {
-      pockets(model, peer);
+      pockets(model, peer?.openSack);
       if (model.mode === "home") {
         den ??= room(state, coat);
-        den.before(clock, model);
+        den.before(clock, model, peer);
         borrowed = true;
       } else den?.hide();
       if (model.mode === "house") {

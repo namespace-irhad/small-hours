@@ -9,6 +9,7 @@ import { THIEF } from "../layout.js";
 import { inspection } from "./inspection.js";
 import { witness } from "./glass.js";
 import { LAYER } from "./home/workshop.js";
+import { denFloor } from "./home/surface.js";
 
 async function actor(state, source) {
   const hands = await loadHands(), figure = await loadFigure(hands);
@@ -33,6 +34,7 @@ async function actor(state, source) {
       root.userData.mask = null;
       if (!house) root.traverse((o) => o.layers.set(atHome ? LAYER : 0));
       body.forget();
+      figure.useGround?.(atHome ? denFloor : undefined);
       figure.forget();
     }
     const p = g.player;
@@ -57,6 +59,7 @@ async function actor(state, source) {
   }
   return {
     root, draw, restore: receiver.restore,
+    get feet() { return current && root.visible ? figure.gait.feet : null; },
     get openSack() { return current && root.visible ? receiver.openSack : null; },
     hide() {
       if (current) { receiver.hide(); glass(null); }
@@ -78,6 +81,7 @@ export function guest(state, warn) {
   }
   return {
     get object() { return ready?.root; },
+    get feet() { return ready?.feet; },
     get openSack() { return ready?.openSack; },
     prepare,
     hide() { ready?.hide(); },

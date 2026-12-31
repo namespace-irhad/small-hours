@@ -5,6 +5,7 @@ import { decoder } from "../../src/hearth/state.js";
 import { publicHome, newProfile } from "../../src/hearth/ledger.js";
 import { advance as nextBar, chiming, notes, TINES, TUNE, wind } from "../../src/hearth/ferry.js";
 import { Room } from "../../server/room.js";
+import { WICK } from "../../src/hearth/house-run.js";
 
 function session(home = publicHome(newProfile())) {
   const room = new Room("WAX333", { home });
@@ -95,6 +96,51 @@ test("two boats can share a bar without sending any stock or restarting the cloc
   assert.deepEqual(c.frame.ferry, a.frame.ferry);
   advance(1284);
   assert.equal(c.frame.ferry, undefined);
+});
+
+test("a split party can ask for a single tug at the wick, even across a reconnect", () => {
+  const { room, add, advance } = session();
+  const a = add("host"), b = add("join");
+  a.touch();
+  b.touch("house", .357);
+  advance(168);
+  const token = room.run.token;
+  a.receive({ type: "retreat", token });
+  a.ack();
+  advance(6);
+  const signals = () => b.frame.events.filter(e => e.thread);
+  a.receive({ type: "tap", token: "" });
+  advance(6);
+  assert.deepEqual(signals(), []);
+  b.receive({ type: "tap", token, x: 19, z: -19 });
+  advance(6);
+  assert.equal(signals()[0]?.thread, "in");
+  const pull = a.frame.pull;
+  assert.equal(pull.id, "house");
+  const answer = { type: "answer", aim: { yaw: 0 }, step: pull.step, x: 55 };
+  a.receive({ ...answer, step: pull.step - 1 });
+  a.receive({ ...answer, aim: { yaw: Math.PI } });
+  advance(6);
+  assert.deepEqual(signals(), []);
+  a.detach();
+  const again = add("resume", { secret: a.last("welcome").secret });
+  assert.deepEqual(again.frame.pull, pull);
+  again.receive(answer);
+  again.receive(answer);
+  advance(6);
+  assert.deepEqual(signals(), [{ type: "thimble", thread: "out", from: "a", ...WICK, y: 0 }]);
+  assert.equal(again.frame.pull, undefined);
+  assert.equal(again.seat().vote, "");
+  advance(162);
+  b.receive({ type: "tap", token });
+  advance(6);
+  const next = again.frame.pull;
+  assert.notEqual(next.step, pull.step);
+  advance(14 * 120);
+  again.receive({ ...answer, step: next.step });
+  advance(6);
+  assert.equal(again.frame.pull, undefined);
+  assert.deepEqual(signals(), []);
 });
 
 test("the thimble has a real position and cooldown, and wakes the same listener on both pages", () => {

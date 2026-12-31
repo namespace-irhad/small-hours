@@ -1,6 +1,7 @@
 import * as T from "three";
 import { HALF, PI, TURN, bronze, brass, cord, iron, linen, tar } from "./workshop.js";
 import { button, coin, spool, wax } from "./pieces.js";
+import { MAT, weave } from "./surface.js";
 import { matchPaper, slit } from "./prints.js";
 import { blanket, stitches } from "./stitches.js";
 import { salvage, windowSill } from "./salvage.js";
@@ -74,12 +75,11 @@ function carpet(b) {
     const { position, uv } = shape.attributes;
     for (let j = 0; j < position.count; j++) {
       const x = position.getX(j), y = position.getY(j);
-      const h = Math.sin(x * 112 + 0.3) * 0.001 + 0.0007 * Math.sin(y * 124 + x * 8);
-      position.setXYZ(j, x, y * 0.63, h * Math.hypot(x, y) * 1.5);
+      position.setXYZ(j, x, y * 0.63, weave(x, y));
       uv.setXY(j, x * 6.3, y * 4.1);
     }
     shape.computeVertexNormals();
-    b.cast(shape, [0, 0.0025, 0], tones[(i + 1) % tones.length], "sack", [-HALF]);
+    b.cast(shape, [0, MAT.y, 0], tones[(i + 1) % tones.length], "sack", [-HALF]);
   }
   for (let i = 0; i < 90; i++) {
     const a = TURN * i / 90;
@@ -181,7 +181,7 @@ export function carpentry(shop) {
   plaster(shop.sub([0.79, 0, 4.75], [0, PI]), 1.8, [-0.84, -0.243, 0.255, 0.84]);
   plaster(shop.sub([-0.11, 0, 3.985], [0, HALF]), 1.53, [-0.57, 0.347, 0.652]);
   plaster(shop.sub([1.69, 0, 3.985], [0, -HALF]), 1.53, [-0.658, -0.347, 0.35, 0.65]);
-  carpet(shop.sub([0.79, 0, 3.995], [0, -0.025]));
+  carpet(shop.sub([MAT.x, 0, MAT.z], [0, MAT.yaw]));
   bed(shop);
   stitches(shop);
   salvage(shop);

@@ -119,6 +119,25 @@ test("a thimble at either arch is one native sound from the signalling thief", (
   }
 });
 
+test("the thief at the desk can point a caller to a real arch without attracting a second response", () => {
+  for (const id of ["cellar", "attic"]) {
+    const { a, b, go, steps } = group();
+    go(id);
+    a.receive({ type: "retreat", token: a.ticket.token });
+    a.ack();
+    b.receive({ type: "tap", token: b.ticket.token });
+    steps(6);
+    assert.equal(a.frame.pull?.id, id);
+    const [x,,z] = STATIONS[id], p = a.seat.pose;
+    a.receive({ type: "answer", step: a.frame.pull.step, aim: { yaw: Math.atan2(p.x-x,p.z-z) } });
+    steps(6);
+    const e = b.frame.events.find(e => e.thread === "out");
+    assert.ok(e);
+    assert.ok(b.run.game.level.exits.some(a => a.x === e.x && a.y === e.y && a.z === e.z));
+    assert.equal(b.frame.events.some(e => e.type === "world" && e.event.type === "noise" && e.event.loud === .24), false);
+  }
+});
+
 function takeKey(who) {
   const { go, press } = who.travel();
   go(0, 0.72); go(0.475, 0.48); go(0.477, -0.228); press("brass_key");

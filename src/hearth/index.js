@@ -1,9 +1,11 @@
 import { CHANGES } from "../rules.js";
 import { addedMark, departure, publicHome } from "./ledger.js";
 import { openJournal, returnSlips } from "./journal.js";
-import { focus, renderBody, spawn, walkDen } from "./den.js";
+import { focus, renderBody, shoeDust, spawn, walkDen } from "./den.js";
 import { handleFind, houseFinds, houseReceipt, stepThief, traveller } from "./house-run.js";
 import { displays } from "./home/display.js";
+import { underEye } from "./home/shelves.js";
+import { denFloor } from "./home/surface.js";
 import { clearGround } from "./scatter.js";
 import { smallSounds } from "./home/small-sounds.js";
 import { hints } from "./hints.js";
@@ -80,11 +82,13 @@ export function createHearth(state, ask, clear) {
     if (model.mode !== "title") game.begin(game.seed, game.change);
     pose = spawn(line.id || "a");
     pending = active = null;
-    Object.assign(model, { mode: "home", focus: "house", finds: [], cargo: [], projection: 0, countdown: 0, help: 0, ferry: null,
+    model.pull = null;
+    Object.assign(model, { mode: "home", focus: "house", finds: [], cargo: [], projection: 0, countdown: 0, help: 0, ferry: null, dust: null, aim: null,
       routes: line.room?.routes ?? away.routes(), votes: {} });
     game.events.length = 0;
     game.body.hasSack = true;
     renderBody(game, pose);
+    figure.useGround?.(denFloor);
     orient(pose.yaw, pose.pitch);
     pictures = model.online && line.id ? playback(model, input, game, line.id) : null;
     if (book.note) note(book.note, 6);
@@ -98,6 +102,7 @@ export function createHearth(state, ask, clear) {
   // NEW NIGHT on the original pause slats leaves an unfinished expedition.
   // Don't carry its active claims into the next click on the title.
   function reset() {
+    figure.useGround?.();
     call.clear();
     desk.close(false);
     away.leave(true);
@@ -120,6 +125,7 @@ export function createHearth(state, ask, clear) {
     }
     if (shared) line.acknowledge(receipt.token);
     if (result.repeated) return;
+    if (!shared) model.dust = shoeDust(receipt, previousClock);
     accents.cue(receipt.result === "home" ? "safe" : "caught");
     const n = receipt.goods.length;
     if (book.profile.parcel?.length) return note("Some finds are still tied up.   I · Open parcel", 5);
@@ -167,6 +173,7 @@ export function createHearth(state, ask, clear) {
   }
 
   function start(ticket, world) {
+    figure.useGround?.();
     call.clear();
     first = false;
     desk.close(false);
@@ -182,6 +189,7 @@ export function createHearth(state, ask, clear) {
         else note("No return slip. The drawer is unchanged.");
       }, model.online ? drive : undefined, world);
       if (!trip) {
+        figure.useGround?.(denFloor);
         note("That passage is tied shut.");
         if (model.online) line.retreat();
         return;
@@ -201,6 +209,11 @@ export function createHearth(state, ask, clear) {
   }
 
   function choose(at) {
+    if (model.online && line.other?.away) {
+      if (model.pull?.id === at) line.answer(model.pull.step, input);
+      else note("A companion is still out.");
+      return;
+    }
     if (!model.routes.includes(at)) return note("That passage is tied shut.");
     if (model.online && line.self?.vote === at) return line.cancel();
     if (prepare()) return;
@@ -214,7 +227,8 @@ export function createHearth(state, ask, clear) {
   }
 
   function use(at) {
-    if (["drawer", "hatch", "line", "chart", "bed", "plan"].includes(at)) return desk.open(at);
+    if (at === "drawer") return desk.open(at, model.aim);
+    if (["hatch", "line", "chart", "bed", "plan"].includes(at)) return desk.open(at);
     if (line.status !== "apart" && line.status !== "online") return note("H · Check the speaking line.");
     if (["house", "cellar", "attic"].includes(at)) return choose(at);
     if (at === "ferry" && !model.projection && !model.countdown) {
@@ -301,6 +315,12 @@ export function createHearth(state, ask, clear) {
     updateHints(model);
   }
 
+  function lookAt(p, w) {
+    model.aim = underEye(model.profile, p, w.yaw, w.pitch);
+    model.focus = model.aim ? "drawer" : focus(p, w.yaw, w.pitch);
+    if (w.take) use(model.focus);
+  }
+
   function tick(dt, w) {
     if (state.title.mode !== "play") return;
     if (model.mode === "title") home();
@@ -319,8 +339,7 @@ export function createHearth(state, ask, clear) {
       pictures?.paint(dt);
       if (model.mode === "home") {
         const { x, z } = game.player;
-        model.focus = focus({ x, z, low: game.body.low }, input.yaw, input.pitch);
-        if (w.take) use(model.focus);
+        lookAt({ x, z, low: game.body.low }, w);
       }
       return false;
     }
@@ -328,10 +347,9 @@ export function createHearth(state, ask, clear) {
       game.events.length = 0;
       walkDen(pose, dt, w);
       renderBody(game, pose);
-      model.focus = focus(pose);
+      lookAt(pose, w);
       model.projection = Math.max(0, model.projection - dt);
       if (model.ferry) model.ferry = advance(model.ferry, dt);
-      if (w.take) use(model.focus);
       return false;
     }
     if (model.mode === "house") {
@@ -352,7 +370,7 @@ export function createHearth(state, ask, clear) {
     before(clock) {
       if (model.online) partner.draw(model.mode, pictures?.guest, Math.min(.1, clock - previousClock), clock);
       previousClock = clock;
-      display.before(clock, model, partner.openSack);
+      display.before(clock, model, partner);
       accents.frame(model, game.player, pictures?.guest?.player);
       updateHints(model);
     },

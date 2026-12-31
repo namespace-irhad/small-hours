@@ -130,3 +130,7 @@ CHROMIUM=/usr/bin/chromium node test/hearth/together.cjs
 ```
 
 Omit the final Character SHA to keep the original three-track path and drop `scripts/character/*.test.js` from the test command. Keep the package install and build **inside the new directory**. The HTML made there includes the combined sources.
+
+At these pins 189 combined checks and the separate ledger handoff passed. The real pair walked from the title, took the same piece of wax, recovered a connection, passed the wax, opened the worn mouth, returned and left again. After correcting the immediate baseline on withdrawal and the close compass, the shorter argument `--call` passed the remaining split party controls with two Chromium processes.
+
+![The second thief answers a knock on the mat. Both places have tea](preview/company.jpg)

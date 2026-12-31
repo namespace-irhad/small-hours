@@ -3,8 +3,8 @@
 import * as T from "three";
 import { LAYER } from "./home/workshop.js";
 
-const span = 2.75;
-const both = (line) => line.status === "online" && !!line.other?.online && line.self?.away === line.other.away;
+const linked = line => line.status === "online" && !!line.other?.online;
+const split = line => line.self?.away !== line.other?.away;
 const rings = () => {
   const wave = new T.Group();
   wave.name = "Two brass notes";
@@ -43,12 +43,13 @@ function label() {
 
 export function thimble(state, model, mix) {
   const { line } = model;
-  let wave, compass, source, age = span;
+  let wave, compass, source, span = 2.75, age = span;
   const playing = () => !model.menu && state.title.mode === "play" && !state.title.stopped && !model.projection;
   const base = () => state.adventures?.game?.player ?? state.game.player;
 
   addEventListener("keydown", (e) => {
-    if (e.code !== "KeyQ" || e.repeat || e.metaKey || e.ctrlKey || e.altKey || !playing() || !both(line)) return;
+    if (e.code !== "KeyQ" || e.repeat || e.metaKey || e.ctrlKey || e.altKey || !playing() || !linked(line)) return;
+    if (split(line) && !line.self?.away) return;
     if (document.pointerLockElement !== state.renderer.domElement) return;
     e.preventDefault();
     line.tap();
@@ -61,13 +62,17 @@ export function thimble(state, model, mix) {
   }
 
   function hear(e) {
-    if (![e.x, e.y, e.z].every(Number.isFinite) || !both(line)) return;
+    if (![e.x, e.y, e.z].every(Number.isFinite) || !linked(line) || !!e.thread !== split(line)) return;
     mix.ring(e, base());
-    if (e.from === line.id) return;
+    if (e.from === line.id) {
+      if (e.thread === "out") clear();
+      return;
+    }
     const home = model.mode === "home", house = model.mode === "house";
     const scene = (home || house) ? state.scene : state.adventures?.root;
     if (!scene) return;
     source = e;
+    span = e.thread === "out" ? 6.4 : e.thread ? 4 : 2.75;
     age = 0;
     const keeper = e.from === "a";
     wave ??= rings();
@@ -81,28 +86,39 @@ export function thimble(state, model, mix) {
     compass ??= label();
     compass.querySelector(".arrow").setAttribute("fill", keeper ? "#d34d31" : "#5ea9a9");
     const dy = e.y - base().y;
-    compass.querySelector("span").textContent = Math.abs(dy) < .22 ? "A tap" : dy > 0 ? "Above you" : "Below you";
+    compass.querySelector("span").textContent = e.thread === "out" ? "Towards home" :
+      e.thread === "in" ? "A knock at the desk" : Math.abs(dy) < .22 ? "A tap" : dy > 0 ? "Above you" : "Below you";
     update(0);
   }
 
   function update(dt) {
     if (!source) return;
     age += dt;
-    if (age >= span || !both(line)) return clear();
+    if (age >= span || !linked(line) || !!source.thread !== split(line)) return clear();
     for (let i = 0; i < 2; i++) {
-      const t = Math.max(0, Math.min(1, (age - i * .18) / 1.28));
+      const beat = source.thread ? age % 2.26 : age;
+      const t = Math.max(0, Math.min(1, (beat - i * .18) / 1.28));
       const ring = wave.children[i];
-      ring.scale.setScalar(.025 + (1 - (1 - t) ** 2) * .186);
+      const radius = source.thread === "in" ? .058 : .186;
+      ring.scale.setScalar(.025 + (1 - (1 - t) ** 2) * radius);
       ring.material.opacity = .82 * Math.sin(Math.PI * t) * (1 - .65 * t);
       ring.visible = t > 0 && t < 1;
     }
     const p = base(), x = source.x - p.x, z = source.z - p.z;
-    compass.hidden = !playing() || Math.hypot(x, z) < .128;
+    const distance = Math.hypot(x, z);
+    // A traveller standing face to face already has a ring at their feet.
+    // Keep the compass away from their expression.
+    const inView = !source.thread && distance < .32 && aheadOf(state.input.yaw, x, z) > .72 * distance;
+    compass.hidden = !playing() || distance < .128 || inView;
     if (compass.hidden) return;
     const yaw = state.input.yaw, right = x * Math.cos(yaw) - z * Math.sin(yaw);
-    const ahead = -x * Math.sin(yaw) - z * Math.cos(yaw);
+    const ahead = aheadOf(yaw, x, z);
     compass.querySelector(".arrow").style.transform = "rotate(" + Math.atan2(right, ahead) + "rad)";
     compass.style.opacity = Math.min(1, age * 9, (span - age) * 2.3);
   }
   return { hear, update, clear };
+}
+
+function aheadOf(yaw, x, z) {
+  return -x * Math.sin(yaw) - z * Math.cos(yaw);
 }

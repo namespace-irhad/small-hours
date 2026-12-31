@@ -1,6 +1,7 @@
 // The drawer behind the sleeping nook. Metres, +Y up and -Z forwards.
 // Only the room between heists uses this little level floor. No night advances.
 import { THIEF } from "../layout.js";
+import { FINDS } from "./catalog.js";
 
 export const FLOOR = { left: -0.11, right: 1.69, front: 3.22, back: 4.75 };
 export const STATIONS = {
@@ -33,6 +34,14 @@ export const FURNITURE = {
   books: [1.237, 1.468, 3.258, 3.464],
 };
 const solids = Object.values(FURNITURE), radius = THIEF.radius;
+// Only the material underfoot and whether the load pressed hard enough
+// to leave a deep trace are visible in the den. No list of private finds.
+export function shoeDust(slip, step) {
+  if (slip.result !== "home") return;
+  const grams = slip.goods.reduce((g, name) => g + FINDS[name].grams, 0);
+  return { id: slip.id, deep: grams >= 24 || slip.food > 0, step };
+}
+
 export const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const inside = (x, z) => x >= FLOOR.left + radius && x <= FLOOR.right - radius &&
   z >= FLOOR.front + radius && z <= FLOOR.back - radius && !solids.some(([l, r, f, b]) =>

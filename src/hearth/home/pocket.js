@@ -36,9 +36,10 @@ function strip(coat) {
 
 // Cache the geometry of each find once for both sleeves. The page in I
 // shows the same cell, turn and stack as the one on the little blue patch.
-function studies(coat) {
+export function studies(coat) {
   const cut = new Map();
-  return id => {
+  return (part, width, height) => {
+    const id = part.itemId;
     if (!cut.has(id)) {
       const b = workshop(coat, 134, null);
       find(b, id);
@@ -50,7 +51,13 @@ function studies(coat) {
       model.add(mesh);
       cut.set(id, { model, extent: box.getSize(new T.Vector3()) });
     }
-    return cut.get(id);
+    const { model, extent } = cut.get(id);
+    const x = part.turned ? extent.z : extent.x;
+    const z = part.turned ? extent.x : extent.z;
+    const piece = model.clone();
+    if (part.turned) piece.rotation.y = HALF;
+    piece.scale.setScalar(.91 * Math.min(width / x, height / z));
+    return piece;
   };
 }
 
@@ -60,7 +67,6 @@ function sleeve(coat, study, scene, name) {
   holder.add(flap);
   flap.add(goods);
   scene.add(holder);
-  const size = new T.Vector3();
   let stamp, ties;
 
   function sew(cargo) {
@@ -74,11 +80,7 @@ function sleeve(coat, study, scene, name) {
       if (!part) return;
       const [w, h] = dimensions(part);
       const x = (i % 5 + w / 2 - 2.5) * wide, z = (Math.floor(i / 5) + h / 2 - 1.5) * deep - .018;
-      const { model, extent } = study(part.itemId), piece = model.clone();
-      if (part.turned) piece.rotation.y = HALF;
-      size.copy(extent);
-      if (part.turned) size.set(extent.z, extent.y, extent.x);
-      piece.scale.setScalar(.91 * Math.min(w * wide / size.x, h * deep / size.z));
+      const piece = study(part, w * wide, h * deep);
       piece.position.set(x, .00235, z);
       goods.add(piece);
       cotton.box([x, .00204, z], [w * wide - .001, .00028, h * deep - .001], tar, "sack");

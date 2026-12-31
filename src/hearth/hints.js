@@ -1,4 +1,4 @@
-import { FINDS, ROUTES } from "./catalog.js";
+import { FINDS, GEAR, ROUTES } from "./catalog.js";
 import { atHome, atWick, clatter, nearFind } from "./house-run.js";
 import { brace } from "./glass.js";
 import { notes, TINES, TUNE, PULSE } from "./ferry.js";
@@ -14,7 +14,10 @@ export function company(model) {
   if (!other) return "H   Waiting for company";
   if (!other.online) return "H   Companion disconnected";
   if (other.vote) return "Other pin · " + ROUTES[other.vote].title;
-  if (model.mode === "home") return other.away ? "H   Companion still out" : "H   Two at home";
+  if (model.mode === "home") {
+    if (model.pull) return "A tap at the desk · " + ROUTES[model.pull.id].title;
+    return other.away ? "H   Companion still out" : "H   Two at home";
+  }
   if (model.other?.mode === "jar") return "H   Companion under glass";
   return other.away ? "H   Out together" : "H   Companion back home";
 }
@@ -23,6 +26,7 @@ export function prompt(model, state) {
   if (model.mode === "home") {
     const at = model.focus, route = ROUTES[at];
     if (route) {
+      if (model.pull?.id === at) return ["E", "Tug the thread", "Point your companion towards home."];
       if (!model.routes.includes(at)) return ["", route.title, "The rope is tied on the other side."];
       if (model.line.other?.away) return ["", "A companion is still out."];
       if (model.online && model.line.self?.vote === at) {
@@ -47,6 +51,11 @@ export function prompt(model, state) {
       if (seated.length === 2) return ["E", "Lift the shutter"];
       if (seated.length < clues.length) return ["E", "Fit the " + (clues.find((v) => !seated.includes(v)) === "tide_ring" ? "tide ring" : "crumb of sun")];
       return ["", seated.length ? "One empty setting" : "Two empty settings"];
+    }
+    if (at === "drawer" && model.aim) {
+      const { itemId, from, fitting } = model.aim;
+      if (fitting) return ["E", GEAR[fitting].title, model.equipped.includes(fitting) ? "Worn" : "On the hook"];
+      return ["E", "Inspect " + FINDS[itemId].title.toLowerCase(), from === "drawer" ? "In the drawer" : "In the lining"];
     }
     if (stations[at] && (at !== "line" || model.line)) return ["E", stations[at]];
   }
@@ -104,17 +113,26 @@ export function hints(state) {
   }
   return (model) => {
     const atHome = model.mode === "home";
+    const crossing = !["title", "home", "house"].includes(model.mode);
     if (coal) coal.style.visibility = atHome ? "hidden" : "";
-    root.hidden = state.title.mode !== "play" || !["home", "house"].includes(model.mode) || model.menu ||
-      (atHome && model.projection > 0);
+    root.hidden = state.title.mode !== "play" || model.mode === "title" || model.menu ||
+      (atHome && model.projection > 0) || (crossing && (!model.online || !model.line.other?.online));
     if (root.hidden) { say.style.visibility = model.menu || atHome ? "hidden" : ""; return; }
+    if (crossing) {
+      say.style.visibility = "";
+      point.hidden = key.hidden = title.hidden = sub.hidden = message.hidden = true;
+      put(fine, model.line.other.away ? "Q   Tap (audible)" : "Q   Call home (audible)");
+      return;
+    }
     const [k, text, detail] = prompt(model, state);
     put(key, k); put(title, text); put(sub, detail);
     put(message, model.note);
     const line = company(model);
     const near = model.line.other?.online && model.line.self?.away === model.line.other.away;
     const drawer = model.waiting ? "I   Retry return" : model.profile.parcel?.length ? "I   Open parcel" : "I   Drawer";
-    put(fine, [atHome && drawer, (atHome || model.online) && line, near && (atHome ? "Q   Tap" : "Q   Tap (audible)"),
+    const tap = near ? (atHome ? "Q   Tap" : "Q   Tap (audible)") :
+      !atHome && model.line.other?.online && "Q   Call home (audible)";
+    put(fine, [atHome && drawer, (atHome || model.online) && line, tap,
       !atHome && model.cargo.length && "I   Lining   ·   " + model.cargo.length].filter(Boolean).join("     ·     "));
     point.hidden = !text;
     say.style.visibility = text || model.mode === "home" ? "hidden" : "";

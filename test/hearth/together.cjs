@@ -14,9 +14,17 @@ together(async (t) => {
   await advance(18);
   await b.key("q");
   await advance(12);
-  assert.equal(await a.page.locator("#thimble").isVisible(), true);
+  assert.equal(await a.page.locator("#thimble").isVisible(), false);
+  assert.ok(await a.read(() => thief.scene.getObjectByName("Two brass notes").children.some(r => r.visible)));
   assert.equal(await b.page.locator("#thimble").isVisible(), false);
   console.log("In the same burrow", await a.draw("company", 2));
+  assert.ok(await a.read(() => thief.hearth.object.getObjectByName("Company").visible));
+  if (process.argv.includes("--call")) {
+    await leaveFor("house");
+    await answer(t);
+    console.log("PASS · a knock at the desk, one tug towards home and a survivor at the wick");
+    return;
+  }
   await pin(a, "house");
   await advance(36);
   assert.equal(t.room.run, null);
@@ -121,10 +129,45 @@ together(async (t) => {
   assert.ok(await clock() < .2);
   await b.aim(1.55, -.2);
   console.log("Second night", await b.draw("house", 2));
-  await both((c) => c.aim(.55, -.43));
-  await walk(64, "e");
+  await answer(t);
+  for (const profile of await both((p) => p.profile())) assert.equal(profile.voyages.length, 2);
+  assert.equal((await b.profile()).stock.drawer[0].itemId, "wax");
+  console.log("PASS · two titles, real code, shared Blood, contested find, reconnect, return, replay and a call home");
+}).catch((e) => { console.error(e); process.exitCode = 1; });
+
+async function answer(t) {
+  const { a, b, advance, pin } = t;
+  await b.key("i");
+  await b.button("retreat");
+  await b.button("confirm");
+  await b.locked();
+  await advance(18);
+  assert.equal((await b.status()).mode, "home");
+  assert.equal((await a.status()).mode, "house");
+  await a.aim(0, -.1);
+  await a.down("w");
+  await advance(204);
+  await a.up("w");
+  await advance(30);
+  await a.key("q");
+  await advance(18);
+  assert.equal(await b.read(() => thief.hearth.model.pull?.id), "house");
+  assert.equal(await b.page.locator("#thimble span").innerText(), "A knock at the desk");
+  await pin(b, "house");
+  await advance(18);
+  assert.equal(await b.read(() => thief.hearth.model.pull), null);
+  assert.equal(await a.page.locator("#thimble span").innerText(), "Towards home");
+  assert.equal(t.room.count, 0);
+  await a.down("s");
+  await advance(204);
+  await a.up("s");
+  await a.aim(.55, -.43);
+  await advance(30);
+  await a.down("e");
+  await advance(128);
+  await a.up("e");
   await advance(12);
   assert.equal(t.room.run, null);
-  for (const profile of await both((p) => p.profile())) assert.equal(profile.voyages.length, 2);
-  console.log("PASS · two titles, real code, shared Blood, contested find, reconnect, return and replay");
-}).catch((e) => { console.error(e); process.exitCode = 1; });
+  assert.equal((await a.profile()).voyages.at(-1).result, "home");
+  assert.equal((await b.profile()).voyages.at(-1).result, "retreat");
+}
