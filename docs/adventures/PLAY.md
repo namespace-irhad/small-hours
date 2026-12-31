@@ -38,6 +38,8 @@ The bright lip around a shadow means a path back to the Hollow. The red handle o
 
 The casting goes out. Look back at the extra length of dark under the hoist. Set the lamp on the left side of the anvil to sever it. A friend can also hold a control. A second way back leads down the outer treads to the east arch. If a dent pins you, hold E to slip out of the sack. Get into the light before the next blow.
 
+A companion has just over two seconds to take the weight off you. Follow the ripple in the ash to see which strips are still joined. Open the shutter to save someone on the middle strip before the second feed appears. Once the other strip is dark as well, use the lamp above the steps. A successful rescue saves the whole sack and your one chance to slip free. Upstream, by the big valve on the left, neither control will help.
+
 Try turning the pressure around. At the edge of the first shadow, throw a crumb straight down the lane. Listen for it to strike the ash. The Hollow can follow a bounce or a rolling apple along a connected shadow. A shutter or lamp can cut the sound off from it.
 
 Listen for a scrape. There is still time for a throw. Once the ash lifts round your feet and the winch starts ticking, the mark stays where it is. Release Space and sprint across the rim of filings. A heavy mark takes longer to rise, but the sack slows you down. The extra time is short. A slit of light stops a blow even when there is another way round for the Hollow.

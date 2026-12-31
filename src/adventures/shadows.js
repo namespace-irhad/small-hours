@@ -119,6 +119,24 @@ export function shadowWays() {
   }
   const spans = (a, b) => reach(a,b) >= 1 - 1e-9;
 
+  // Carry a disturbance down a live shadow. Where two routes around a
+  // loop meet, each side hears the earlier one. Visit a length just once,
+  // in order of arrival, giving the distance to its nearer end in metres.
+  const arrival = new Float64Array(names.length);
+  function transmit(at, visit) {
+    if (!at?.e.live) return;
+    const { e: source, s } = at;
+    for (let i = 0; i < arrival.length; i++) {
+      arrival[i] = Math.min(s + paths.dist[source.a][i], source.length - s + paths.dist[source.b][i]);
+    }
+    for (const e of list) if (e.live) {
+      const a = arrival[e.a], b = arrival[e.b], here = e === source;
+      const cut = here ? s : clamp(.5 * (b - a + e.length), 0, e.length);
+      if (cut > 1e-7) visit(e, here ? s : 0, here ? 0 : cut, here ? 0 : a);
+      if (cut < e.length - 1e-7) visit(e, here ? s : e.length, here ? e.length : cut, here ? 0 : b);
+    }
+  }
+
   // Return the actual remaining path length. Mutate only the travelling dent
   // when distance is provided. A turn goes via the common vertex, never through
   // a bright patch between branches.
@@ -148,5 +166,5 @@ export function shadowWays() {
     }
     return Math.max(0, best - distance);
   }
-  return { list, change, closest, reach, spans, advance, origin: () => onEdge(list[0], 0) };
+  return { list, change, closest, reach, spans, advance, transmit, origin: () => onEdge(list[0], 0) };
 }

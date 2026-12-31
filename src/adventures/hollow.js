@@ -13,6 +13,19 @@ function raise(p, radius) {
   return Math.ceil(RATE * Math.max(.83, .25 + escapeTime(p, radius + .016)));
 }
 export const PIN = Math.round(2.15 * RATE);
+
+// A companion can take the weight off the very patch that held him.
+// Sample the new light immediately, even on the last tick of a pin.
+// Do not advance or invalidate the room's shared pressure graph here.
+export function liftWeight(g, at) {
+  const after = shadowWays();
+  after.change(g.changed, g.open("iris"), g.open("wick"));
+  if (after.closest(at)) return false;
+  g.pinned = g.tug = 0;
+  g.sound("unpin", at, .31, "ash");
+  return true;
+}
+
 export function makeHollow(g) {
   const ways = shadowWays(), origin = ways.origin(), mark = ways.origin();
   // The shared press is made before its first visitor arrives. Its actor,

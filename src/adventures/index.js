@@ -12,7 +12,7 @@ import {
 } from "./sack.js";
 import { exchange } from "./exchange.js";
 import { makeTrace } from "./trace.js";
-import { makeHollow, PIN } from "./hollow.js";
+import { liftWeight, makeHollow, PIN } from "./hollow.js";
 import { throwing } from "./flight.js";
 
 export const destinations = Object.freeze([
@@ -131,7 +131,7 @@ export function createAdventure({ id, seed = 1, state: prior, progression, actor
     receive: () => false, snapshot: () => null, update: noop, dispose: noop, leave: noop };
 
   const { game: g, state } = trip(id, seed, prior, progression), p = g.player;
-  let outcome = null, ended = false, rest = 0;
+  let outcome = null, ended = false, rest = 0, heldAt;
   const shared = exchange(g, actorId, onEvent, world), incoming = [];
   // Display the frozen layout and any cuts from the reconnect baseline
   // before the first step. A shared Hollow can be joined by either actor.
@@ -173,6 +173,7 @@ export function createAdventure({ id, seed = 1, state: prior, progression, actor
     } else {
       g.pinned = PIN;
       g.tug = 0;
+      heldAt = here(p);
     }
   };
 
@@ -242,6 +243,8 @@ export function createAdventure({ id, seed = 1, state: prior, progression, actor
       // the next frame, even if the packet arrived between two updates.
       const start = g.events.length;
       const changed = shared.receive(event);
+      if (changed && heldAt && g.pinned && event.type === "seam" && !event.closed && liftWeight(g,heldAt))
+        g.intent = intent(g);
       for (let i = start; i < g.events.length && incoming.length < 32; i++) incoming.push(g.events[i]);
       g.events.length = start;
       return changed;

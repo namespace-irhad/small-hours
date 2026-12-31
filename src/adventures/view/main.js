@@ -68,7 +68,7 @@ export function makeView(state, run) {
   const remember = memorySetting(kit, setting, scene, g);
   kit.batch(setting, kit.fixed.keep);
   shade(kit, setting, illumination.direction);
-  const signs = danger(kit, scene, g);
+  const signs = danger(kit, scene, g, floor.world);
   const air = motes(kit, scene, g);
   const load = cargo(kit, scene, g, room);
   const bag = travellingBag(kit, scene, state, g, load.food);
@@ -142,7 +142,7 @@ export function makeView(state, run) {
     illumination.update(camera);
     sky(camera);
     air(renderer.domElement.height);
-    floor();
+    floor.update();
     devices(dt);
     place(dt, renderer.domElement.height);
     listen();

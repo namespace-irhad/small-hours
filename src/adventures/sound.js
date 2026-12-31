@@ -222,6 +222,11 @@ export function score(ctx, run, volume) {
         knock(e, .35, 5174, 1.11, { hiss: true, rise: .022 });
         knock(e, .19, 511, .41, { end: 81 });
         break;
+      case "unpin":
+        knock(e, .31, 134, .29, { end: 539 });
+        knock(e, .19, 1439, .51, { hiss: true, rise: .091 });
+        bell(e, 858, .082);
+        break;
       case "iris": case "wick":
         knock(e, .34, 271, .71, { hiss: true });
         knock(e, .122, 142, .97, { end: 83 });

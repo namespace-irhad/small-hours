@@ -119,4 +119,8 @@ Keep the tick on `theft`. It starts the travelling waterline in the west channel
 
 Hearth's host adapter may build `makeHollow(view)` from `src/adventures/hollow.js` before selecting a target. During `update()` that read-through view supplies `player`, `space`, `tick`, `changed`, `open(name)`, `sound(...)` and `strike()`. The room is responsible for stepping one shared Hollow once and copying the chosen result to each player. Shutter sounds belong to the room on each client. A solo run still maintains its own pressure. The weights cannot begin a second blow while they hold the first thief.
 
+An accepted `seam` can release a pinned carrier. Forward it promptly as usual. The actor checks the new path to the point of contact against the live shadow graph. If the cut reaches that mark within 258 ticks, the actor keeps the sack and the unused slip. The result is already in `pinned`, `slipped` and the normal frame. The brief `unpin` sound is local to the rescued actor. No rescue packet, inventory action, change to the shared Hollow adapter or new save field is needed.
+
 Along with the ledger check, run `node --test test/hearth/crossing.mjs` in a disposable combined checkout that includes Hearth's room adapter. It checks the single pressure point, separate bags, delivery, recovery after a loss and resuming with a live claim.
+
+For a two-seat rescue in the cooled works, pass an exported Hearth source tree to `node tests/adventures/rescue.mjs <directory>`. It uses the real shared pressure, serializes a frame at the pin, operates the lamp from the other seat, reads back another frame and checks the two receipts.

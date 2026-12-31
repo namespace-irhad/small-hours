@@ -280,7 +280,7 @@ export function makeFloor(kit, root, g) {
   const ground = kit.mesh(root, new T.PlaneGeometry(bounds.x * 2.04, bounds.z * 2.04).rotateX(-Math.PI / 2), m);
   ground.castShadow = false;
   ground.renderOrder = 4;
-  return () => {
+  function update() {
     at.value = g.night.clock;
     if (sea) {
       tide.value = remaining(g, "sluice");
@@ -291,5 +291,6 @@ export function makeFloor(kit, root, g) {
       weight.value.set(at.x, at.z, h.wake);
     }
     if (field?.paint()) world.needsUpdate = true;
-  };
+  }
+  return { update, world };
 }

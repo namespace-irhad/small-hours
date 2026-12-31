@@ -6,6 +6,8 @@ import { clamp, mix, random, smooth, RATE } from "../measure.js";
 import { instances, impressions } from "./marks.js";
 import { trace } from "./rift.js";
 import { impression } from "./impression.js";
+import { tremor } from "./tremor.js";
+import { weight } from "./weight.js";
 
 const dents = `void main(){
     float stain = how.x, deep = how.y, danger = how.z, waking = how.w;
@@ -17,6 +19,8 @@ const dents = `void main(){
     float bevel = 1. - smoothstep(.007, .162, abs(r - .594));
     float light = 1. - smoothstep(.02, .044, abs(r - .636));
     float seam = 1. - smoothstep(.01, .049, abs(r - .52));
+    float die = smoothstep(.11,.24,cos(8.*angle)) * (1. - smoothstep(.054,.119,abs(r-.486)));
+    float track = 1. - smoothstep(.008,.032,abs(r-.294));
     float dent = smoothstep(.06,.78,r) * (.32 + bits.g);
     float cracks = smoothstep(.927,.997, sin(angle * 11. + 1.4 * sin(r * 8. + bits.r)))
       * smoothstep(.39,.63,r);
@@ -24,7 +28,8 @@ const dents = `void main(){
     vec3 heat = vec3(1.64,.29,.043);
     vec3 colour = vec3(.001, .001, .004) + vec3(.061,.074,.119) * dent * pit;
     colour += vec3(.17,.092,.041) * bevel * (iron + .13 * bits.b);
-    colour *= 1. - seam * .84;
+    colour *= 1. - max(seam*.84,die*.73);
+    colour += heat * (track*.24+.159*die) * deep * (.14+.86*waking);
     colour += heat * (light + .56 * cracks + .43 * bevel) * (.37 + iron) *
       (.074 + .19 * waking + (.35 + 3.37 * danger) * deep);
     float edge = 1. - smoothstep(.76,1.,r);
@@ -47,8 +52,9 @@ function ridge(k, root) {
   return instances(k, root, shape, k.mat.iron, 26);
 }
 
-function hollow(k, root, g) {
+function hollow(k, root, g, world) {
   const ink = impressions(k, root, 48, dents), rim = ridge(k, root), t = g.threat;
+  const shudder = tremor(k,root,g,world), die = weight(k,root,g,world);
   const pieces = instances(k, root, new T.IcosahedronGeometry(1, 0), k.mat.black, 174);
   const dust = instances(k, root, new T.IcosahedronGeometry(1, 0), k.mat.heat, 204);
   const stampAt = impression(k, root, g, pieces, dust);
@@ -69,6 +75,7 @@ function hollow(k, root, g) {
   return (eye) => {
     ink.start(); pieces.start(eye.position); dust.start(eye.position); rim.start();
     const time = g.tick / RATE;
+    shudder();
     stampAt();
     for (const d of t.dents) {
       const age = (g.tick - d.tick) / RATE, r = d.deep ? .16 : .071;
@@ -99,6 +106,7 @@ function hollow(k, root, g) {
       const stamp = locked ? 1 : smooth(0,.8,lift);
       const r = .107 + .023 * Math.cos(time * 11) * (1 - stamp) + .051 * stamp;
       disturb(x, z, r, wake, .77, t.warning ? .14 : stamp, 1, .34);
+      die(x,z,1.034*r,wake,Math.max(stamp,t.warning ? .31 : 0));
       for (const b of burst) {
         const u = (time * b.s * 1.79 + b.v) % 1, swing = Math.sin(u * Math.PI);
         const free = (.073 + .084 * (1 - u)) * b.s;
@@ -114,11 +122,11 @@ function hollow(k, root, g) {
         const ember = width * (.13 + .49 * b.v + .38 * stamp);
         dust.add(kx, y * .84, kz, ember, ember * (.74 + 1.26 * stamp), ember, a);
       }
-    }
+    } else die(t.head.x,t.head.z,.098,t.active ? 0 : .47,0);
     ink.end(); pieces.end(); dust.end(); rim.end();
   };
 }
 
-export function danger(k, root, g) {
-  return k.sea ? trace(k, root, g) : hollow(k, root, g);
+export function danger(k, root, g, world) {
+  return k.sea ? trace(k, root, g) : hollow(k, root, g, world);
 }

@@ -1,10 +1,80 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createAdventure } from "../../src/adventures/index.js";
-import { shadowWays } from "../../src/adventures/shadows.js";
+import { onEdge, shadowWays } from "../../src/adventures/shadows.js";
 import { reach } from "../../src/adventures/view/impression.js";
 import { RATE, flat, pt } from "../../src/adventures/measure.js";
 import { traveller } from "./route.js";
+
+test("the ash moves once along each live length, meeting round the far side of a loop", () => {
+  const w = shadowWays();
+  for (const cuts of [[false,false], [true,false], [false,true]]) {
+    w.change(true,...cuts);
+    const at = w.closest(pt(-1.541,0,.22)), length = w.list.map(() => 0);
+    w.transmit(at, (e,a,b,r) => {
+      const span = Math.abs(b-a);
+      assert.ok(e.live);
+      length[e.id] += span;
+      const mid = onEdge(e,(a+b)*.5);
+      assert.ok(Math.abs(w.advance(at,mid)-r-span*.5) < 1e-7);
+    });
+    for (const e of w.list) assert.ok(Math.abs(length[e.id] - (e.live ? e.length : 0)) < 1e-7);
+  }
+});
+
+// Keep the second traveller within reach of the brass while the first one
+// carries wax. Use the timed seam emitted at the controls, never a warp or
+// an assignment to either thief's pin, gear, power or purse.
+function twoHands(cooled, west) {
+  const opts = { id:"attic", seed:137, progression: { clues:cooled ? ["sun_crumb"] : [] } };
+  const a = createAdventure({...opts, actorId:"a", onEvent(e) { if (e.type === "seam") b.receive(e); }});
+  const b = createAdventure({...opts, actorId:"b", onEvent(e) { if (e.type === "seam") a.receive(e); }});
+  const hold = traveller(a,(dt,input) => { a.update(dt,input); b.update(dt); });
+  const cross = traveller(b,(dt,input) => { a.update(dt); b.update(dt,input); });
+  if (cooled) {
+    hold.go(0,-1.849,{run:true});
+    hold.go(-.353,-1.649);
+  } else hold.go(-.213,2.008);
+  cross.go(-.842,2.18);
+  cross.go(-.842,1.495);
+  cross.press("wax");
+  cross.go(-.842,2.14);
+  if (west) {
+    cross.go(-1.72,2.139);
+    cross.go(-1.72,1.11);
+  } else {
+    cross.go(0,2.128);
+    if (cooled) {
+      cross.go(-.213,2.008);
+      cross.press("iris");
+    }
+    cross.go(0,1.119);
+  }
+  const g = b.game;
+  for (let i=0;i<840 && !g.pinned;i++) cross.tick({});
+  assert.ok(g.pinned > 2*RATE);
+  cross.wait(1.95);
+  hold.press(cooled ? "wick" : "iris");
+  assert.equal(g.slipped,false);
+  assert.equal(g.body.hasSack,true);
+  if (west) {
+    assert.ok(g.pinned);
+    cross.wait(.34);
+    assert.equal(b.outcome.result,"caught");
+  } else {
+    assert.equal(g.pinned,0);
+    assert.ok(g.events.some(e => e.type === "unpin"));
+    cross.go(0,2.51,{run:true});
+    cross.press("arch");
+    assert.equal(b.outcome.result,"home");
+    assert.equal(b.outcome.extracted[0].itemId,"wax");
+  }
+  a.dispose(); b.dispose();
+}
+
+test("a friend opens the shutter in time to lift the press and save the sack", () => twoHands(false,false));
+test("a friend can take both feeds out with a lamp on the upper step", () => twoHands(true,false));
+test("the shutter cannot release a thief pinned upstream of the cut", () => twoHands(false,true));
 
 test("daylight stops a blow even if the long way round is still open", () => {
   const w = shadowWays(), a = pt(-.979,0,.22), b = pt(-.798,0,.22);
