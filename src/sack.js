@@ -1,9 +1,10 @@
 // Six simulated states and one cut for inspection. All poses, including
 // the one on the ground, use the same panels, trim and world-space grip.
-import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Group, Mesh, Vector3 } from "three";
+import { Group, Vector3 } from "three";
 import shapes from "../assets/sack/shapes.bin.gz";
 import { inflate } from "./render/load.js";
 import { U, V, NECK, CUT, GRIPS, ease, fitRows, spreadPattern } from "./character/pattern.js";
+import { sackBatch } from "./character/batch.js";
 import { canvas } from "./character/canvas.js";
 import { surface } from "./character/surface.js";
 import { binding } from "./character/tape.js";
@@ -28,6 +29,12 @@ const tension = Float32Array.from({ length: U * V }, (_, k) => {
   const dist = min(abs(i - GRIPS.L), abs(i - GRIPS.R));
   const here = (1 - ease(dist, 2, 11));
   return supported[j] + (1 - supported[j]) * here;
+});
+// A fold pulled under the rolling cuff, easing into the next two pleats.
+const cuff = Float32Array.from({ length: U * 12 }, (_, k) => {
+  const i = k % U, j = (k / U) | 0;
+  const dx = i < 46 ? i - 36 : i - 56;
+  return .0049 * Math.exp(-((dx / 6.8) ** 2)) * (1 - ease(j, 0, 12));
 });
 const room = Float32Array.from({ length: U * V }, (_, i) => {
   const r = Math.hypot(spread[3*i], spread[3*i+2]);
@@ -76,27 +83,16 @@ export async function makeSack() {
   const rows = new Float32Array(V * 2), weights = new Float32Array(6);
   const radii = new Float32Array(U), v = new Vector3();
 
-  function part(count, name) {
-    const g = new BufferGeometry(), m = new Mesh(g, cloth);
-    function attr(key, n, dynamic = true) {
-      const a = new BufferAttribute(new Float32Array(count * n), n);
-      if (dynamic) a.setUsage(DynamicDrawUsage);
-      g.setAttribute(key, a);
-      return a;
-    }
-    const p = attr("position", 3), n = attr("normal", 3), c = attr("color", 3), uv = attr("uv", 2, false);
-    c.array.fill(1);
-    m.name = name;
-    m.castShadow = m.receiveShadow = true;
-    m.frustumCulled = false;
-    m.userData.moves = true;
-    object.add(m);
-    return { g, m, p, n, c, uv };
-  }
-
+  const { part, make } = sackBatch();
   const panel = surface(part, at), patch = darn(part, panel.on);
   const trim = binding(part, at), draw = drawcord(part);
   const strap = sling(part), bed = lining(part), belt = carrier();
+
+  const batch = make(cloth, object);
+  function wear(pose) {
+    strap.wear(pose);
+    batch.shoulder();
+  }
 
   // at is the centre of the mouth, in world metres. full is the occupied
   // fraction. The weight load is independent of it. The held shape can
@@ -163,13 +159,14 @@ export async function makeSack() {
           v.y += (anchor.y - o.y) * lift;
           v.z += (anchor.z - o.z) * lift;
           const k = i / 3, station = k % U, height = h * (1 - frame.drop / .086);
-          const over = frame.parcel.top[station] - height;
+          const under = j < 12 ? cuff[k] * ((station < 46 ? frame.underR : frame.underL) || 0) : 0;
+          const over = frame.parcel.top[station] - height + under;
           const full = seat && j <= NECK + 2 ? ease(over, -.017, -.002) : 0;
           const openSide = spreadBy + seat * max(tension[k], full);
           const pressure = max(0, frame.parcel.radius[station] * room[k] - 1);
           const size = 1 + puff[j] * pressure * frame.support;
           v.x += (centre.x + (c * u + s * w) * size - v.x) * openSide;
-          v.y += (centre.y + height - v.y) * reach;
+          v.y += (centre.y + height - under - v.y) * reach;
           v.z += (centre.z + (c * w - s * u) * size - v.z) * openSide;
         }
         if (inside && spreadBy < 1) {
@@ -194,6 +191,7 @@ export async function makeSack() {
     trim(opened, radii, panel, base);
     draw(at, opened, base, dt, panel.on);
     strap.place(over, frame, base, load, panel.on, opened, bodyC, bodyS);
+    batch.publish(at);
   }
 
   // A smoothly sampled position along the unrolled cut. Keep the same
@@ -210,7 +208,7 @@ export async function makeSack() {
     return out.multiplyScalar(1 / 3);
   }
   return {
-    object, wear: strap.wear, update, hem, fit: belt.fit, grip: strap.grip,
+    object, wear, update, hem, fit: belt.fit, grip: strap.grip,
     binding(i, out) { return out.fromArray(at, 3 * i); },
   };
 }

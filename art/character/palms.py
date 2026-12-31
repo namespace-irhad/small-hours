@@ -2,7 +2,8 @@
 
 Run 'python3 art/character/palms.py' after npm ci. An optional
 '--sculpt /tmp/finger-study.ply' emits the right hand in metres. The left
-hand uses the same islands with separate wear applied by the material.
+hand uses the mirrored islands with its own bake. Give '--other path.ply'
+to write that sculpt too. The UV frames stay square in the shader.
 
 Work in millimetres. The main axes are along the palm, towards the thumb
 and out through the back of the hand. Each phalanx gets a local frame.
@@ -90,7 +91,7 @@ class Palm:
                            for name, _ in data["bones"]])
         weights = np.eye(6, dtype="f")[groups[ids]]
         self.weights = sample(np.einsum("vij,vi->vj", weights, to_array("skinWeight")))
-        self.rng = np.random.default_rng(1271)
+        self.left = False
         self.xyz = np.stack([np.asarray(self.hand[a], 'f') for a in ['side', 'forward', 'down']])
         self.xyz[2] *= -1
         self.X, self.Y, self.Z = self.local(self.p).T
@@ -138,28 +139,36 @@ class Palm:
         x, y = self.X, self.Y
         back = smooth(self.top, -.02, .58)
         palm = smooth(-self.top, -.02, .55)
-        t = smooth(y, -2, 16)
+        t = smooth(y, -1.7, 14)
         # Extensor tendons run in shallow channels into the MCP knuckles.
         for d in range(2, 6):
             cx, cy, _ = self.local(self.bones[f'f{d}1_R'])
-            edge = x - mix(.45 * cx + .46, cx, t) + .19 * sin(y*.47 + d)
-            along = smooth(y, -8, 1) * smooth(y, cy+.36, cy-2)
-            broad = back * ridge(edge, .64) * along
-            deep = back * ridge(abs(edge) - .84, .32) * along
-            self.h += .158*broad - .055*deep
-            self.tint(.48*broad, (210, 145, 101))
-            self.tint(.32*deep, (109, 63, 48))
-            knuckle = back * ridge(y-cy, 1.8) * ridge(x-cx, 1.58)
-            self.tint(.64*knuckle, (181, 72, 51))
-            self.tint(.43*knuckle*ridge(y-cy-.26, .68), (234, 160, 109))
-            self.h += .171 * knuckle
-        # Two shallow asymmetric dorsal veins and a fork to the little finger.
-        for a, b, u, v in [(-1.41, -.04, -14, 6.8), (-1.97, -.37, 3, 10), (1.6, .09, -8, 11)]:
-            d = x - a - b*y - .52*sin(y*.54+a) - .13*sin(y*1.4-a) - .065*self.stain
-            mask = back * smooth(y, u, u+2) * smooth(y, v, v-2)
-            self.h += .074 * ridge(d, .28) * mask
-            self.tint(.34*ridge(d, .39)*mask, (68, 91, 85))
-            self.tint(.27*ridge(d+.23, .17)*mask, (185, 141, 102))
+            edge = x - mix(.48 * cx + .46, cx, t) + .14 * sin(y*.44 + d)
+            # A pair of adjacent extensor tendons run close at the wrist.
+            # Let them disappear below it and merge into the higher knuckle.
+            along = smooth(y, -1.2 + .66*sin(d), 3.8) * smooth(y, cy+.32, cy-2)
+            broad = back * ridge(edge, .73) * along
+            deep = back * ridge(abs(edge) - .92, .48) * along
+            self.h += .076*broad - .019*deep
+            self.tint(.175*broad, (201, 140, 102))
+            self.tint(.125*deep, (122, 77, 59))
+            knuckle = back * ridge(y-cy, 1.49) * ridge(x-cx, 1.43)
+            self.tint(.64*knuckle, (181, 73, 52))
+            self.tint(.43*knuckle*ridge(y-cy-.26, .71), (230, 152, 109))
+            self.h += .117 * knuckle
+            self.rough -= .068 * knuckle
+        # Interrupted shallow veins, below the surface as they approach
+        # the metacarpals. Two different patterns for the two hands.
+        network = [(-1.41, -.04, -14, 6.8), (-1.97, -.37, 3, 10), (1.6, .09, -8, 11)]
+        if self.left:
+            network = [(1.1, -.05, -10, 5.8), (2, .23, -7, 11), (-1.1, .24, -5, 8)]
+        for a, b, u, v in network:
+            d = x - a - b*y - .52*sin(y*.54+a) - .13*sin(y*1.4-a) - .045*self.stain
+            mask = back * smooth(y, u, u+3) * smooth(y, v, v-4)
+            mask *= .74 + .26 * sin(y*.71 + a)
+            self.h += .044 * ridge(d, .37) * mask
+            self.tint(.22*ridge(d, .49)*mask, (62, 96, 86))
+            self.tint(.114*ridge(d+.23, .22)*mask, (185, 141, 102))
         # Distal and proximal palmar lines, thenar fold and wrist creases.
         for c, line, width in [
             (palm, y-11.3 - .41*x + .035*x*x, .123),
@@ -175,17 +184,32 @@ class Palm:
             self.h += .048 * rise - .092*cut
             self.tint(.63*cut, (92, 47, 35))
             self.tint(.43*rise, (230, 170, 119))
-        # The skin of the heel of the hand is polished by the sling.
-        sore = ridge(x-1.9, 2.7) * ridge(y-4.2, 3.1) * palm
-        self.tint(.52*sore, (222, 161, 106))
-        self.rough -= .139*sore
-        # A short scar across the dorsum, the tips flat and faded.
-        line = y - 8.1 + .63*x + .061 * self.stain + .055*sin(x*4)
-        scar = ridge(x+2.1, 1.83) * back
-        self.tint(.38 * scar * ridge(line, .341), (125, 55, 44))
-        self.tint(.85 * scar * ridge(line, .128), (221, 168, 128))
-        self.h += .055 * scar * ridge(line, .169)
-        self.rough -= .14 * scar * ridge(line, .16)
+        # The thickened skin on the heel of the left hand comes from
+        # steadying the strap. On the other hand an old healed cut and
+        # a dusting of flour sit behind the second knuckle.
+        if self.left:
+            sore = ridge(x-1.9, 2.7) * ridge(y-4.2, 3.1) * palm
+            self.tint(.77*sore, (205, 146, 89))
+            self.rough -= .139*sore
+            line = y - 6.1 + .41*x + .18*sin(2*x)
+            strap = ridge(line+.12*self.stain, 1.4)*palm
+            self.tint(.52*strap, (155, 80, 53))
+            self.h += .067*strap - .041*ridge(line+.02*self.speck, .13)*palm
+            spot = sqrt((x+.47)**2 + (y-7.7)**2*.58) + .071*self.stain
+            self.tint(.55*ridge(spot-1.1, .28)*back, (138, 75, 52))
+            self.tint(.53*ridge(spot, .96)*back, (213, 145, 96))
+            self.rough += .064*ridge(spot, 1.35)*back
+        else:
+            line = y - 8.34 + .57*x + .16*sin(2*x) + .044*self.stain
+            scar = ridge(x+2.1, 2.08) * back
+            self.tint(.46 * scar * ridge(line, .41), (129, 51, 40))
+            self.tint(.9 * scar * ridge(line, .146), (228, 175, 139))
+            self.h += .052 * scar * ridge(line, .169)
+            self.rough -= .14 * scar * ridge(line, .16)
+            dust = ridge(x-3.6-.43*self.blot, 1.47)*ridge(y-9+.28*self.blot, 3.15)*back
+            flour = smooth(self.mole + .64*self.stain, .08, .63) * dust
+            self.tint(.53*flour, (219, 201, 165))
+            self.rough += .146*flour
 
     def finger(self, d):
         r = self.hand['curl'][str(d)]
@@ -205,7 +229,7 @@ class Palm:
         u = dot(points - bones[0], along)
         distance = dot(tip - bones[0], along)
         worn = smooth(u, .32*distance, distance)
-        tint(.57 * worn, (142, 82, 54))
+        tint(.58 * worn, (137, 77, 51))
         self.thin[sel] = mix(self.thin[sel], .42 + .36*worn, weight)
         # The flexing skin bunches on the inside. Across each dorsal joint
         # two fine wrinkles bow over the raised knuckle.
@@ -237,7 +261,7 @@ class Palm:
             for i in range(2):
                 valley = y + .028*grit + .031*blot + .12*x*x + (.54-.37*i) * x - .44*i
                 fold = ridge(valley, .109) * pad
-                self.h[sel] -= weight * .098*fold
+                self.h[sel] -= weight * .064*fold
                 tint(.67 * fold, (87, 44, 34))
 
         # Index cutter, middle and ring take the worst of the grime.
@@ -250,8 +274,10 @@ class Palm:
         X = (x - centre - (.025*d-.065)*(y-end)) / width
         Y = (y - end) / length
         nail = smooth(top, .04, .42)
-        split = .13*ridge(X-.42, .137) if d == 2 else .03*cos(6.2*X+d)
-        edge = Y + .076*X**2 + .018*blot + split
+        split = .163*ridge(X-.42, .137) if d == 2 and not self.left else .036*cos(6.2*X+d)
+        if self.left and d == 1:
+            split += .101*ridge(X+.32, .22)
+        edge = Y + .116*X**2 + .015*blot + split + (.045*sin(3*d) if self.left else 0)
         root = -Y - 1 + .12*X**2 + .023*blot
         side = abs(X) - .97 + .55*(Y+.59)**2 + .026*blot
         # Round the bottom corners of the nail.
@@ -266,18 +292,24 @@ class Palm:
         tint(.72*ash*(.28+.48*rim+.24*smooth(grit, -.3, .3)), (74, 52, 31))
         tint(.85*border, (85, 43, 27))
         tint(.58*rim, (194, 112, 82))
-        tint(.96*bed, (184, 132, 104))
+        tint(.96*bed, (171, 116, 89))
+        # Light enters at the root. Have the grime travel up the two
+        # sides unevenly and keep it out of the raised centre.
+        fleck = smooth(grit - .37*blot, -.75, .94)
+        corner = smooth(abs(X)+.058*grit, .63, .94) * smooth(Y, -1.07, -.33)
+        tint(.48*corner*(.56+.44*fleck)*bed, (72, 47, 29))
         self.h[sel] += weight * (.084*bed - .104*border + .057*rim)
         self.rough[sel] = mix(self.rough[sel], .377 + .023*grain, bed*weight)
         self.thin[sel] *= 1 - .39*bed*weight
         moon = bed * smooth(-Y-.185*X*X, .61, .77)
-        tint(.78*moon, (212, 164, 138))
-        tint(.31*ridge(X-.19, .42)*bed, (222, 174, 137))
+        tint(.61*moon, (209, 153, 125))
+        tint(.29*ridge(X-.19, .42)*bed, (228, 174, 133))
         self.h[sel] += weight * .011*sin(23*X + .38*blot)*bed
-        dirt = bed * smooth(edge+.036*grit, -.31, -.104)
-        tip_edge = bed * smooth(edge+.012*grit, -.12, -.055)
-        tint(.81*dirt, (89, 66, 45))
-        tint(.9*tip_edge, (222, 195, 156))
+        smear = [.8,1.0,.93,.69,.67][d-1] * (.93 if self.left else 1)
+        dirt = bed * smooth(edge+.046*grit, -.34, -.116)
+        tip_edge = bed * smooth(edge+.012*grit, -.119, -.063)
+        tint(smear*(.71+.29*fleck)*dirt, (63, 43, 31))
+        tint(.87*tip_edge, (215, 182, 138))
         # Pads: concentric ridges, flattened by use around the thumb.
         lengthwise = (Y+.59)*3
         arc = sqrt((x-.16)**2 + lengthwise**2)
@@ -287,7 +319,9 @@ class Palm:
         self.rough[sel] -= weight * m * (.13-.06*loops)
         tint(m*(.23+.14*loops), (150, 87, 54))
 
-    def paint_skin(self):
+    def paint_skin(self, left=False):
+        self.left = left
+        self.rng = np.random.default_rng(8465 if left else 1271)
         self.base()
         self.palm()
         for d in range(1, 6):
@@ -314,6 +348,9 @@ class Palm:
             tri[reverse] = tri[reverse, ::-1]
             groups.append(tri[valid])
         tri = np.concatenate(groups)
+        if self.left:
+            points[:, 0] *= -1
+            tri = tri[:, ::-1]
         print("Sculpt", len(points), "vertices", len(tri), "triangles", file)
         with file.open('wb') as f:
             f.write(('ply\nformat binary_little_endian 1.0\n'
@@ -329,7 +366,7 @@ class Palm:
             fs['idx'] = tri
             fs.tofile(f)
 
-    def bake(self, dest):
+    def bake(self):
         """Bake tangent slopes, microscopic roughness and thinness."""
         n = self.width
         ss = self.samples
@@ -355,26 +392,33 @@ class Palm:
         # Only a narrow bleed is needed for mip filtering.
         mask = average(self.mask) > .01
         distance = distance_transform_edt(~mask)
-        for kind, data, quality in [('color',paint,91), ('shape',surface,95)]:
-            background = [170,110,80] if kind == 'color' else [128,128,166,34]
-            data[distance>14] = background
-            path = dest/f'palm-{kind}.webp'
-            Image.fromarray(clip(np.rint(data),0,255).astype('uint8')).save(
-                path, quality=quality, method=6, exact=True)
-            print(path, path.stat().st_size, 'bytes')
+        paint[distance>14] = [170,110,80]
+        surface[distance>14] = [128,128,166,34]
+        return paint, surface
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--sculpt', type=Path)
     parser.add_argument('--out', type=Path, default=OUT)
-    parser.add_argument('--width', type=int, default=1024)
+    parser.add_argument('--other', type=Path)
+    parser.add_argument('--width', type=int, default=768, help="Width per hand")
     args = parser.parse_args()
-    hand = Palm(args.width, 2)
+    hand = Palm(args.width, 3)
     hand.paint_skin()
     if args.sculpt:
         hand.sculpt(args.sculpt)
-    hand.bake(args.out)
+    right = hand.bake()
+    hand.paint_skin(left=True)
+    if args.other:
+        hand.sculpt(args.other)
+    left = hand.bake()
+    for (kind, quality), l, r in zip([('color', 91), ('shape', 95)], left, right):
+        data = np.concatenate([l, r], axis=1)
+        path = args.out / f'palm-{kind}.webp'
+        Image.fromarray(clip(np.rint(data),0,255).astype('uint8')).save(
+            path, quality=quality, method=6, exact=True)
+        print(path, path.stat().st_size, 'bytes')
 
 
 if __name__ == '__main__':

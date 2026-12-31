@@ -20,7 +20,6 @@ for (let j = 0; j < V; j++) for (let i = 0; i < U; i++) {
 export function surface(layer, at) {
   const normal = new Float32Array(N * 3), shade = new Float32Array(N);
   const W = U + 1, wall = layer(W * V, "sack"), index = [];
-  wall.m.userData.sack = true;
   for (let j = 0; j < V; j++) for (let i = 0; i <= U; i++) {
     const a = j * W + i;
     wall.uv.setXY(a, i / U, (j / (V - 1)) * (1022 / 1536));

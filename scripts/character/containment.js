@@ -1,6 +1,7 @@
 // A cut at each azimuth through the actual triangles. Compare packed
 // vertices to the outermost radius at their height. Good for finding a
 // piece sticking out of the side. The opening itself is left uncovered.
+import { section } from "./section.js";
 import { Vector3 } from "three";
 import { U, V } from "../../src/character/pattern.js";
 
@@ -9,7 +10,8 @@ const { sin, cos, atan2, PI, sqrt, round, min, max } = Math;
 
 export function containment(actor, samples = 384) {
   const sack = actor.hands.object.getObjectByName("sack");
-  const { position } = sack.geometry.attributes, tri = sack.geometry.index.array;
+  const position = section(sack, "sack");
+  const tri = sack.geometry.index.array.subarray(0, sack.geometry.userData.pattern.sack.length);
   const p = new Vector3();
   const X = new Float64Array(N), Y = X.slice(), Z = X.slice(), theta = X.slice();
   // 0.5 mm sections over 200 mm of real height.

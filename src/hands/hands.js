@@ -517,7 +517,11 @@ export async function loadHands() {
     const low = clamp((0.165 + feet) / 0.08);
     layDown(game.body, yaw, clock, game.night?.hauling);
     // ---- the sack: at his hip, or drawn round to the front and open
-    const kind = act?.kind;
+    // While his own inspector presents a piece the world planner would
+    // solve a second set of grasps and displace the shoulders for a prop
+    // that gets replaced in the very same step. Only plan one of the two.
+    const inspecting = act?.kind === "out" && pack?.out?.act === act.item.name;
+    const kind = inspecting ? null : act?.kind;
     // Known before he needs it: how everything here is shaped, and where the ham is held.
     if (!shapes.ready) { shapes.ready = true; for (const [name, o] of food) if (sizes[name]) { shapes[name] = shapeOf(o); shapes[name].exact(shapes[name].mid); shapes[name].push(shapes[name].mid.clone(), 0, 0); if (name === "ham") planHam(name, food); if (!shapes[name]) continue; const s = shapes[name], r = s.size.length() / 2; for (let i = 0; i < 1500; i++) s.push(V(sin(i) * r, sin(i * 1.7) * r, sin(i * 2.3) * r).add(s.mid), 0.0012, 0.9); } }
     let open = 0, front = 0, spread = 0;
@@ -549,7 +553,8 @@ export async function loadHands() {
     let key = "rest", out = null;
     const inArms = p.carrying && ARMS.has(p.carrying.name) && game.mode === "play" ? p.carrying.name : null;
     settle(game, food, dt);
-    if (kind) {
+    if (inspecting) plan = null;
+    else if (kind) {
       // The rules show one and the same object for every movement: a new one starts over.
       if (plan?.kind !== kind || plan.name !== act.item.name || act.t < plan.last) {
         plan = kind === "loot" || kind === "full" ? taking(game, act, food) : kind === "out" ? planLoot(game, act, food) : kind === "lid" || (kind === "seize" && ARMS.has(act.item.name)) ? { start: { L: copy(left.now), R: copy(right.now) } } : kind === "throw" ? planThrow(act, food) : { knob: planHam(act.item.name, food), start: { L: copy(left.now), R: copy(right.now) } };
@@ -675,9 +680,9 @@ export async function loadHands() {
       return between(bearing, r, ease(.21, .64, fear.x));
     };
     // Both fists hold the mouth open, left and right. For what lies under the mouse the right one lets go and reaches down.
-    if ((packs || pack?.out) && (!act || kind === "out")) {
-      if (kind === "out") pack.put(), delete freed[act.item.name];
-      const grip = { pose, V, toBody, fingers: FINGERS, between, shaped, tuck, rest: idle };
+    if (inspecting || (packs && !act)) {
+      if (inspecting) pack.put(), delete freed[act.item.name];
+      const grip = { pose, V, toBody, fingers: FINGERS, between, shaped, tuck, onFood, bodyTurnBack, rest: idle };
       const take = hand => reachAcross(pack, hand, graspRim(pack, bag, hand, grip), grip);
       out = { R: take(right), L: take(left) };
       key = "pack";

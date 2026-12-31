@@ -41,6 +41,12 @@ export function inspection(state) {
       this.spread = ease(t, .21 + .06 * side, .97);
       this.lift = ease(t, .037 + .08 * side, .574 + .06 * side);
       this.cradle = ease(t, .14 + .19 * side, .435 + .185 * side);
+      // Over the piece, before the arms lift. Move from the hips. The
+      // load remains on the quilt while the shoulders come over his hands.
+      const out = p.act?.kind === "out" && p.act;
+      const u = out ? out.t : 0;
+      this.bow = ease(u, .009, .196) * (1 - ease(u, .209, .456));
+      this.fine = out && out.item.size ? 1 - ease(max(out.item.size[0], out.item.size[2]), .066, .107) : 0;
       this.drop = max(.032 * low, .55 * max(0, .168 - (state.roof - .016)));
       // Rotate the load about the planted feet, not about the final point
       // on the floor. Take it round on the inside of the turn, close to the
@@ -66,14 +72,20 @@ export function inspection(state) {
       // Weight transfers away from each bearing point before the hand lifts.
       this.left = ease(state.open, .23 + .15 * this.side, .45 + .13 * this.side) * (1 - ease(state.both ?? 0, 0, .45));
       this.right = ease(state.open, .36 + .1 * this.side, .56 + .102 * this.side) * (1 - ease(state.reach, 0, .45));
+      // The binding yields under each sleeve, then lifts off the quilt
+      // as the forearms rise. The other side still holds a small piece.
+      const press = this.spread * (1 - ease(state.out?.phase ?? 0, .255, .397));
+      this.underL = press * ease(state.both, .17, .82);
+      this.underR = press * ease(state.reach, .17, .82);
     },
     lean(camera, clock, t) {
       const move = ease(t, 0, .98);
-      const back = .0775 - .006 * this.low;
+      const bend = .014 + .0044 * this.fine + .0053 * this.low;
+      const back = .0775 - .006 * this.low - bend * this.bow;
       const narrow = min(.003, max(0, 1.6 - camera.aspect) * .018);
       const tall = min(state.roof - .016, .168 + narrow - .039 * this.low);
       const side = -.001 + .00045 * sin(clock * 1.1);
-      const up = tall + .00065 * sin(clock * 1.7);
+      const up = tall - (.013 + .0015 * this.fine + narrow) * this.bow + .00065 * sin(clock * 1.7);
       const c = cos(state.yaw), s = sin(state.yaw);
       target.set(state.at.x + s * back + c * side, state.at.y + up,
         state.at.z + c * back - s * side);

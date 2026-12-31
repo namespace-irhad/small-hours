@@ -1,6 +1,6 @@
 // The grip is specified in millimetres on the inside of the palm, before
 // either hand is turned. Keep the hand solver, rest hierarchy and cut intact.
-import { Vector3 } from "three";
+import { Quaternion, Vector3 } from "three";
 import { GRIPS, U, ease } from "./pattern.js";
 
 const { abs, max, min, sin, PI } = Math;
@@ -96,9 +96,14 @@ export function graspRim(pack, bag, hand, { pose, V, toBody, fingers, between, r
 // Unhook the four fingers, pass over the binding and close on the piece.
 // Only the attachment is authored here. The existing arm transport owns
 // the shoulder, pole, wrist limits, blend on interruption and distal lag.
-export function reachAcross(pack, hand, rim, { pose, V, toBody, fingers, between, shaped, tuck }) {
-  const k = hand.k, u = k > 0 ? pack.reach : pack.both || 0;
-  if (u < .0004) return rim;
+function towards(pack, hand, { pose, V, toBody, fingers, shaped, onFood, bodyTurnBack }) {
+  const o = pack.out, k = hand.k, grip = o?.purchase?.[hand.s];
+  if (grip) {
+    const p = toBody(o.bearing.p.clone());
+    const q = bodyTurnBack.clone().multiply(o.bearing.q);
+    const at = onFood(hand, grip, { p, q, s: o.bearing.s }, .00016 + .007 * (1 - o.close));
+    return shaped(at, fingers.open, 1 - o.close);
+  }
   const broad = pack.out?.both ? 1 : 0;
   const close = pack.out?.close || 0;
   const forward = V(-k * (.15 + .11 * broad), -.69 + .25 * broad, -.79);
@@ -110,9 +115,34 @@ export function reachAcross(pack, hand, rim, { pose, V, toBody, fingers, between
   aim.p.copy(toBody(place.clone())).add(out)
     .addScaledVector(forward, -.0061 + .0034 * close)
     .sub(hand.palm.clone().applyQuaternion(aim.q));
-  const t = ease(u, .05, .95);
+  return aim;
+}
+
+export function reachAcross(pack, hand, rim, tools) {
+  const k = hand.k;
+  // On interruption he can drop the piece but cannot keep reaching
+  // behind him for it while he turns back to the room.
+  const u = (k > 0 ? pack.reach : pack.both || 0) * ease(pack.open, .045, .71);
+  if (u < .0004) return rim;
+  const { between, tuck, V } = tools;
+  let aim = towards(pack, hand, tools);
+  if (k > 0 && pack.out?.caught > .001 && pack.out.phase < .155) {
+    const was = towards({ hand: pack.out.preview }, hand, tools);
+    aim = between(was, aim, ease(pack.out.phase, 0, .155));
+  }
+  const t = ease(u);
   const arc = between(rim, aim, t, ease(u, 0, .54));
   arc.p.y += (.014 + .37 * max(0, rim.p.y - aim.p.y)) * sin(PI * u);
+  if (pack.out?.phase > .38) {
+    // Draw back before coming down over the near edge. Leave the crease
+    // open until the roll is once again between the thumb and forefinger.
+    const retract = sin(PI * u);
+    // Let the fingers lead the returning wrist in the forearm plane.
+    const rotate = (k > 0 ? -.132 : .33) * ease(u, .27, .78) * (1 - ease(u, .82, 1));
+    arc.q.multiply(new Quaternion().setFromAxisAngle(hand.down, rotate));
+    arc.p.z += .012 * retract;
+    arc.p.x -= k * .002 * retract;
+  }
   // A long reach must leave a little bend in the elbow. If the object
   // moves beyond him he lets it go, rather than dragging his sleeve off.
   const joint = V(k * .0235, -.039, .009).add(tuck);

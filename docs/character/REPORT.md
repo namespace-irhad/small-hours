@@ -69,12 +69,12 @@ Run these from the repository after the locked local install. Both Python tools 
 
 ```sh
 python3 art/character/canvas.py --sculpt /tmp/thief-canvas
-python3 art/character/palms.py --sculpt /tmp/thief-hand.ply
+python3 art/character/palms.py --sculpt /tmp/right-hand.ply --other /tmp/left-hand.ply
 node scripts/character/hold.mjs 60 empty
 python3 scripts/character/route.py ../table-trip --hdr
 ```
 
-The dense canvas panels and 1,892,025-vertex hand are generated outside the game. The paintings are procedural and work in bind millimetres. The diffuse maps use sRGB. The other maps are linear with tangent X and Y in RG, roughness in B and, on the hands, a thickness cue for transmitted light in A. Only the bakes and the deformed game meshes are submitted. A raw read of the scene and resolved half-float frames in `--hdr` mode checks for invalid values. Omit this flag for timings. The test-only rig can also be dressed with `light`, `full`, `market`, `long` or `fine` loads. These are stress cases over the real models. Some exceed the ordinary packing rules. The separate kitchen trip uses the normal controls.
+The dense canvas panels and two hands of 2,394,537 vertices each are generated outside the game. The two hand tiles are now 768 × 768 each. The game samples them using the bind side and retains the original square UV frame for the relief. The paintings are procedural and work in bind millimetres. The diffuse maps use sRGB. The other maps are linear with tangent X and Y in RG, roughness in B and, on the hands, a thickness cue for transmitted light in A. Only the bakes and the deformed game meshes are submitted. A raw read of the scene and resolved half-float frames in `--hdr` mode checks for invalid values. Omit this flag for timings. The test-only rig can also be dressed with `light`, `full`, `market`, `long` or `fine` loads. These are stress cases over the real models. Some exceed the ordinary packing rules. The separate kitchen trip uses the normal controls.
 
 Camera call order, cut winding, guest and traveller hooks are in [integration](INTEGRATION.md). Each guest has a separate mesh, material and pile. The original credited surfaces and compressed shapes are retained in the repository.
 
@@ -92,3 +92,20 @@ node scripts/character/inspection.mjs 30,60,120 low,stop,fish 4/3,16/9,21/9
 Grip distances are in mm from the actual skinned fingers to the nearest roll segment. Positive means air. Negative means overlap. The thumb bears against the cloth below the roll. The separate panel check uses its nearest triangle in the pressure patch. The visibility and protrusion check uses 384 radial planes, 0.5 mm height samples and one vertex in nine on each model. Vertices above a free edge are counted separately in the section routine. This is a leak detector, not a proof of continuous collision. The shoulders are compared with the resting anchors, including the previous frame's tuck. The limits in the script are regression tolerances for this particular 20 cm skeleton.
 
 At 60 Hz on the rug the new tape had no finger deeper than 0.10 mm into the roll and the largest gap amongst the four fingers was 0.16 mm. The wrist deviated 3.74° sideways. On the forward table pose the spread left and right wrists deviated 15.62° and 17.42° sideways. The thumbs touched the panel within 0.1 mm. An approach to the north wall from 45 mm off it in either direction had no sampled wall crossing. Bending underneath a full load is still a more difficult transfer than the final hold. The crouched shoulder peak was 16.72 mm from the rest anchor in this pass.
+
+
+## How a piece comes out
+
+The hand search and signed surface queries come from the original game. The search now runs at authoring time for common packed poses. Store the selected wrist, bearing direction, phalanx curl and thumb in the item's coordinates. If the mesh dimensions or placement differ, fall back to the ordinary bounded reach. The other owner of the same action, the world grasp planner, stays out of the way during a fitted inspection. The rules still take a piece at 30% and release it at 86%. These values can lead interpolated animation time by one 120 Hz tick.
+
+Regenerate the fits on Node 24. Use a separate output path to experiment. The last argument of the probe is a skin vertex stride. Set it to 1 for a full vertex check. Add `--frames` to write per-frame distances to standard error. The fitting-room page also supports a real take at increasing phases.
+
+```sh
+node art/character/purchase.mjs assets/character/grips.json
+node scripts/character/exchange.mjs 60 table,egg,cheese,crust,table:low,table:close,table:cancel 13
+python3 scripts/character/stage.py ../fitting.html ../lift --load table --take .23 .4 .53 --views palms eye
+```
+
+The hand probe uses signed distance to the original food triangles, at the actual drawn scale. A soft pad can compress slightly. The scan counts vertices more than 0.5 mm inside and records the deepest vertex separately. The cuff probe uses the rolled edge as a chain of capsules. `thumbGap` and `indexGap` measure the closest point per digit, reported as an absolute distance over the loaded interval. `restMM` compares the final object origin to the rules. Pairs in the JSON give the peak and the action phase. The earliest inspection without the fitted release reached 18.6 mm inside the loaf. The new action has been checked in the fitting room from above and in the player's view at grip, lift and release.
+
+At the first combined pass, 60 Hz and every ninth vertex, the standing table lift stayed within 0.21 mm on the left and 0.41 mm on the right. No sampled skin was more than 0.5 mm inside the loaf. The cuffs had at least 2.18 mm of separation from the binding and the item reached its game position. A deep crouch still reached 1.29 mm of overlap on the right. Closing at 18% of the take moved the right wrist to 40.11° of sideways bend. A single crust also had a 1.47 mm thumb gap. These are identified limitations of this pass.

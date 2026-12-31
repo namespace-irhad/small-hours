@@ -152,8 +152,17 @@ export function createStash({ things, scene, food, house, hands, input }) {
     },
     light(dt) {
       for (const o of own) if (o.visible) house.follow(o, o.position.x, o.position.y + 0.02, o.position.z, 0.05), house.shade(o, dt);
-      // Right before his eyes he makes out more in the dark than across a room.
-      if (state.open) for (const o of state.near) for (const f of o.userData.lit?.own ?? []) { const c = f.uFillCold.value, k = 0.045 * state.open; c.set(max(c.x, k), max(c.y, k * 0.86), max(c.z, k * 0.72)); }
+      // Preserve the room's highlights. Set a floor for the narrow strip
+      // of light reflected off the linen. Let it fall away with the hands
+      // before the item is handed back to its normal world lighting.
+      if (state.open) for (const o of state.near) {
+        const over = state.out?.m === o ? 1 - MathUtils.smoothstep(state.out.phase, .42, .84) : 1;
+        const k = .057 * state.open * over;
+        for (const f of o.userData.lit?.own ?? []) {
+          const c = f.uFillCold.value;
+          c.set(max(c.x, k), max(c.y, k * .86), max(c.z, k * .72));
+        }
+      }
       // His own shelf he knows by heart: candlelight thrown back from the earth walls.
       for (const o of [rail, tray, ...state.homely]) for (const f of o.userData.lit?.own ?? []) { const c = f.uFillCold.value; c.set(max(c.x, 0.03), max(c.y, 0.016), max(c.z, 0.007)); }
       state.homely.length = 0;

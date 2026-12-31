@@ -4,6 +4,7 @@ import { Box3, Group, Object3D, Quaternion, Vector3 } from "three";
 import { createPile, SMALL } from "../pile.js";
 import { inspection, PACK_SCALE, RIM } from "../sack-open.js";
 import { ease } from "./pattern.js";
+import { purchase } from "./purchase.js";
 import { parcel } from "./parcel.js";
 import { clearance, space } from "./space.js";
 
@@ -141,8 +142,10 @@ export function contents(food, input, locate) {
     const grip = state.reach > .23 ? state.hand.clone().sub(start) : V().setY(size.y * small * .37);
     state.out = {
       act: name, m, mid, size, turn, start, finish, end, wide, grip, half: size.y * .5,
-      both: wide > .05, touch: {}, close: 0,
+      purchase: purchase(name, r, size, small), both: wide > .05, touch: {}, close: 0,
       pose: { p: V(), q: new Quaternion(), s: small }, caught: state.reach,
+      bearing: { p: V(), q: new Quaternion(), s: small },
+      preview: state.hand.clone(), axis: right.clone(),
     };
   }
 
@@ -169,16 +172,24 @@ export function contents(food, input, locate) {
 
   function lift(a) {
     const o = state.out, { pose, half, wide } = o;
-    const t = a.t, leave = ease(t, .335, .847), clear = ease(t, .17, .54);
-    const lower = ease(t, .545, .86), scale = small + (1 - small) * ease(t, .41, .803);
-    const height = max(o.start.y, state.at.y + RIM - frame.drop + .009 + half * scale);
-    // Clear the lip before returning to full scale. Move on the outside of
-    // the rim so a loaf doesn't grow straight through his eyes on the way out.
+    const t = a.t, leave = ease(t, .431, .853), clear = ease(t, .203, .47);
+    const lower = ease(t, .669, .851), scale = small + (1 - small) * ease(t, .636, .85);
+    const height = max(o.start.y, state.at.y + RIM - frame.drop + .008 + half * small);
+    // His hands stay in the packed frame until the load clears the binding.
+    // It passes in front of his arms, then turns as it falls to the table.
     point.lerpVectors(o.start, o.finish, leave);
     point.y = o.start.y + (height - o.start.y) * clear;
     point.y += (o.finish.y - point.y) * lower;
-    point.addScaledVector(ahead, (.011 + wide * .23) * sin(PI * leave));
-    pose.q.copy(o.turn).slerp(o.end, ease(t, .28, .784));
+    point.addScaledVector(ahead, (.025 + wide * .59) * sin(PI * leave));
+    // Tip the far side with the wrists. When he lets the food slide,
+    // the hands must keep braking at the point of release, not chase it
+    // through a much larger turn. Keep that point in the same world frame.
+    const still = o.bearing;
+    still.q.setFromAxisAngle(o.axis, .215 * ease(t, .26, .438)).multiply(o.turn);
+    still.p.copy(o.start);
+    still.p.y += (height - o.start.y) * clear;
+    still.p.sub(v.copy(o.mid).multiplyScalar(small).applyQuaternion(still.q));
+    pose.q.copy(still.q).slerp(o.end, ease(t, .482, .811));
     pose.p.copy(point).sub(v.copy(o.mid).multiplyScalar(scale).applyQuaternion(pose.q));
     pose.s = scale;
     o.show = t < .86;
@@ -190,10 +201,10 @@ export function contents(food, input, locate) {
     // The pads leave the roll first. A large piece comes up on both palms.
     // As it passes out of arm's reach it drops the last distance to the rule
     // position. No rule point or effect is advanced to that earlier release.
-    const carry = 1 - ease(t, .51, .782);
-    o.close = ease(t, .12, .237) * (1 - ease(t, .494, .68));
-    state.reach = (o.caught + (1 - o.caught) * ease(t, 0, .174)) * carry;
-    state.both = o.both ? ease(t, .022, .205) * carry : 0;
+    o.phase = t;
+    o.close = ease(t, .109, .198) * (1 - ease(t, .389, .484));
+    state.reach = (o.caught + (1 - o.caught) * ease(t, 0, .182)) * (1 - ease(t, .41, .648));
+    state.both = o.both ? ease(t, .021, .198) * (1 - ease(t, .394, .642)) : 0;
     bear(state.hand, o, 1);
     state.hand.lerp(o.grip, 1 - ease(t, 0, .187)).add(point);
     bear(state.other, o, -1);
@@ -229,8 +240,15 @@ export function contents(food, input, locate) {
     frame.filled = min(1, p.purse.filled);
     frame.support = first ? +!!names.length : follow(frame.support, +!!names.length, dt, .125);
     const low = (names.length ? .037 : .026) - .43 * frame.drop;
-    const goal = max(.018 - .44 * frame.drop,
-      low + (RIM - low - frame.drop) * frame.filled - heap.high * PACK_SCALE);
+    // The lining catches on the front tape as the mouth opens. An egg at
+    // the bottom of a 70 mm well would require the full shoulder to follow
+    // the wrist inside. Take up that slack without stacking heavy hauls
+    // above the roll. Keep the original item coordinates relative to it.
+    const high = heap.high * PACK_SCALE;
+    const gathered = !names.length ? 0 : min(.055 - .9 * frame.drop,
+      .064 - .86 * frame.drop - .5 * high, RIM - .91 * frame.drop - high);
+    const goal = max(gathered, .018 - .44 * frame.drop,
+      low + (RIM - low - frame.drop) * frame.filled - high);
     if (first) frame.bed = goal;
     else if (!a || a.t > .34) frame.bed = follow(frame.bed, goal, dt, .143);
     if (prior !== heap) frame.parcel.fit(heap);

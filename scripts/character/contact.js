@@ -1,6 +1,7 @@
 // Sample the actual deformed skin on the final matrices. Distances are signed
 // to the nearest segment of the rolled hem. Positive is air, negative overlap.
-import { Triangle, Vector3 } from "three";
+import { section } from "./section.js";
+import { Matrix4, Triangle, Vector3 } from "three";
 import { GRIPS, U } from "../../src/character/pattern.js";
 
 const round = n => Math.round(n * 100) / 100;
@@ -13,9 +14,8 @@ const distance = (v, a, b, r) => {
 
 export function contact(hands) {
   const mesh = hands.object.getObjectByName("arms"), cloth = hands.object.getObjectByName("sack");
-  const hem = cloth.parent.getObjectByName("hem"), points = cloth.geometry.attributes.position;
-  const roll = hem.geometry.attributes.position;
-  const strap = cloth.parent.getObjectByName("strap").geometry.attributes.position;
+  const points = section(cloth, "sack"), roll = section(cloth, "hem");
+  const strap = section(cloth, "strap");
   const { skinIndex, skinWeight } = mesh.geometry.attributes;
   const skin = { L: [], R: [] };
   const v = new Vector3();
@@ -125,6 +125,48 @@ export function contact(hands) {
       if (signed < 0) through[p] = Math.max(through[p], -signed);
     }
     return { gap: gap.map(round), penetration: through.map(round), near };
+  };
+  // Probe the actual skinned arms and the same signed mesh query that
+  // seats a finger in the game. The distance is scaled back to world mm.
+  const local = new Matrix4();
+  measure.piece = function piece(side, o, shape, stride = 1) {
+    o.updateMatrixWorld(true);
+    local.copy(o.matrixWorld).invert().multiply(mesh.matrixWorld);
+    const list = skin[side], gap = Array(6).fill(Infinity);
+    let deep = 0, total = 0;
+    for (let k = 0; k < list.length; k += stride) {
+      const { i, digit } = list[k];
+      mesh.getVertexPosition(i, v).applyMatrix4(local);
+      const d = shape.exact(v) * o.scale.x * 1000;
+      gap[digit] = Math.min(gap[digit], d);
+      if (d < -.5) deep++;
+      total++;
+    }
+    return { gap: gap.map(round), deep, total };
+  };
+
+  // Both rolled cuffs, including the return on the inside, against the
+  // whole front binding. This tests skinning as well as the pattern.
+  const sleeve = hands.object.getObjectByName("sleeves"), uv = sleeve.geometry.attributes.uv;
+  const cuff = { L: [], R: [] };
+  for (let i = 0; i < uv.count; i++) {
+    if (uv.getY(i) < .26) cuff[uv.getX(i) < .5 ? "L" : "R"].push(i);
+  }
+  measure.cuff = function rolled(side, stride = 1) {
+    const list = cuff[side];
+    let gap = Infinity, at = null;
+    for (let j = 19; j <= 74; j++) {
+      ring[j].fromBufferAttribute(points, j);
+      radii[j] = ring[j].distanceTo(v.fromBufferAttribute(roll, j * (roll.count / (U + 1))));
+    }
+    for (let k = 0; k < list.length; k += stride) {
+      sleeve.getVertexPosition(list[k], v).applyMatrix4(sleeve.matrixWorld);
+      for (let j = 19; j < 74; j++) {
+        const d = distance(v, ring[j], ring[j + 1], radii[j]);
+        if (d < gap) { gap = d; at = j; }
+      }
+    }
+    return { mm: round(gap * 1000), at };
   };
   return measure;
 }

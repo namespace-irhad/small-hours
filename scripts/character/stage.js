@@ -64,6 +64,8 @@ function start(actor) {
     thumb: [1.35, .086, .061, -.04],
     dorsum: [-.24, .09, .068, 1.39],
     knot: [-.37, .086, .121, .5],
+    palms: [.61, .086, .151, .68],
+    sideGrip: [-1.46, .097, .198, .23],
     eye: [0, 0, 0, 0],
   };
   let view = "front", lift = 0, orbit = 0, zoom = 1;
@@ -87,7 +89,7 @@ function start(actor) {
     if (view === "dorsum") focus.copy(hands.hands.right.palm)
       .applyQuaternion(hands.turns.hand_R).add(hands.bones.hand_R);
     if (view === "knot") hands.bagHem(-2.3, focus);
-    if (view === "hands") focus.lerpVectors(hands.bones.hand_L, hands.bones.hand_R, .5);
+    if (["hands", "palms", "sideGrip"].includes(view)) focus.lerpVectors(hands.bones.hand_L, hands.bones.hand_R, .5);
     const tilt = T.MathUtils.clamp(pitch + lift, -1.48, 1.48);
     const depth = Math.cos(tilt);
     observer.position.set(Math.sin(yaw) * depth, Math.sin(tilt), -Math.cos(yaw) * depth);
@@ -101,6 +103,19 @@ function start(actor) {
   }
   function advance(frames, controls = {}, dt = 1 / 60) {
     for (let i = 0; i < frames; i++) actor.step(dt, controls);
+  }
+  // Advance the real Out action to a requested fraction. Useful for
+  // placing a key on each side of the transfer without changing the rules.
+  function take(fraction) {
+    const dt = 1 / 120, p = game.player;
+    if (!input.look || fraction < 0 || fraction >= 1) throw Error("Open the bag and give a fraction in [0,1)");
+    if (!p.act) actor.step(dt, { take: true });
+    if (p.act?.kind !== "out") throw Error("No visible piece under the pointer");
+    if (p.act.t > fraction + .02) throw Error("Capture lifts in increasing phase order");
+    let guard = 240;
+    while (guard-- && p.act?.t < fraction - dt / (2 * p.act.time)) actor.step(dt);
+    if (!p.act || guard <= 0) throw Error("Transfer missed");
+    return { name: p.act.item.name, phase: p.act.t, fitted: !!actor.stash.out?.purchase };
   }
   let drag = null;
   const canvas = renderer.domElement;
@@ -127,5 +142,5 @@ function start(actor) {
   };
   advance(23);
   draw(arg.get("view") ?? "front");
-  globalThis.thief = { ...actor, renderer, draw, advance, check, ready: true };
+  globalThis.thief = { ...actor, renderer, draw, advance, take, check, ready: true };
 }

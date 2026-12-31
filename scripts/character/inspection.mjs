@@ -1,6 +1,7 @@
 // A numerically repeatable probe on the actual cloth and skin. Use house.py,
 // route.py and company.cjs for the real Playwright entry points. The poses
 // here set the initial location and purse, they are not a record of a play.
+import { section } from "./section.js";
 import { strict as assert } from "node:assert";
 import { Vector3 } from "three";
 import { nodeAssets } from "./node-assets.mjs";
@@ -24,7 +25,7 @@ async function rehearse(hz, name, aspect) {
   const actor = await rig(), { game, stash, camera, hands, figure, input } = actor;
   const p = game.player, pitch = bench ? -.2405 : -.07;
   const scan = contact(hands), leaks = containment(actor);
-  const panel = hands.object.getObjectByName("sack").geometry.attributes.position;
+  const panel = section(hands.object.getObjectByName("sack"), "sack");
   const c = camera.position.clone(), q = camera.quaternion.clone(), target = new Vector3(), v = new Vector3();
   camera.aspect = aspect;
   camera.updateProjectionMatrix();
