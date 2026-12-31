@@ -62,6 +62,28 @@ for (const id of ["cellar", "attic"]) {
     assert.equal(g.space.hit(c.x, c.base, c.z, THIEF.height), null);
   });
 
+  test(id + " · the rig can sample these feet, steps and unfurled cloth in X,Z,Y order", () => {
+    const r = start(id), { footing, level } = r.game;
+    const { x, y, z } = level.start;
+    assert.equal(footing.ground(x, z, y), y);
+    const step = level.boxes.find((b) => b.name === "first-tread");
+    const sx = (step.min[0] + step.max[0]) / 2, sz = step.max[2] - 0.054;
+    assert.equal(footing.ground(sx, sz, 0), null);
+    assert.equal(footing.ground(sx, sz, step.max[1]), step.max[1]);
+    const north = id === "cellar";
+    const from = { x: sx, z: north ? step.min[2] - 0.082 : step.max[2] + 0.082 };
+    const face = footing.face(from, north ? Math.PI : 0, 0, step.max[1]);
+    assert.ok(Math.abs(face - 0.082) < 0.0021);
+    const tie = level.controls.find((c) => c.action === "tie");
+    assert.equal(footing.ground(tie.x, tie.z, tie.base), null);
+    const { min, max } = level.shortcut, mid = (min[0] + max[0]) / 2;
+    assert.equal(footing.ground(mid, 0, max[1]), 0);
+    assert.ok(pull(r));
+    assert.equal(footing.ground(tie.x, tie.z, tie.base), tie.base);
+    assert.equal(footing.ground(mid, 0, max[1]), max[1]);
+    assert.equal(footing.ground(mid, 0, 0), 0);
+  });
+
   test(id + " · the cloth waits for a partner to finish falling through its path", () => {
     const r = start(id), g = r.game, p = g.player, t = traveller(r);
     if (id === "cellar") {
@@ -150,6 +172,35 @@ test("The Standing Sea · the high way carries the ring and food, even with the 
     assert.equal(g.slipped, false);
   }
   assert.equal(baskets.size, 2);
+});
+
+test("The Standing Sea · a heel hanging over the slab leaves no floating tracks", () => {
+  const r = start("cellar"), g = r.game, p = g.player, t = traveller(r);
+  t.go(0, -1.51);
+  t.go(0, -2.111, { stop: 0.005 });
+  assert.equal(g.level.floor(p.x, p.z), "brine");
+  assert.equal(g.space.ground(p.x, p.y, p.z), 0);
+  assert.equal(g.space.ground(p.x, p.y, p.z, THIEF.radius), 0.326);
+  assert.equal(g.space.surface(p), "stone");
+  t.wait(7);
+  assert.equal(g.threat.marking, false);
+  assert.equal(g.slipped, false);
+  assert.equal(g.space.surface({ x: -0.317, y: 0, z: 0.157 }), "brine");
+  t.go(0, -2.28);
+  assert.equal(p.y, 0);
+  assert.equal(g.threat.marking, true);
+});
+
+test("A diagonal climb cannot go through the next tread between samples", () => {
+  const { space } = start("cellar").game;
+  const a = { x: 1.755052, y: 0, z: -1.535431 };
+  const to = { x: 1.675772, y: 0.16, z: -1.582108 };
+  for (let k = 0; k <= 5; k++) {
+    const x = a.x + (to.x - a.x) * k / 5, z = a.z + (to.z - a.z) * k / 5;
+    assert.equal(space.hit(x, to.y, z, THIEF.height), null);
+  }
+  assert.equal(space.climb(a, to), false);
+  assert.equal(space.climb({ ...a, z: -1.576 }, to), true);
 });
 
 test("A diagonal approach at the shutter glides round the post without cutting its corner", () => {

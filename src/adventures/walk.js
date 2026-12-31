@@ -72,8 +72,7 @@ function attempt(g, dx, dz) {
   const z = clamp(p.z + dz * 0.092, wall.min[2] + 0.02, wall.max[2] - 0.02);
   if (space.ground(x, y, z) < y - 1e-5 || space.hit(x, y, z, THIEF.height)) return;
   const to = pt(x, y, z);
-  if (flat(to, p) > 0.145) return;
-  for (let i = 1; i < 5; i++) if (space.hit(mix(x, p.x, i / 5), y, mix(z, p.z, i / 5), THIEF.height)) return;
+  if (flat(to, p) > 0.145 || !space.climb(p, to)) return;
   p.climbing = { from: here(p), to, t: 0, time: (0.55 + 3.1 * rise) * (1 + 0.4 * p.load), hop: false };
   p.vx = p.vy = p.vz = 0;
   g.pushing = 0;
@@ -84,7 +83,9 @@ function rise(g) {
   const { player: p, body: b } = g, c = p.climbing;
   const u = c.t = Math.min(1, c.t + STEP / c.time);
   b.low = Math.max(0, b.low - STEP / 0.46);
-  const across = smooth(0.54, 1, u);
+  // Even on the tallest climb he must clear the normal step height before
+  // moving into the face of the block.
+  const across = smooth(0.58, 1, u);
   const up = smooth(0, 0.7, u);
   p.x = mix(c.from.x, c.to.x, across);
   p.y = mix(c.from.y, c.to.y, up);

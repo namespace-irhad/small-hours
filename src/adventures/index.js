@@ -42,6 +42,7 @@ function trip(id, seed, previous, progression) {
     changed: false, changedAt: -1, slipped: false, immune: 0, pinned: 0, intent: null,
   };
   game.player.pitch = level.pitch;
+  game.footing = game.space.footing;
   game.player.motionLoad = game.gear.size * 0.03;
   game.threat = sea ? makeTrace(game) : makeHollow(game);
   game.sound = (type, at, loud, surface, name) => {

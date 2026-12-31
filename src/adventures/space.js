@@ -11,6 +11,24 @@ export function overlaps(b, x, z, r) {
   return dx * dx + dz * dz < r * r;
 }
 
+// Sweep the whole sole across a ledge. The nearest point to a rectangle
+// lies at an endpoint, crossing one of its sides, or opposite a corner.
+// Sparse point samples missed a diagonal clip on the second pier tread.
+function crosses(b, a, to, r) {
+  const dx = to.x - a.x, dz = to.z - a.z, square = dx * dx + dz * dz;
+  if (overlaps(b, a.x, a.z, r) || overlaps(b, to.x, to.z, r)) return true;
+  if (square < EPS * EPS) return false;
+  const inside = (t) => t > 0 && t < 1 && overlaps(b, a.x + dx * t, a.z + dz * t, r);
+  const near = (x, z) => inside(((x - a.x) * dx + (z - a.z) * dz) / square);
+  if (b.radius) return near(b.x, b.z);
+  for (const v of [b.min, b.max]) {
+    if (Math.abs(dx) > EPS && inside((v[0] - a.x) / dx)) return true;
+    if (Math.abs(dz) > EPS && inside((v[2] - a.z) / dz)) return true;
+    if (near(v[0], b.min[2]) || near(v[0], b.max[2])) return true;
+  }
+  return false;
+}
+
 // Segment against a vertical interval and either two slabs or a round post.
 // Restrict both tests to the same times on the ray, so the rail near one's
 // toes never prevents picking up a ring held at eye level.
@@ -77,7 +95,17 @@ export function makeSpace(level) {
     return result;
   }
   const ground = (x, y, z, r = 0) => support(x, y, z, r)?.max[1] ?? 0;
-  const surface = (p) => support(p.x, p.y + 0.003, p.z, 0.006)?.surface ?? level.floor(p.x, p.z);
+  function surface(p) {
+    const centre = support(p.x, p.y + 0.003, p.z, 0.006);
+    // Gravity keeps a heel on a high edge until the whole sole clears.
+    // Use that same support for prints and sound. A foot on the ground
+    // beside a taller rail still belongs to the ground.
+    if (p.y > (centre?.max[1] ?? 0) + 0.003) {
+      const heel = support(p.x, p.y + EPS, p.z, THIEF.radius);
+      if (heel && heel.max[1] >= p.y - EPS) return heel.surface;
+    }
+    return centre?.surface ?? level.floor(p.x, p.z);
+  }
   function roof(p, r = THIEF.radius) {
     let top = Infinity;
     for (const b of nearby(p.x, p.z)) {
@@ -94,5 +122,32 @@ export function makeSpace(level) {
     }
     return true;
   }
-  return { nearby, hit, support, ground, surface, roof, clear, payOut };
+  function climb(a, to) {
+    const r = THIEF.radius;
+    const left = Math.min(a.x, to.x) - r, right = Math.max(a.x, to.x) + r;
+    const near = Math.min(a.z, to.z) - r, far = Math.max(a.z, to.z) + r;
+    for (const b of level.boxes) {
+      if (!b.active || b.max[1] <= to.y + RISER + EPS || b.min[1] >= to.y + THIEF.height - EPS ||
+          b.max[0] <= left || b.min[0] >= right || b.max[2] <= near || b.min[2] >= far) continue;
+      if (crosses(b, a, to, r)) return false;
+    }
+    return true;
+  }
+  // Drop-in queries for the original figure's createGround interface. It
+  // uses X,Z,Y in that order and null for an obstruction. Keep the active
+  // checks live so an unfurled spool or a retracted stem takes effect.
+  const footing = {
+    ground(x, z, y) {
+      return hit(x, y, z, .03, .004, .034) ? null : ground(x, y + .034, z, .004);
+    },
+    face(from, way, low, high) {
+      const dx = -Math.sin(way), dz = -Math.cos(way), y = (low + high) / 2;
+      for (let d = .01; d < .12; d += .002) {
+        const x = from.x + dx * d, z = from.z + dz * d;
+        if (hit(x, y, z, 0, 0, 0)) return d;
+      }
+      return .05;
+    },
+  };
+  return { nearby, hit, support, ground, surface, roof, clear, payOut, climb, footing };
 }
