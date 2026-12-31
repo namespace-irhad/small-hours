@@ -46,6 +46,8 @@ Look above each return arch. Ten lit divisions mark the ten minutes of the night
 
 Two little settings flank the arch. Blue remembers the ring and amber remembers the light. Each shines for something at home or inside the sack on your back. Bring both together and a second candle burns down the passage. Set the sack down and you can see which light you left behind.
 
+There is a little glass below the ring and another in the spoon. Stay on the stone or the grating a moment after you take the piece. Shift your weight to see past the edge of the glass. Try visiting one empty setting after bringing home the other piece. Look for the shorter post, the chip out of the sun and the thread. The shutter doors and the window directly through the standing band have changed too.
+
 The ten-minute night runs on simulation time. Only a successful return banks food or a memory. In standalone play, a small enamel ring marks the corresponding seal on later nights. Its memory, nights and food count live separately under `thief-away-v1`, leaving the house's `thief` record alone. Browsers without local storage still play. The buyer, coins, store, gear, drawing and projector belong to Hearth. This branch emits receipts for those systems and adds no second economy.
 
 ## Repeatable checks

@@ -80,7 +80,7 @@ function corona(k, origin, time) {
 // Every cavity passes under the same nozzle. A hot part is lifted off to
 // the right. The last two sockets come back around empty. No frame counter
 // sets the phase, so reconnecting while a casting is poured keeps its time.
-export function carousel(k, parent, time) {
+export function carousel(k, parent, time, washed) {
   const m = k.mat, wheel = k.group(parent);
   const centre = k.group(parent), teeth = k.group(parent, 0, 0, .31);
   corona(k, parent, time);
@@ -133,7 +133,7 @@ export function carousel(k, parent, time) {
   const suns = instances(k, parent, new T.SphereGeometry(1, 22, 14), m.noon, 8);
   const flow = k.peg(parent, m.noon, 0, 1.662, .205, .03, .61, 10, .064);
   flow.castShadow = flow.receiveShadow = false;
-  const shutters = [];
+  const shutters = [], ember = k.bare(0xffa34f);
   for (const side of [-1, 1]) {
     const a = k.group(parent, side * 1.04, 0, .79);
     k.box(a, m.carbon, 0, 0, 0, .84, 1.81, .11, .02);
@@ -142,7 +142,9 @@ export function carousel(k, parent, time) {
       k.box(a, m.black, 0, j * .27, .076, .84, .084, .068, .01);
       k.peg(a, m.copper, side * .276, j * .27, .109, .041, .023, 6).rotation.x = Math.PI / 2;
     }
+    casting(k, a, side, washed, ember);
     k.batch(a);
+    for (const mesh of a.children) mesh.castShadow = mesh.receiveShadow = false;
     shutters.push(a);
   }
   let travel, previous;
@@ -167,12 +169,53 @@ export function carousel(k, parent, time) {
     suns.end();
     const closed = g.level.cooled ? 1 : g.changed ? smooth(0,.913,(g.tick - g.changedAt) / RATE) : 0;
     const width = g.open("iris") ? 1.44 : 1.067 - closed * .613;
-    if (previous === undefined) travel = width;
+    if (previous === undefined || previous > t) travel = width;
     else travel += (width - travel) * (1 - Math.exp(-8.2 * (t - previous)));
     previous = t;
     for (const shutter of shutters)
       shutter.position.x = Math.sign(shutter.position.x) * travel;
+    const seal = 1 - smooth(.417,.84,travel);
+    ember.color.setRGB(1,.357,.079).multiplyScalar(.21 + 3.2 * seal);
   };
+}
+
+// Each door carries half a die on the side facing the yard. While the
+// wheel is open they look like two combs. At the instant of closing they
+// make the bitten outline of the stolen part. Recover the band first and
+// take a second look at the lower half of the two doors.
+function casting(k, panel, side, washed, ember) {
+  const m = k.mat;
+  const part = k.group(panel, -side * .454, .029, .142);
+  const arc = (r, tube, finish, a, b, depth) => {
+    const cut = Math.asin(.057 / r);
+    a = Math.max(a, -Math.PI / 2 + cut);
+    b = Math.min(b, Math.PI / 2 - cut);
+    const geo = new T.TorusGeometry(r,tube,6,Math.ceil((b - a) * 14),b - a);
+    const strip = k.mesh(part, geo, finish, 0, 0, depth);
+    strip.rotation.z = side === 1 ? a : Math.PI - b;
+  };
+  for (const [r, size, finish, z] of [[.747,.042,m.black,0],[.719,.012,m.edge,.033],
+    [.493,.041,m.iron,0],[.49,.014,m.brass,.033],[.419,.058,m.black,.023]])
+    arc(r,size,finish,-1.571,1.571,z);
+  if (side > 0) {
+    arc(.414,.017,ember,-1.571,.465,.081);
+    arc(.414,.017,ember,1.12,1.571,.081);
+    k.cord(part,ember,[[.37,.186,.081],[.28,.184,.081],[.276,.267,.081],
+      [.201,.262,.081],[.181,.373,.081]],.017,10,6);
+  } else arc(.414,.017,ember,-1.571,1.571,.081);
+  for (let i = 1; i < 14; i++) {
+    const a = Math.PI * (i / 14 - .5);
+    const x = side * Math.cos(a), y = Math.sin(a);
+    k.rod(part, i % 2 ? m.copper : m.brass, [x * .526,y * .526,.009],
+      [x * (i % 2 ? .674 : .625),y * (i % 2 ? .674 : .625),.009],.019,6);
+    if (i % 2) k.orb(part, ember, x * .676,y * .676,.011,.024,6);
+  }
+  if (washed) {
+    const waves = [[.051,.017],[.129,-.018],[.168,-.017],[.248,.026],[.319,.027],[.38,-.016]];
+    for (let i = 0; i < 3; i++)
+      k.cord(part,i === 0 ? ember : m.edge,waves.map(([x,y]) =>
+        [side * x * (1 - .24 * i),y - .076 - i * .089,.047]),.013,11,5);
+  }
 }
 
 // The grains from the spoon follow a short ballistic arc. Keep the last

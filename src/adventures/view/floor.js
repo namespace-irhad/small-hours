@@ -4,7 +4,7 @@
 import * as T from "three";
 import { RATE, clamp, random, remaining } from "../measure.js";
 import { brine } from "../places/sea.js";
-import { waterfront, windowLight } from "./tide.js";
+import { waterfront, tideImage, flood } from "./tide.js";
 
 function weather(n, bounds) {
   const data = new Uint8Array(n * n * 4), roll = random(285);
@@ -168,7 +168,8 @@ const waterlight = `
   float reach = dot(vWay + vec3(0.,0.,9.45),planeNormal) / max(.12,acrossSea);
   vec2 far = vWay.xy + ray.xy * reach;
   float wash = smoothstep(.004,.083,ray.y) * (1. - smoothstep(4.6,6.8,far.y)) * smoothstep(.33,.94,acrossSea);
-  vec3 windows = warmWindows(textureLod(houses, townUV(far), 3.45).rgb);
+  vec2 shoreUV = harbour(far);
+  vec3 windows = throughDoor(warmWindows(textureLod(houses, shoreUV, 3.45).rgb),shoreUV,breeze);
   float film = wet * field.a * (1. - .6 * split) * (.46 + .85 * breeze);
   totalEmissiveRadiance += (vec3(.003,.016,.021) + vec3(.017,.054,.069) * wash + windows * .38 * wash) * film;
   totalEmissiveRadiance += (.25 + .74 * wet) * vec3(.018,.128,.213) * splinter;
@@ -239,7 +240,7 @@ export function makeFloor(kit, root, g) {
     Object.assign(s.uniforms, {
       pits: { value: kit.map }, site: { value: world }, t: at, tide, tap, weight,
       span: { value: new T.Vector2(bounds.x, bounds.z) },
-      houses: { value: sea ? waterfront(kit) : null },
+      houses: { value: sea ? waterfront(kit) : null }, flood: sea ? flood(kit) : { value: null },
     });
     s.vertexShader = s.vertexShader.replace("#include <common>", `#include <common>
       varying vec3 vWay;`).replace("#include <begin_vertex>", `#include <begin_vertex>
@@ -251,7 +252,7 @@ export function makeFloor(kit, root, g) {
         uniform float t, tide;
         uniform vec2 span;
         uniform vec3 weight;
-        ${sea ? "uniform sampler2D houses; uniform vec3 tap;" + windowLight : ""}`)
+        ${sea ? "uniform sampler2D houses; uniform vec3 tap;" + tideImage : ""}`)
       .replace("#include <color_fragment>", `#include <color_fragment>
         vec4 field = texture2D(site, .5 + .5 * vWay.xz / span);
         vec4 stone = texture2D(pits, vWay.xz * .86);

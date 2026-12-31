@@ -4,14 +4,14 @@
 import * as T from "three";
 import { smooth } from "../measure.js";
 import { waterline } from "../places/sea.js";
-import { waterfront, windowLight } from "./tide.js";
+import { waterfront, tideImage, flood } from "./tide.js";
 import { dimensions } from "./fixtures.js";
 
 function skin(k, root, b, time, limit) {
   const { x, z, w, d, top } = dimensions(b);
   const m = k.own(new T.ShaderMaterial({
     uniforms: {
-      town: { value: waterfront(k) }, pits: { value: k.map }, time, limit,
+      town: { value: waterfront(k) }, pits: { value: k.map }, flood: flood(k), time, limit,
       course: { value: new T.Vector3(...b.flow) },
     },
     vertexShader: `varying vec2 face;
@@ -26,7 +26,7 @@ function skin(k, root, b, time, limit) {
       uniform sampler2D town, pits;
       uniform vec3 course;
       uniform float time, limit;
-      ${windowLight}
+      ${tideImage}
       void main(){
         float way = dot(course.xy, world.xz) + course.z;
         vec2 p = vec2(way, dot(vec2(course.y,-course.x),world.xz));
@@ -48,7 +48,8 @@ function skin(k, root, b, time, limit) {
         vec3 ray = normalize(world - cameraPosition);
         ray.y = -ray.y + (swell.g - .5) * (.1 + speed * .25);
         vec2 shore = world.xy + ray.xy * (world.z + 9.45) / max(.12,-ray.z);
-        vec3 lamps = warmWindows(textureLod(town,townUV(shore),3.59).rgb);
+        vec2 shoreUV = harbour(shore);
+        vec3 lamps = throughDoor(warmWindows(textureLod(town,shoreUV,3.59).rgb),shoreUV,.49);
         float wash = smoothstep(.3,.93,-ray.z) * smoothstep(.01,.083,ray.y)
           * (1. - smoothstep(4.6,6.8,shore.y));
         vec3 shade = mix(vec3(.004,.022,.047),vec3(.03,.118,.163),fall);

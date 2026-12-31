@@ -1,5 +1,5 @@
 import * as T from "three";
-import { smooth } from "../measure.js";
+import { RATE, random, smooth } from "../measure.js";
 import { print } from "./print.js";
 
 // The town and its reflection share one painted sheet. Red and green carry
@@ -122,11 +122,102 @@ export const windowLight = `
     return vec3(1.94 * paint.r, .99 * paint.g + .16 * paint.r, .12 * paint.g + .041 * paint.r);
   }`;
 
+// One storey of the old town comes up out of the water when the gutter
+// drains. See it through the band, in the wet salt or in the gutter itself.
+// The two little shutters open onto *level* water. Its light depends on
+// the other impression, just like the glass in the floor at his feet.
+export function flood(k) {
+  return k.flood ??= { value: new T.Vector3() };
+}
+
+export const tideImage = windowLight + `
+  uniform vec3 flood;
+  vec2 harbour(vec2 at) {
+    vec2 town = townUV(at);
+    town.y -= flood.x * .084 * (1. - smoothstep(.33,.72,town.y));
+    return town;
+  }
+  vec3 throughDoor(vec3 lit, vec2 uv, float wind) {
+    vec2 pane = (uv - vec2(.5,.232422)) * vec2(78.2,16.7);
+    float w = abs(pane.x), open_ = flood.y;
+    if (w > 1.32 || open_ < .001 || pane.y > 1.89 || pane.y < -1.34) return lit;
+    float arch = max(-pane.y, length(vec2(w,max(0.,pane.y - .861) * 1.54)));
+    float reveal = (1. - smoothstep(.842,.939,arch)) * (1. - smoothstep(.0,.083,w - open_));
+    float frame = 1. - smoothstep(.066,.197,abs(arch - 1.06));
+    float sill = pane.y - .066 + .069 * wind;
+    float sun = 1. - smoothstep(.156,.216,length(pane - vec2(.294,.435)));
+    float cloud = 1. - smoothstep(.0,.69,sill);
+    vec3 sky = mix(vec3(.087,.472,.73),vec3(.546,2.14,2.22), cloud);
+    sky += flood.z * vec3(1.83,.419,.048) * cloud;
+    sky = mix(sky, mix(vec3(.031,.074,.181),vec3(4.88,2.32,.452),flood.z), sun);
+    vec3 sea = vec3(.027,.459,.57) * (.15 + wind + .395 * sill);
+    sea += vec3(.95,.581,.2) * flood.z * exp(-abs(pane.x - .294 - .113 * wind) * 7.);
+    vec3 light = mix(sea,sky,smoothstep(-.069,.081,sill));
+    light += vec3(.911,1.69,1.78) * (1. - smoothstep(.014,.093,abs(sill)));
+    return mix(lit,light,reveal) + frame * open_ * vec3(.832,.188,.052);
+  }`;
+
+// Air rising from a broken pane. The bubbles are inside the curtain, in
+// front of the drowned buildings and behind the telegraph lines. The first
+// breath off the roof goes with the turn of the ring.
+function bubbles(k, root, g) {
+  const roll = random(g.seed ^ 0x8453), n = 186;
+  const geometry = k.own(new T.BufferGeometry());
+  const at = new Float32Array(n * 3), seed = new Float32Array(n * 4);
+  const columns = [[-5.43, 1.5],[-3.11,2.12],[-1.68,.94],[.427,.8],[2.34,1.56],[3.76,2.31],[5.49,1.32]];
+  for (let i = 0; i < n; i++) {
+    const j = i % columns.length, [x, y] = columns[j];
+    const near = j === 3;
+    at.set([x + (roll() - .5) * .19, y + .16 * roll(), -9 + .39 * roll() - x * .0649], i * 3);
+    seed.set([roll(), .27 + roll() * .34, .42 + roll() ** 3, near ? 1 : 0], i * 4);
+  }
+  geometry.setAttribute("position", new T.BufferAttribute(at, 3));
+  geometry.setAttribute("grain", new T.BufferAttribute(seed, 4));
+  const uniforms = { t: { value: 0 }, surge: { value: 0 }, size: { value: 0 } };
+  const glass = k.own(new T.ShaderMaterial({
+    uniforms, transparent: true, blending: T.AdditiveBlending, depthWrite: false,
+    vertexShader: `attribute vec4 grain;
+      varying vec2 gleam;
+      uniform float t, surge, size;
+      void main(){
+        float u = fract(grain.x + grain.y * .24 * t + .881 * surge * grain.w);
+        float swell = .376 * grain.w + .624;
+        vec3 at = position;
+        at.y += 2.267 * u + .49 * u * u;
+        at.x += (.032 + grain.y * .099) * sin(15. * u + 6. * grain.x) + .129 * u;
+        at.z += .23 * cos(6.28 * u);
+        vec4 p = modelViewMatrix * vec4(at,1.);
+        gleam = vec2(smoothstep(.01,.19,u) * (1. - smoothstep(.66,.97,u)), grain.z);
+        gl_Position = projectionMatrix * p;
+        gl_PointSize = clamp(size * (.019 + .028 * grain.z) * swell / max(.1,-p.z),1.1,10.);
+      }`,
+    fragmentShader: `varying vec2 gleam;
+      void main(){
+        vec2 d = gl_PointCoord - .5;
+        float r = length(d);
+        float lip = 1. - smoothstep(.027,.142,abs(r - .346));
+        float gleam_ = 1. - smoothstep(.061,.239,length(d + vec2(.141,.19)));
+        float strength = gleam.x * gleam.y * (.28 * lip + .63 * gleam_);
+        gl_FragColor = vec4(.47,.97,1.,strength);
+      }`,
+  }));
+  const air = new T.Points(geometry,glass);
+  air.frustumCulled = false;
+  root.add(air);
+  return (height, rise) => {
+    uniforms.t.value = g.night.clock;
+    uniforms.surge.value = rise;
+    uniforms.size.value = height;
+  };
+}
+
 export function tide(k, root, g) {
+  const tide = flood(k), air = bubbles(k, root, g);
+  const lit = +g.progression.clues.includes("sun_crumb");
   const material = k.own(new T.ShaderMaterial({
     uniforms: {
       houses: { value: waterfront(k) }, pits: { value: k.map }, t: { value: 0 },
-      shift: { value: 0 }, sun: { value: 0 },
+      shift: { value: 0 }, sun: { value: 0 }, flood: tide,
     },
     vertexShader: `varying vec3 world;
       void main(){
@@ -138,7 +229,7 @@ export function tide(k, root, g) {
       varying vec3 world;
       uniform sampler2D houses, pits;
       uniform float t, shift, sun;
-      ${windowLight}
+      ${tideImage}
       void main(){
         float x = world.x, y = world.y;
         vec2 pos = world.xy, drift = t * vec2(.0028, -.0096);
@@ -156,7 +247,7 @@ export function tide(k, root, g) {
         vec4 lengthwise = texture2D(pits, flow * vec2(.086,.041) + drift);
         vec4 facets = texture2D(pits, flow * vec2(.21,.29) - drift * .47);
         float ripples = .57 * lengthwise.r + .23 * lengthwise.g + .2 * facets.g;
-        vec2 uv = townUV(pos) + .016 * (lengthwise.rg - .5) + .0066 * (facets.rg - .5)
+        vec2 uv = harbour(pos) + .016 * (lengthwise.rg - .5) + .0066 * (facets.rg - .5)
           + vec2(.0009,.0016) * (spray.gb - .5);
         uv.y += shift * (.017 - .016 * broad.r);
         vec3 town = texture2D(houses, uv).rgb, halo = textureLod(houses, uv, 3.4).rgb;
@@ -172,7 +263,7 @@ export function tide(k, root, g) {
         sea *= 1. - .67 * silhouette;
         float atFoot = 1. - smoothstep(-.08,.93,y);
         sea += vec3(.063,.19,.24) * atFoot * (.46 + facets.g);
-        sea += warmWindows(town) * near * (.83 + .43 * ripples);
+        sea += throughDoor(warmWindows(town), uv, facets.g) * near * (.83 + .43 * ripples);
         sea += warmWindows(halo) * .38;
         // Veils of foam gather to leeward. The leading edge breaks up into
         // separated white streaks, leaving clear water below it.
@@ -187,9 +278,14 @@ export function tide(k, root, g) {
   }));
   const sheet = k.mesh(root, new T.PlaneGeometry(37, 9.5), material, 0, 4, -9.45, false);
   sheet.rotation.y = .065;
-  return () => {
+  return (height) => {
+    const age = (g.tick - g.changedAt) / RATE, lifted = g.level.drum.open;
+    const rise = lifted ? 1 : g.changed ? smooth(.113, 3.22, age) : 0;
+    const door = lifted ? 1 : g.changed ? smooth(.17, 1.71, age) : 0;
+    tide.value.set(rise,door,lit);
+    air(height, rise);
     material.uniforms.t.value = g.night.clock;
-    material.uniforms.shift.value = g.changed ? smooth(0, 2.3, (g.tick - g.changedAt) / 120) : 0;
+    material.uniforms.shift.value = rise;
     material.uniforms.sun.value = g.night.day;
   };
 }

@@ -312,7 +312,19 @@ export function score(ctx, run, volume) {
     }
     previous = advance;
   }
+  let shut = null;
   function machinery(t) {
+    const closing = g.changed && !g.open("iris");
+    if (shut === false && closing) {
+      const after = (g.tick - g.changedAt) < RATE ? .774 : .34;
+      for (const side of [-1, 1]) {
+        const gate = { x: .25 + .77 * side, z: -2.51 };
+        knock(gate, .19, 507, .83, { rise: .12, hiss: true });
+        knock(gate, .361, 152, 1.67, { after, end: 86 });
+        knock(gate, .161, 746 + 3 * side, .89, { after });
+      }
+    }
+    shut = closing;
     if (previous > 0 && t > previous && t - previous < .47) {
       for (let i = 0; i < presses.length; i++) {
         if (cycle(previous, i) >= impact || cycle(t, i) < impact) continue;
@@ -329,6 +341,34 @@ export function score(ctx, run, volume) {
     }
     previous = t;
   }
+  // One soft phrase from the empty setting. He can hear it again if he
+  // returns and looks through it. Bring back the other piece and the
+  // missing half of the chord finally sounds, across the rim from him.
+  let seen = false, spoke = -Infinity;
+  const here = g.level.pickups[0];
+  const was = g.progression.clues.includes(here.cargo);
+  const both = g.progression.clues.includes(sea ? "sun_crumb" : "tide_ring");
+  function inside(t) {
+    if (!was && (!g.changed || g.tick - g.changedAt < .32 * RATE)) return;
+    const d = Math.hypot(g.player.x - here.x, g.player.y - here.y, g.player.z - here.z);
+    if (d > .59) seen = false;
+    if (seen || t - spoke < 9 || d > .287 || g.player.pitch > -.321 || g.mode !== "play") return;
+    seen = true;
+    spoke = t;
+    const left = sea ? { x: here.x - .125, z: here.z } : { x: here.x, z: here.z - .125 };
+    const right = sea ? { x: here.x + .125, z: here.z } : { x: here.x, z: here.z + .125 };
+    if (both || sea) {
+      knock(left, .037, 429, 1.739, { rise: .138 });
+      knock(left, .084, 783, 1.416, { hiss: true, rise: .37 });
+      knock(left, .023, 286, .94, { after: .83, rise: .08 });
+    }
+    if (both || !sea) {
+      const after = both ? .434 : .077;
+      knock(right, .039, 643, 1.51, { after, rise: .091 });
+      knock(right, .021, 1292, .816, { after, rise: .097 });
+      knock(right, .025, 856, 1.14, { after: .69 + after, rise: .129 });
+    }
+  }
   return {
     volume(level) { ease(mix.gain, clamp(level)); },
     tick(stopped) {
@@ -344,6 +384,7 @@ export function score(ctx, run, volume) {
       watch(t);
       if (sea) ebb();
       else machinery(t);
+      inside(t);
       if (sea && t > when) {
         const distant = { x: 3 * (roll() - .5), z: -1.6 };
         bell(distant, 548 * out([0, 5, 7][Math.floor(roll() * 3)]), .039);

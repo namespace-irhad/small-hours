@@ -4,6 +4,7 @@
 import * as T from "three";
 import { RATE, smooth } from "../measure.js";
 import { device, print } from "./print.js";
+import { impression } from "./negative.js";
 
 const tau = Math.PI * 2;
 const flat = (o) => { o.rotation.x = -Math.PI / 2; return o; };
@@ -91,11 +92,12 @@ function dial(sea, other, worn) {
 }
 
 // One scar in each setting matches the two studs on the little ring.
-export function setting(k, parent, game) {
+export function setting(k, parent, root, game) {
   const { sea, mat: m } = k;
   const at = game.level.pickups[0];
   const mine = game.progression.clues.includes(at.cargo);
   const other = game.progression.clues.includes(sea ? "sun_crumb" : "tide_ring");
+  const reveal = impression(k, root, game, mine, other);
   const r = sea ? .077 : .072;
   const o = k.group(parent, at.x, at.y, at.z);
   if (!sea) o.rotation.y = -Math.PI / 2;
@@ -120,5 +122,6 @@ export function setting(k, parent, game) {
     const read = !mine && game.changed ? smooth(.03, .73, elapsed) : 0;
     const fade = game.changed ? 1 - smooth(1.92, 6.5, elapsed) : 0;
     metal.emissiveIntensity = (mine ? .43 : .095) + read * (.38 + .81 * fade);
+    reveal();
   };
 }

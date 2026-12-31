@@ -67,7 +67,7 @@ export function makeView(state, run) {
   const floor = makeFloor(kit, scene, g);
   const devices = fixtures(kit, setting, scene, g);
   const place = (sea ? shore : works)(kit, setting, scene, g);
-  const remember = memorySetting(kit, setting, g);
+  const remember = memorySetting(kit, setting, scene, g);
   kit.batch(setting);
   const signs = danger(kit, scene, g);
   const air = motes(kit, scene, g);
@@ -143,7 +143,7 @@ export function makeView(state, run) {
     air(renderer.domElement.height);
     floor();
     devices(dt);
-    place(dt);
+    place(dt, renderer.domElement.height);
     remember();
     signs(camera);
     film.draw(dt, title);

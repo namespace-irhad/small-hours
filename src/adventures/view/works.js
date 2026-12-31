@@ -149,7 +149,8 @@ export function works(k, scenery, root, g) {
   const line = pressLine(k, far, root, time);
   k.batch(far);
   for (const mesh of far.children) mesh.castShadow = mesh.receiveShadow = false;
-  const wheel = carousel(k, k.group(root, .25, 2.36, -4.29), time);
+  const wheel = carousel(k, k.group(root, .25, 2.36, -4.29), time,
+    g.progression.clues.includes("tide_ring"));
   const drops = pour(k, scenery, root, g, time);
   const chains = hoist(k, scenery, root, g);
   return () => {

@@ -219,5 +219,5 @@ export function shore(k, scenery, root, g) {
   harbour(k, root, g);
   const water = tide(k, root, g), gate = sluice(k, scenery, root, g);
   const message = relay(k, scenery, g), way = ebb(k, scenery, root, g);
-  return () => { water(); gate(); message(); way(); };
+  return (_dt, height) => { water(height); gate(); message(); way(); };
 }
