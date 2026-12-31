@@ -59,7 +59,7 @@ export function feetReader(root, names, leg, dense = false) {
     }
     return {
       slip: contacts ? slip / leg : null, gap: bottom ? low / leg : null,
-      contacts, point: bottom, vertices: rows.length,
+      contacts, point: bottom, vertices: rows.length, rows,
       bearingSlip: bearingCount ? bearingSlip / leg : null,
     };
   };

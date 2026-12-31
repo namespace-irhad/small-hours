@@ -22,6 +22,10 @@ const relativeYaw = (q, yaw) => {
 export const thiefLimits = {
   ...envelopes, hipSide: [-46, 46], ankleSide: [-24, 24], heelYaw: [-65, 65],
   slip: [0, 0.006], bearingSlip: [0, 0.004], penetration: [0, 0.005],
+  wallGap: [-0.005, 0.023], wallSlip: [0, 0.008], boxDepth: [0, 0.005],
+  printYMM: [0, 0.5], printDistanceMM: [0, 1.5], planSlip: [0, 1e-6],
+  cycleRoot: [0, 0.115], cycleTurn: [0, 13], cycleFoot: [0, 0.22],
+  footSwitchSpeed: [0, 24], footSwitchTurn: [0, 1290],
   supportGap: [-0.005, 0.008], feetGapMM: [-0.65, Infinity], kneesGapMM: [-1, Infinity],
   shinGapMM: [-1, Infinity], hipSpanMM: [0, 0.15], armSpanMM: [0, 0.15],
   idleMargin: [0, 0.12], travelMargin: [0, 0.55], switchStep: [0, 0.22],
@@ -41,6 +45,43 @@ function groundPlane(clip, y) {
     for (const b of blocks)
       if (x >= b.min[0] && x <= b.max[0] && z >= b.min[2] && z <= b.max[2]) floor = Math.max(floor, b.max[1]);
     return floor;
+  };
+}
+
+// A top-down probe can report the entire height of a vertical wall
+// even if one toe is barely inside. Also measure depth through the
+// nearest face, plus contact with the wall in its tangent plane.
+function ledgeReader(clip) {
+  const solids = BOXES.filter(b => clip.surface?.includes(b.name));
+  if (!solids.length) return;
+  const pins = [new Map(), new Map()];
+  return (i, f, rows, m, side) => {
+    const wall = f.hold === "wall", marks = pins[i];
+    let depth = 0, gap = Infinity;
+    for (const row of rows) {
+      const { x, y, z } = row.point;
+      let nearest = Infinity;
+      for (const box of solids) {
+        const { min: a, max: b } = box;
+        const face = Math.max(a[0] - x, x - b[0], a[2] - z, z - b[2]);
+        depth = Math.max(depth, Math.min(-face, y - a[1], b[1] - y));
+        if (wall && y >= a[1] && y <= b[1]) nearest = Math.min(nearest, face);
+      }
+      gap = Math.min(gap, nearest);
+      row.face = nearest;
+    }
+    m.row("boxDepth", depth / length, side);
+    if (wall) {
+      m.row("wallGap", Number.isFinite(gap) ? gap / length : 1, side);
+      let slip = 0;
+      for (const row of rows) {
+        if (row.face <= gap + length * 0.002) {
+          if (!marks.has(row.i)) marks.set(row.i, row.point.clone());
+          slip = Math.max(slip, row.point.distanceTo(marks.get(row.i)));
+        } else marks.delete(row.i);
+      }
+      m.row("wallSlip", slip / length, side);
+    } else marks.clear();
   };
 }
 
@@ -86,12 +127,13 @@ export async function thiefCheck({ name = "prowl", clip = thiefClips[name], rate
     if (!legsOnly) arms = armSamples(hands, figure.at);
   } });
   const { figure, hands } = actor, b = figure.at, q = figure.q;
-  const land = groundPlane(clip, actor.state.player.y);
+  const land = groundPlane(clip, actor.state.player.y), ledge = ledgeReader(clip);
   const m = recorder(thiefLimits, trace), rhythm = cadence(clip.steady);
   const bones = legsOnly ? b : { ...hands.bones, ...b };
   const events = [], phases = [], prevLift = [false, false], prevRoot = v().copy(actor.state.player);
   const prevMass = v(), forward = v(), side = v(), middle = v(), loadPoint = v();
   const prevLiftHeight = [0, 0], prevClaim = [null, null];
+  const cycle = [null, null], prevFeet = [v(), v()], prevTurn = [q.foot_L.clone(), q.foot_R.clone()];
   let prevStatus = "", frames = 0, rigMS = 0, armsMS = 0, distance = 0;
   let instanceSteps = 0, noiseSteps = 0;
   for (const { t, dt, frame } of timeline(clip.duration, rate)) {
@@ -156,6 +198,23 @@ export async function thiefCheck({ name = "prowl", clip = thiefClips[name], rate
       down.push(planted);
       const landed = planted && prevLift[i];
       if (landed) events.push({ t, distance, foot: f.side, at: f.at.toArray(), timed: !step });
+      if (landed && dt > 0) {
+        m.row("footSwitchSpeed", ankle.distanceTo(prevFeet[i]) / (length * dt), s);
+        m.row("footSwitchTurn", heel.angleTo(prevTurn[i]) * degrees / dt, s);
+        if (clip.steady && t >= clip.steady[0] && t <= clip.steady[1]) {
+          // Compare like with like. At the return to this same side
+          // of the gait, remove travel of the root from both markers.
+          const mark = { root: b.hips.clone().sub(p), foot: f.at.clone().sub(p), turn: q.hips.clone() };
+          if (cycle[i]) m.rows({
+            cycleRoot: mark.root.distanceTo(cycle[i].root) / length,
+            cycleFoot: mark.foot.distanceTo(cycle[i].foot) / length,
+            cycleTurn: mark.turn.angleTo(cycle[i].turn) * degrees,
+          }, s);
+          cycle[i] = mark;
+        }
+      }
+      prevFeet[i].copy(ankle);
+      prevTurn[i].copy(heel);
       if (step && f.side === -p.foot) m.row("onBeat", +landed, s);
       if (planted) support.push(...soleCorners(f.at, f.yaw, 0.0066, 0.020, -0.0065));
       const span = Math.max(Math.abs(hip.distanceTo(knee) - thigh), Math.abs(knee.distanceTo(ankle) - shin));
@@ -163,7 +222,7 @@ export async function thiefCheck({ name = "prowl", clip = thiefClips[name], rate
         ...legAngles(hip, knee, ankle, q.hips, heel),
         heelYaw: wrap(f.yaw - gait.hips) * degrees,
         hipSpanMM: span * 1000, swing: f.lifted ? f.t : -1,
-        heel: f.heel * degrees, toe: f.toe * degrees, raised: f.high * 1000,
+        pitch: (f.solved ?? f.toe - f.heel) * degrees, heel: f.heel * degrees, toe: f.toe * degrees, raised: f.high * 1000,
         ankleMM: (ankle.y - p.y) * 1000,
         reach: hip.distanceTo(ankle) / length,
         hipAhead: hip.clone().sub(ankle).dot(forward) / length,
@@ -177,6 +236,7 @@ export async function thiefCheck({ name = "prowl", clip = thiefClips[name], rate
       m.follow("heelTurn", heel, 1, s);
       if (feet) {
         const sample = feet(i, planted, land);
+        ledge?.(i, f, sample.rows, m, s);
         if (sample.slip != null) m.row("slip", sample.slip, s);
         if (sample.bearingSlip != null) m.row("bearingSlip", sample.bearingSlip, s);
         m.row("penetration", Math.max(0, -sample.gap), s);
@@ -185,6 +245,12 @@ export async function thiefCheck({ name = "prowl", clip = thiefClips[name], rate
         if (landed) m.row("landingDropMM", (prevLiftHeight[i] - sample.gap) * length * 1000, s);
         const hit = hitList.find(o => o.side === f.side);
         if (hit) {
+          let nearest = Infinity;
+          for (const row of sample.rows) {
+            if (row.gap > sample.gap * length + 0.0002) continue;
+            nearest = Math.min(nearest, row.point.distanceTo(hit));
+          }
+          m.row("printDistanceMM", nearest * 1000, s);
           m.row("printErrorMM", 1000 * Math.hypot(hit.x - sample.point.x, hit.z - sample.point.z), s);
           m.row("printYMM", 1000 * Math.abs(hit.y - land(hit.x, hit.z)), s);
         }

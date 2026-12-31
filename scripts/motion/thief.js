@@ -57,7 +57,8 @@ function scenery(clip, object) {
 
 export async function thiefActor(clip, rig = {}, { bind, legsOnly = false } = {}) {
   const [hands, item] = await Promise.all([loadHands({ motion: rig }), prop(clip)]);
-  const figure = await loadFigure(hands, { motion: rig }), drive = thiefDriver(clip);
+  const figure = await loadFigure(hands), drive = thiefDriver(clip);
+  figure.setMotion?.(rig);
   const camera = new PerspectiveCamera(68, 1, 0.006, 14);
   camera.rotation.order = "YXZ";
   const object = new Group(), food = new Map();

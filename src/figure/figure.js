@@ -55,7 +55,8 @@ export async function loadFigure(hands) {
   // What hangs on him beside arms and clothes (sack, stick): not with him under the glass.
   const gear = hands.object.children.filter((c) => { let own = c === object; c.traverse((o) => (own ||= ["arms", "sleeves"].includes(o.name))); return !own; });
   const pose = createPose(createGround(BOXES)), eye = new Vector3(), seen = new Vector3(), bow = new Vector3(), far = { x: 0, y: -9, z: 0, vx: 0, vz: 0, speed: 0, foot: 1, grounded: false, climbing: null }, out = new Vector3();
-  let last = "", bent = 0, seat = null;
+  pose.fitSoles(object.getObjectByName("skin"));
+  let last = "", bent = 0, seat = null, homeGround;
   // His front, for the strap of the sack: how far forward the wool is, in fields of 5 mm.
   const chest = (() => {
     const g = object.getObjectByName("cloth").geometry, p = g.attributes.position, m = new Vector3(), grid = new Map(), mesh = object.getObjectByName("cloth"), key = (x, y) => Math.round(x / 0.005) + "," + Math.round(y / 0.005);
@@ -64,6 +65,8 @@ export async function loadFigure(hands) {
   })();
   const api = {
     object, pose, at: pose.at, q: pose.q, eye, chest, gait: pose.gait,
+    contacts: pose.contacts, setMotion: pose.setMotion,
+    useGround(surface) { homeGround = surface; },
     get want() { return pose.want; }, set want(w) { Object.assign(pose.want, w); },
     /// The loops of the belt, left 0 and right 1.
     hook: (i, to) => to.set(...HOOKS[i]).sub(out.set(...AT.hips)).applyQuaternion(pose.q.hips).add(pose.at.hips),
@@ -75,13 +78,20 @@ export async function loadFigure(hands) {
     dip: () => pose.dip,
     /// After his hands: the body to the eye, then the eye down to where one really has it when one looks down.
     update(dt, camera, game, input, calm = 1) {
+      // The home and each destination can supply their own live boxes.
+      // Leave the House provider in place when the game has no override.
+      pose.useGround(game.footing ?? homeGround);
       const p = game.player, held = game.mode === "caught", who = held ? far : seat ? { ...far, ...seat, vx: 0, vz: 0, grounded: true } : p;
       if (game.mode !== last) (last = game.mode), pose.forget();
       eye.copy(camera.position);
       const yaw = held ? Math.atan2(-camera.getWorldDirection(out).x, -out.z) : hands.yaw?.() ?? p.yaw, pitch = camera.rotation.x;
       bent += ((held ? 0 : calm * (p.climbing ? 0.4 : 1)) - bent) * (1 - Math.exp(-dt * 7));
       nod(pitch, bow, game.body.low).multiplyScalar(bent); const c = Math.cos(yaw), s = Math.sin(yaw); seen.set(eye.x + bow.z * s, eye.y + bow.y, eye.z + bow.z * c);
-      pose.update(dt, { eye, seen, yaw, head: camera.quaternion, player: who, stride: game.stride, low: seat || held ? 0 : game.body.low, run: !!input.run && !game.body.roof });
+      pose.update(dt, {
+        eye, seen, yaw, head: camera.quaternion, player: who, stride: game.stride,
+        low: seat || held ? 0 : game.body.low, run: !!input.run && !game.body.roof,
+        driven: input.x == null && input.z == null ? null : !!(input.x || input.z),
+      });
       for (const n of NAMES) bones[n].position.copy(pose.at[n]), bones[n].quaternion.copy(pose.q[n]);
       camera.position.copy(seen); round.center.lerpVectors(seen, pose.at.hips, 0.6); round.radius = 0.16;
       hands.tight = seat ? 1 : 0; if (seat) for (const o of gear) o.visible = false;

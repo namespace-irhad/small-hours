@@ -50,3 +50,13 @@ Keep the bind hierarchy, the existing names, world scale and rest joint location
 - `options.at` is the middle of the mouth. The strap runs in world space from the shoulder to the neck, with a null terminal point resolved by the sack itself. `floor` is the local floor height in the same world frame. No additional camera transform is needed.
 - An optional `options.load` in [0, 1] can convey the normalized burden for cloth response. Treat a missing field as the original behaviour. The existing `full` describes fill and `grow` describes size. The hands rig owns the mouth trajectory and its follow-through. Keep any secondary fabric motion relative to that frame.
 - No extra grip target is required. A new character accessory should leave the bearing pads of the fingers and the inner lip of the rim accessible. The movement tests measure contact after skinning and can be rerun against the integrated art.
+
+## Ground inside a crossing
+
+`figure.update(dt, camera, game, input)` selects **`game.footing`** when present. It reads the live object on each frame, including on a guest. Keep the provider identity stable for a given scene. On entering a new scene its first pose plants both soles without emitting footprints. The original House provider returns when the game has no override. For a separate sandbox or home surface, `figure.useGround(other)` supplies the default in place of the House. Clear that default with `figure.useGround()`.
+
+- `ground(x, z, y)` returns a height in world metres. A blocked query returns null. The argument order follows the existing House function. The planner waits for the climb action above a normal riser.
+- `face(from, way, low, high)` returns the distance to a vertical face along yaw `way`. The existing climb timing and destination still come from the game.
+- `figure.setMotion(values)` takes the bounded visual parameters in [motion.js](../../src/figure/motion.js). Missing values use their defaults. The visible skin is measured once before posing. Different clothes can keep the same bind joints.
+
+To check the landing from a separate local snapshot containing Adventures, run `node scripts/motion/sills.mjs ../small-hours-adventures` in this branch. The optional argument is the root of the other Small Hours checkout. Omit it in an integrated tree. The study walks away and back with seed 18, measuring both feet on the original mesh at 60 Hz. It uses the actual player and stance poses, without an inventory, remote connection or renderer. A fresh pair of measurement pins separates the scenes.
