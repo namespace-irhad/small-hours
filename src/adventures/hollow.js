@@ -7,9 +7,11 @@ import { shadowWays } from "./shadows.js";
 // A sprint starts from rest. Allow a quarter second to react, then enough
 // time to clear the 194 mm strike with a load, including acceleration.
 const GATHER = Math.round(0.58 * RATE), RAISE = Math.round(0.83 * RATE);
+export const PIN = Math.round(2.15 * RATE);
 export function makeHollow(g) {
   const ways = shadowWays(), origin = ways.origin(), mark = ways.origin();
-  ways.change(g.changed, false, false);
+  // The shared press is made before its first visitor arrives. Its actor,
+  // clock and controls are available only while the host is stepping it.
   let call = null, heardAt = -Infinity, echo = 0, quiet = 0, walked = 0, rest = 0;
   let wait = GATHER;
   const hollow = {
@@ -25,8 +27,6 @@ export function makeHollow(g) {
     },
     update() {
       const p = g.player, t = g.tick, h = hollow.head;
-      for (const c of g.level.controls) if (c.action !== "tie" && g.until(c.name) - t === RATE)
-        g.sound("ratchet", c, .21, "metal");
       const shifted = ways.change(g.changed, g.open("iris"), g.open("wick"));
       if (shifted && hollow.strike && !ways.closest(hollow.strike)) {
         // The shadow at the target can be severed while the travelling
@@ -80,9 +80,12 @@ export function makeHollow(g) {
       if (attack && t >= attack.impact) {
         hollow.dents.push({ ...here(attack), tick: t, deep: true });
         g.sound("slam", attack, 0.9, "ash");
-        if (target && ways.closest(attack) && flat(p, attack) < hollow.radius &&
-            g.space.clear(pt(attack.x, 0.07, attack.z), pt(p.x, 0.07, p.z))) g.strike();
-        rest = 1.42;
+        const landed = target && ways.closest(attack) && flat(p, attack) < hollow.radius &&
+          g.space.clear(pt(attack.x, .07, attack.z), pt(p.x, .07, p.z));
+        if (landed) g.strike();
+        // It cannot wind up another blow while its weight is still on the
+        // first sack. On a miss it recoils and can start back sooner.
+        rest = landed ? PIN * STEP + .16 : 1.42;
         hollow.strike = null;
       }
       while (hollow.dents.length && t - hollow.dents[0].tick > 3.4 * RATE) hollow.dents.shift();

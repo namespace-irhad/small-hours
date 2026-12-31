@@ -162,6 +162,7 @@ test("unbroken shadows give warning, commit a dent and finally pin the thief", (
   let first, draw, slam, corner = false;
   for (let k = 0; k < 14 * RATE; k++) {
     r.update(STEP, { z: -1 });
+    if (g.pinned) assert.equal(g.threat.strike, null, "still holding down the first sack");
     for (const e of g.events) {
       if (e.type === "press") first ??= k;
       if (e.type === "draw") draw ??= k;

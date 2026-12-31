@@ -110,3 +110,9 @@ The Trace follows that thief’s own footprints. The Hollow senses connected sha
 Keep the tick on `theft`. It starts the travelling waterline in the west channel and survives in the shared snapshot. A driven view already has this time in `game.changedAt`. Both the material felt by the feet and the water drawn over it use that same tick. The Foundry fork uses the original `changed` flag. No per-plate or per-frame control messages are needed.
 
 `snapshot()` returns `{v:1,destination,seed,tick,storyRevision,events}`, a compact baseline of effective controls and trade claims. Restore with the original actor, seed and progression. The returning actor resumes at the departure arch with owned trade claims. Footprints, breath, loose food and tentative memory pickups are individual and transient. The departure seed, revisions and recorded mechanisms reproduce the world. Hearth should use the same room token for this reconnect and a new one for each later departure.
+
+## One press for two players
+
+Hearth's host adapter may build `makeHollow(view)` from `src/adventures/hollow.js` before selecting a target. During `update()` that read-through view supplies `player`, `space`, `tick`, `changed`, `open(name)`, `sound(...)` and `strike()`. The room is responsible for stepping one shared Hollow once and copying the chosen result to each player. Shutter sounds belong to the room on each client. A solo run still maintains its own pressure. The weights cannot begin a second blow while they hold the first thief.
+
+Along with the ledger check, run `node --test test/hearth/crossing.mjs` in a disposable combined checkout that includes Hearth's room adapter. It checks the single pressure point, separate bags, delivery, recovery after a loss and resuming with a live claim.

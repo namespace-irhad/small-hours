@@ -12,7 +12,7 @@ import {
 } from "./sack.js";
 import { exchange } from "./exchange.js";
 import { makeTrace } from "./trace.js";
-import { makeHollow } from "./hollow.js";
+import { makeHollow, PIN } from "./hollow.js";
 
 export const destinations = Object.freeze([
   { id: "house", title: "The House", description: "One sleeps beside the fire. The other carries a lantern." },
@@ -123,6 +123,9 @@ export function createAdventure({ id, seed = 1, state: prior, progression, actor
   const { game: g, state } = trip(id, seed, prior, progression), p = g.player;
   let outcome = null, ended = false, rest = 0;
   const shared = exchange(g, actorId, onEvent, world), incoming = [];
+  // Display the frozen layout and any cuts from the reconnect baseline
+  // before the first step. A shared Hollow can be joined by either actor.
+  if (id === "attic") g.threat.ways.change(g.changed, g.open("iris"), g.open("wick"));
   const wish = { x: 0, z: 0, yaw: 0, pitch: g.level.pitch, take: false, drop: false, toss: false };
 
   function finish(result) {
@@ -159,7 +162,7 @@ export function createAdventure({ id, seed = 1, state: prior, progression, actor
       g.immune = Math.round(2.7 * RATE);
       p.stunned = 0.31;
     } else {
-      g.pinned = Math.round(2.15 * RATE);
+      g.pinned = PIN;
       g.tug = 0;
     }
   };
@@ -179,7 +182,13 @@ export function createAdventure({ id, seed = 1, state: prior, progression, actor
     if (g.level.shortcut.pending) g.space.payOut(p);
     g.intent = intent(g);
     respond(g, wish, finish);
-    if (!outcome) g.threat.update();
+    if (outcome) return;
+    // The shutter is an instrument in the room. Hear it even if the other
+    // thief is currently the one drawing the Hollow's attention.
+    if (id === "attic") for (const c of g.level.controls) {
+      if (c.action !== "tie" && g.until(c.name) - g.tick === RATE) g.sound("ratchet", c, .21, "metal");
+    }
+    g.threat.update();
   }
 
   // Keep input edges until a complete physics step exists. A low frame rate
