@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createGame } from "../../src/rules.js";
 import { decoder } from "../../src/hearth/state.js";
 import { publicHome, newProfile } from "../../src/hearth/ledger.js";
+import { advance as nextBar, chiming, notes, TINES, TUNE, wind } from "../../src/hearth/ferry.js";
 import { Room } from "../../server/room.js";
 
 function session(home = publicHome(newProfile())) {
@@ -44,6 +45,57 @@ function session(home = publicHome(newProfile())) {
   }
   return { room, add, advance };
 }
+
+test("only pins return missing notes, and a recovered shore answers a solo player", () => {
+  const p = newProfile();
+  p.stock.lining[1] = { itemId: "red_thread", quantity: 3 };
+  assert.equal(notes(p), 0);
+  p.stock.lining[1].kept = true;
+  p.stock.drawer[0] = { ...p.stock.lining[1] };
+  p.stock.drawer[2] = { itemId: "wax", quantity: 4, kept: true };
+  const keys = notes(p), song = wind(null, "a", keys);
+  const sequence = state => {
+    const events = [];
+    chiming(state, 0, TUNE, n => events.push(n));
+    return events;
+  };
+  const parts = sequence(song);
+  assert.deepEqual([...new Set(parts.filter(n => n.voice === "pin").map(n => TINES[n.key]))], ["red_thread", "wax"]);
+  assert.equal(parts.some(n => n.voice === "answer"), false);
+  assert.ok(sequence(wind(null, "a", keys, true)).some(n => n.voice === "answer"));
+  assert.equal(nextBar(song, TUNE), null);
+});
+
+test("two boats can share a bar without sending any stock or restarting the clock", () => {
+  const { room, add, advance } = session();
+  const a = add("host"), b = add("join");
+  const perform = (c, notes) => c.receive({ type: "touch", object: "ferry", notes, aim: { yaw: 0, pitch: .25 } });
+  perform(a, 3);
+  assert.equal(room.ferry, null); // Can't reach from the rug.
+  for (const c of [a, b]) Object.assign(c.seat().pose, { x: .139, z: 3.776 });
+  perform(a, 64);
+  perform(a, "red_thread");
+  assert.equal(room.ferry, null);
+  perform(a, 3);
+  advance(120);
+  perform(a, 9);
+  perform(b, 12);
+  advance(6);
+  assert.deepEqual(a.frame.ferry, b.frame.ferry);
+  const tune = b.frame.ferry;
+  assert.equal(tune.a, 3);
+  assert.equal(tune.b, 12);
+  assert.ok(Math.abs(tune.together - 1) < .00001);
+  assert.ok(Math.abs(tune.elapsed - 1.05) < .00001);
+  assert.equal(room.home.storyRevision, 0);
+  b.detach();
+  const c = add("resume", { secret: b.last("welcome").secret });
+  advance(12);
+  assert.ok(c.frame.ferry.elapsed > tune.elapsed);
+  assert.deepEqual(c.frame.ferry, a.frame.ferry);
+  advance(1284);
+  assert.equal(c.frame.ferry, undefined);
+});
 
 test("the thimble has a real position and cooldown, and wakes the same listener on both pages", () => {
   const { room, add, advance } = session();

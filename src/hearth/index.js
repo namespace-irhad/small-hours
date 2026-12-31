@@ -13,6 +13,7 @@ import { createLine, invite } from "./line.js";
 import { playback } from "./playback.js";
 import { guest } from "./guest.js";
 import { thimble } from "./thimble.js";
+import { advance, notes, wind } from "./ferry.js";
 import { IDLE } from "./input.js";
 import { MEMORY_SECONDS, readDecor, readStory } from "./wire.js";
 
@@ -37,6 +38,8 @@ export function createHearth(state, ask, clear) {
     mode: "title", menu: false, projection: 0, focus: null, routes: ["house"],
     line, online: false, votes: {}, countdown: 0, finds: [], cargo: [],
     get profile() { return book.profile; },
+    get eye() { return game.player; },
+    get station() { return desk.station; },
     get equipped() { return active?.ticket.progression.equippedIds ?? book.profile.equippedIds; },
     get haveSack() { return (active?.run?.game ?? game).body.hasSack; },
     get other() { return pictures?.guest; },
@@ -74,7 +77,7 @@ export function createHearth(state, ask, clear) {
     if (model.mode !== "title") game.begin(game.seed, game.change);
     pose = spawn(line.id || "a");
     pending = active = null;
-    Object.assign(model, { mode: "home", focus: "house", finds: [], cargo: [], projection: 0, countdown: 0, help: 0,
+    Object.assign(model, { mode: "home", focus: "house", finds: [], cargo: [], projection: 0, countdown: 0, help: 0, ferry: null,
       routes: line.room?.routes ?? away.routes(), votes: {} });
     game.events.length = 0;
     game.body.hasSack = true;
@@ -196,10 +199,18 @@ export function createHearth(state, ask, clear) {
     if (["drawer", "hatch", "line", "chart", "bed"].includes(at)) return desk.open(at);
     if (line.status !== "apart" && line.status !== "online") return note("H · Check the speaking line.");
     if (["house", "cellar", "attic"].includes(at)) return choose(at);
+    if (at === "ferry" && !model.projection && !model.countdown) {
+      const mask = notes(book.profile);
+      if (model.online) return line.touch(at, input, mask);
+      model.ferry = wind(model.ferry, "a", mask, room.seated.length === 2);
+    }
     if (at === "lens" && model.projection <= 0) {
       if (model.online) return line.touch("lens", input);
       if (room.seated.length < room.clues.length) apply({ type: "seat" });
-      if (room.seated.length === 2) model.projection = MEMORY_SECONDS;
+      if (room.seated.length === 2) {
+        model.ferry = null;
+        model.projection = MEMORY_SECONDS;
+      }
     }
   }
 
@@ -301,6 +312,7 @@ export function createHearth(state, ask, clear) {
       renderBody(game, pose);
       model.focus = focus(pose);
       model.projection = Math.max(0, model.projection - dt);
+      if (model.ferry) model.ferry = advance(model.ferry, dt);
       if (w.take) use(model.focus);
       return false;
     }

@@ -2,6 +2,7 @@
 // own foley at hand scale. Only the resonances and the swell are synthesized.
 import { MEMORY_SECONDS } from "../wire.js";
 import { STATIONS } from "../den.js";
+import { chiming } from "../ferry.js";
 
 const swatches = {
   drawer: [["creakWood", 0.18, 1.21], ["shift", 0.37, 0.9, 0.037]],
@@ -28,6 +29,7 @@ const swatches = {
   caught: [["creakWood", 0.17, 0.69], ["step_cloth", 0.19, 0.92, 0.34]],
   seat: [["lampSet", 0.17, 1.51], ["ringWood", 0.23, 1.42, 0.07]],
   lift: [["latch", 0.17, 1.11], ["creakWood", 0.12, 1.31, 0.04]],
+  wind: [["rattle", .14, 1.45], ["crust", .22, 1.26, .12]],
 };
 
 function instruments({ ctx, ears, play }) {
@@ -117,7 +119,40 @@ function instruments({ ctx, ears, play }) {
       return pan;
     };
   }
-  const remote = point(), wire = point(), signal = point();
+  const remote = point(), wire = point(), signal = point(), box = point();
+  let through = -1, previous = -1, choir, together;
+  function stopBox() {
+    if (!choir) return;
+    const old = choir;
+    old.gain.setTargetAtTime(0, ctx.currentTime, .046);
+    setTimeout(() => old.disconnect(), 400);
+    choir = undefined;
+    through = previous = -1;
+    together = false;
+  }
+  function music(tune, eye) {
+    if (!tune) return stopBox();
+    const [x, , z] = STATIONS.ferry, horn = box(x, z, eye);
+    const t = tune.elapsed;
+    if (t < previous) stopBox();
+    if (!choir) {
+      choir = ctx.createGain();
+      choir.connect(horn);
+      if (t < .22) sound("wind", choir);
+    }
+    if (!together && tune.together !== undefined) {
+      together = true;
+      if (t - tune.together < .22) sound("wind", choir);
+    }
+    // Schedule a short way ahead on the audio clock. Never dump a whole
+    // missed phrase on the player when a slow frame or reconnect catches up.
+    const end = t + .19;
+    chiming(tune, Math.max(through, t - .08), end, ({ when, hz, gain }) => {
+      brass(hz, gain, Math.max(.002, when - t), 1.29, choir);
+    });
+    previous = t;
+    through = end;
+  }
   function ring(e, eye) {
     const out = signal(e.x, e.z, eye);
     const hz = e.from === "a" ? 988 : 1318;
@@ -137,6 +172,7 @@ function instruments({ ctx, ears, play }) {
     const home = model.mode === "home";
     if (!home) {
       ownFoot = otherFoot = pins = seats = undefined;
+      stopBox();
       surfAt(0);
       return;
     }
@@ -151,9 +187,10 @@ function instruments({ ctx, ears, play }) {
     pins = choice;
     if (seats !== undefined && seats < model.home.seated.length) sound("seat");
     seats = model.home.seated.length;
+    music(model.ferry, p);
     surfAt(model.projection);
   }
-  return { sound, frame, ring, quiet: () => surfAt(0) };
+  return { sound, frame, ring, quiet() { stopBox(); surfAt(0); } };
 }
 
 export function smallSounds(sound) {

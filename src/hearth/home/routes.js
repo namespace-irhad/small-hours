@@ -22,6 +22,18 @@ function port(b) {
     b.box([0.067 * Math.cos(a), 0.069 * Math.sin(a), 0.016 + 0.006 * b.rand()],
       [0.004, 0.004, 0.003], 0xc2dcc8, "paint", 0, [0.6, 0.3, a]);
   }
+  // Three pale beads climb the part of the tide which has stood on end.
+  const air = new T.MeshBasicMaterial({ color: 0xb0ebdc });
+  const bead = new T.SphereGeometry(.0021, 8, 5);
+  const bubbles = [.017, .013, .022].map(x => b.add(new T.Mesh(bead, air), [-.016 - x, 0, .009]));
+  return (t, still, held) => {
+    for (let k = 0; k < bubbles.length; ++k) {
+      const bit = bubbles[k], f = (t * .35 + k * .317) % 1;
+      bit.visible = !still;
+      bit.position.set(.002 * Math.sin(11 * f), .084 * f - .048, 0);
+      bit.scale.setScalar(Math.sin(f * PI) * (.81 + .38 * held));
+    }
+  };
 }
 
 function house(b) {
@@ -44,7 +56,23 @@ function house(b) {
   b.knob([0.009, -0.031, 0.031], 0.0027, brass);
   b.disc([0, 0.03, 0.021], 0.014, 0.007, tar, "paint", [HALF], 12);
   b.ring([0, 0.03, 0.026], 0.0121, 0.0023, brass);
+  b.disc([0, .03, .025], .011, .001, 0xe8c27f, "paint", [HALF], 17);
+  for (let i = 0; i < 12; i++) {
+    const a = i * PI / 6;
+    b.box([.008 * Math.sin(a), .03 + .008 * Math.cos(a), .026], [.001, .002, .0005],
+      tar, "paint", 0, [0, 0, -a]);
+  }
+  const spindle = new T.Group();
+  const hand = new T.Mesh(new T.BoxGeometry(.0017, .009, .001), new T.MeshBasicMaterial({ color: 0x4a2015 }));
+  hand.position.y = .0028;
+  spindle.add(hand);
+  b.add(spindle, [0, .03, .027]);
   b.box([0, -0.064, 0.004], [0.16, 0.012, 0.065], linen, "wood");
+  return (t, still, held) => {
+    const time = t % 1, tick = Math.floor(t) + T.MathUtils.smoothstep(time, .01, .071);
+    spindle.rotation.z = -tick * PI / 6;
+    glass.color.setRGB(1.32 + .44 * held + .064 * Math.sin(8.9 * t), .58 + .16 * held, .105);
+  };
 }
 
 function foundry(b) {
@@ -65,9 +93,22 @@ function foundry(b) {
     b.box([sign * 0.05, -0.044, 0.015], [0.011, 0.051, 0.016], iron, "metal");
     b.knob([sign * 0.05, -0.019, 0.026], 0.0031, brass);
   }
-  b.rod([0, -0.018, 0.014], [0, -0.042, 0.017], 0.0043, 0xffffff, light, 0.0013);
-  b.knob([0, -0.052, 0.017], [0.004, 0.0055, 0.004], 0xffffff, light);
+  b.rod([0, -.018, .014], [0, -.035, .017], .0043, 0xffffff, light, .0018);
+  const drop = b.add(new T.Mesh(new T.SphereGeometry(.004, 11, 7), light), [0, -.034, .017]);
+  const ironPool = new T.MeshBasicMaterial({ color: 0x9b3823 });
+  b.disc([0, -.0605, .017], .0115, .0015, 0xffffff, ironPool, [], 14);
   b.box([0, -0.067, 0.012], [0.143, 0.012, 0.053], bronze, "metal");
+  return (t, still, held) => {
+    // Surface tension holds the bead to the spout, then gravity takes it.
+    const f = still ? .63 : (t * .62) % 1;
+    const fall = T.MathUtils.smoothstep(f, .71, .86), flash = Math.exp(-18 * Math.abs(f - .859));
+    const growth = .52 + T.MathUtils.smoothstep(f, .1, .68) * .58;
+    drop.position.y = -.0031 * growth - .022 * fall * fall;
+    drop.scale.set(growth, (1 - .71 * fall) * 1.23 * growth, growth);
+    drop.visible = f < .866;
+    ironPool.color.setRGB(.23 + 1.67 * flash, .038 + .45 * flash, .005 + .09 * flash);
+    light.color.setRGB(1.35 + .43 * held, .47 + .18 * held, .08 + .05 * held);
+  };
 }
 
 // Only the standalone file or a companion carrying a different set of
@@ -109,7 +150,7 @@ export function routeTable(shop, source, coat) {
     const stand = b.sub([x, 0.077, 0.008], [0, -x * 0.43, tilt]);
     stand.box([0, 0.009, 0], [0.182, 0.02, 0.087], 0xe2c299);
     stand.box([0, 0.037, -0.013], [0.095, 0.046, 0.033], 0xb59069, "plank");
-    build(stand.sub([0, 0.114, 0.002], [-0.063]));
+    const clockwork = build(stand.sub([0, 0.114, 0.002], [-0.063]));
     const label = stand.sub([0, 0.022, 0.051], [-0.18]);
     label.box([0, 0, -0.003], [0.211, 0.041, 0.007], 0x765435, "metal");
     label.panel([0, 0, 0.001], [0.211, 0.041], tag(id));
@@ -128,7 +169,7 @@ export function routeTable(shop, source, coat) {
     });
     const gleam = new T.Mesh(new T.OctahedronGeometry(0.004), new T.MeshBasicMaterial({ color: 0xffc979 }));
     label.add(gleam, [0, -0.024, 0.004]);
-    markers.push({ id, pins, gleam, lock, placed: [0, 0] });
+    markers.push({ id, pins, gleam, lock, placed: [0, 0], clockwork });
   }
   spool(b, [0.366, 0.077, 0.025], 0.023, 0.062, cord, [0, 0, -0.08]);
   b.wire([[0.37, 0.114, 0.046], [0.388, 0.079, 0.066], [0.359, 0.075, 0.099],
@@ -140,9 +181,10 @@ export function routeTable(shop, source, coat) {
   b.rod([-0.188, 0.081, 0.09], [-0.177, 0.081, 0.091], 0.0046, brass);
   return (clock) => {
     const { routes, focus, votes } = source();
-    for (const { id, pins, gleam, lock, placed } of markers) {
+    for (const { id, pins, gleam, lock, placed, clockwork } of markers) {
       if (lock) lock.visible = !routes.includes(id);
       gleam.visible = focus === id;
+      clockwork(clock, !!lock?.visible, Number(gleam.visible || votes.a === id || votes.b === id));
       gleam.position.y = -0.002 + 0.0015 * Math.sin(clock * 3.1);
       for (let k = 0; k < 2; k++) {
         const pin = pins[k], here = votes[k ? "b" : "a"] === id;

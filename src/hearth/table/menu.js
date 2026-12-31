@@ -178,7 +178,7 @@ export function table({ state, model, clear, apply, withdraw, lining, speak, cue
       return draw("", "[data-action=" + action + "]:enabled");
     }
     if (action === "transfer") return transfer(other(from));
-    if (action === "pin") return change({ type: "pin", from, at }, part.kept ? "Unpinned." : "Pinned for keeping.");
+    if (action === "pin") return change({ type: "pin", from, at }, part.kept ? "Unpinned." : "Pinned. Wind the paper ferry over the cracked cup.");
     if (action === "sell" && atHatch()) {
       const n = model.profile.sales + 1;
       return change({ type: "sell", from, at, itemId, quantity },

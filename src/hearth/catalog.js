@@ -1,8 +1,8 @@
 // Wire names belong to the adventure contract. Player-facing names live here.
 export const ROUTES = {
-  house: { title: "The House", detail: "Two giants. Bring food back through the wall." },
+  house: { title: "The House", detail: "Slip past two giants for food." },
   cellar: { title: "The Standing Sea", detail: "Dry salt remembers every step." },
-  attic: { title: "The Noon Foundry", detail: "Daylight pours from a mould. Keep your shadow free." },
+  attic: { title: "The Noon Foundry", detail: "Keep your shadow free of the mould." },
 };
 
 export const MEMORY = { cellar: "tide_ring", attic: "sun_crumb" };

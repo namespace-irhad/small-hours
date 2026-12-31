@@ -13,6 +13,7 @@ export const STATIONS = {
   lens: [0.792, 0.129, 4.495],
   chart: [1.246, 0.202, 4.625],
   bed: [0.196, 0.105, 4.473],
+  ferry: [0.139, 0.238, 3.363],
 };
 
 // Tops, aprons and legs follow these footprints in the model.
@@ -26,7 +27,8 @@ export const FURNITURE = {
   bed: [-0.11, 0.421, 4.365, 4.75],
   nightstand: [0.436, 0.558, 4.463, 4.59],
   sill: [-0.11, 0.053, 4.103, 4.305],
-  grain: [0.163, 0.279, 3.319, 3.43],
+  ferry: [-0.067, 0.305, 3.22, 3.407],
+  grain: [-0.015, 0.116, 3.441, 3.554],
   books: [1.237, 1.468, 3.258, 3.464],
 };
 const solids = Object.values(FURNITURE), radius = THIEF.radius;

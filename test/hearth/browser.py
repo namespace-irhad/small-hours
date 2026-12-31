@@ -1,5 +1,6 @@
 """Small Hours smoke tests. See docs/hearth/PLAY.md for requirements."""
 import argparse
+import os
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -11,6 +12,7 @@ class Player:
 
     def __init__(self, browser, options, name, fragment=""):
         self.name, self.out = name, options.out
+        self.requested = os.environ.get("HEARTH_FRAMES", "").split(",")
         self.context = browser.new_context(viewport={"width": options.width, "height": options.height})
         self.page = self.context.new_page()
         self.page.set_default_timeout(180000)
@@ -51,7 +53,7 @@ class Player:
     def draw(self, label, frames=2):
         self.page.evaluate("(n) => {thief.picture.forget(); for (let i = 0; i < n; i++) thief.step(.02)}", frames)
         self.check()
-        if self.out:
+        if self.out and (not self.requested[0] or label in self.requested):
             self.out.mkdir(exist_ok=True, parents=True)
             self.page.screenshot(path=self.out / f"{self.name}-{label}.jpg", type="jpeg", quality=93)
 
@@ -194,9 +196,26 @@ def fittings(browser, options):
     p.draw("sold")
     assert p.get(echo)
     assert p.get("JSON.parse(localStorage['thief-hearth']).equippedIds") == ["felt_wraps"]
+    p.page.keyboard.press("i")
+    slot(4).click()
+    button("pin").click()
+    p.page.keyboard.press("Escape")
+    p.walk(12, yaw=-2.398, pitch=-.22)
+    assert p.get("m.focus === 'drawer'")
+    p.draw("cabinet", 3)
+    assert p.get("s.hearth.object.getObjectByName('Sliding drawer').position.z > 0")
+    assert p.get("s.hearth.object.getObjectByName('felt_wraps').visible")
+    p.walk(282, "w", 1.365, -.1)
+    p.walk(22, yaw=.258, pitch=.17)
+    assert p.get("m.focus === 'ferry'")
+    p.walk(1, "e")
+    p.walk(179)
+    assert p.get("m.ferry.a === 2 && m.ferry.elapsed > 2.9")
+    p.draw("ferry")
+    assert p.get("m.profile.stock.lining[4].kept && m.profile.coins === 4")
     assert not p.sockets
     p.close()
-    print("PASS · four finds, both cloths, turn, keep control, key sale, plate echo, parts and fittings")
+    print("PASS · four finds, key sale, echo, parts, worn fitting, drawer and the ferry playing one pin")
 
 
 def main():

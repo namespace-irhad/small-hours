@@ -1,6 +1,7 @@
 import { FINDS, ROUTES } from "./catalog.js";
 import { atHome, atWick, nearFind } from "./house-run.js";
 import { brace } from "./glass.js";
+import { notes, TINES, TUNE, PULSE } from "./ferry.js";
 
 const stations = { hatch: "Brass hatch", line: "Speaking line", drawer: "Open the drawer", bed: "Pack for the night", chart: "Read the notches" };
 
@@ -28,8 +29,17 @@ export function prompt(model, state) {
         return ["E", "Lift your pin", when + " · " + route.title];
       }
       const detail = model.equipped.includes("false_bottom") ?
-        "Caught · one small find stays safe" : "Caught · lose tonight’s finds";
-      return ["E", (model.online ? "Pin " : "Leave for ") + route.title, detail + "   ·   Stored goods and gear stay home"];
+        "Caught · keep one small find and all gear" : "Caught · lose only tonight’s finds";
+      return ["E", (model.online ? "Pin " : "Leave for ") + route.title, route.detail + "   ·   " + detail];
+    }
+    if (at === "ferry" && !model.projection && !model.countdown) {
+      const tune = model.ferry, mask = notes(model.profile);
+      const keys = TINES.filter((id, i) => mask & 1 << i).length;
+      const more = keys === TINES.length ? "All six notes" : keys + " of six notes  ·  Pin finds in I to add a note";
+      if (!tune) return ["E", "Wind the paper ferry", more];
+      if (tune[model.line.id || "a"] === undefined && tune.elapsed < TUNE - 2 * PULSE)
+        return ["E", "Send a second boat", more];
+      return [];
     }
     if (at === "lens") {
       const { clues, seated } = model.home;

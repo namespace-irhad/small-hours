@@ -90,7 +90,7 @@ function details(model, view, stock) {
       ${icon(sale ? "coins" : "red_thread")}<h2>${empty ? "Empty lining" : "Select a find"}</h2>
       <p>${help}</p><hr><p>${out ? "Unprotected finds are lost if caught." : sale ?
         "The brass hatch pays for unpinned goods. Keep parts for cheaper fittings." :
-        "Pin a keepsake to protect it from a sale or fitting."}</p></aside>`;
+        "Pin a keepsake to save it from a sale or fitting and add a note to the paper ferry."}</p></aside>`;
   }
   const item = FINDS[stack.itemId], qty = sel.quantity, worth = qty * item.price;
   const [w, h] = dimensions({ ...stack, turned: stack.turned !== sel.turn });
@@ -202,7 +202,7 @@ export function page(model, view, stock) {
 
 export function bar(model, view) {
   const out = model.mode !== "home", sale = view.station === "hatch";
-  const title = out ? "Sack lining" : sale ? "The brass hatch" : "By the bed";
+  const title = out ? "At risk" : sale ? "The brass hatch" : "By the bed";
   const pages = [["piles", sale ? "Trade" : "Drawer"], ["gear", "Fittings"], ["book", sale ? "Receipts" : "History"]];
   const nav = out ? "" : pages.map(([id, label]) =>
     `<button data-action="panel" data-id="${id}" aria-pressed="${id === view.panel}">${label}</button>`).join("");

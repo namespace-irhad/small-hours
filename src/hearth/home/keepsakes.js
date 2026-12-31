@@ -1,9 +1,11 @@
 import * as T from "three";
 import { project } from "./optics.js";
 import { workshop, HALF, PI, TURN, brass, bronze, iron, silver, cord, linen, tar } from "./workshop.js";
-import { button, coin, find, key, spool } from "./pieces.js";
+import { coin, key } from "./pieces.js";
 import { paper, shore } from "./prints.js";
 import { teacup } from "./salvage.js";
+import { cabinet } from "./cabinet.js";
+import { theatre } from "./theatre.js";
 
 function buyer(shop, coat) {
   const b = shop.sub([1.69, 0, 3.878], [0, -HALF]);
@@ -69,42 +71,6 @@ function buyer(shop, coat) {
     stub.visible = model.profile.sales > 0;
     const heat = 1.03 + .18 * Math.sin(clock * 2.3) * Math.sin(clock * 6.7) + .78 * (1 - drop);
     coals.color.setRGB(.51 * heat, .09 * heat, .018 * heat);
-  };
-}
-
-function drawer(shop, coat) {
-  const b = shop.sub([1.69, 0, 4.217], [0, -HALF]);
-  b.box([0, 0.057, 0.198], [0.325, 0.111, 0.13], 0xc39269, "plank", 0.005);
-  b.box([0, 0.113, 0.177], [0.348, 0.017, 0.306], 0xf6ce99, "wood", 0.004);
-  for (const x of [-0.086, 0.073]) {
-    const d = b.sub([x, 0.062, 0.267 + 0.03 * Math.sign(x)]);
-    d.box([0, 0.008, 0], [0.148, 0.056, 0.062], 0xcb975d);
-    d.box([0, 0, 0.028], [0.15, 0.078, 0.016], linen, "wood");
-    d.box([0, 0.011, 0.038], [0.053, 0.026, 0.005], bronze, "metal");
-    d.knob([0, 0.008, 0.048], 0.0078, brass);
-    d.ring([0, -0.006, 0.05], 0.016, 0.0023, brass, "metal", [-0.17]);
-  }
-  b.box([0, 0.276, 0.049], [0.358, 0.338, 0.036], 0xb5855a, "bark");
-  for (const y of [0.179, 0.26, 0.349]) {
-    b.box([0, y, 0.118], [0.346, 0.011, 0.123], linen);
-    for (const x of [-0.154, 0.154]) b.box([x, y - 0.029, 0.118], [0.008, 0.068, 0.105], 0xac7c4d, "plank");
-  }
-  spool(b, [-0.087, 0.123, 0.248], 0.024, 0.064, 0x485c60);
-  button(b, [-0.025, 0.122, 0.275], 0.017, 0xc48c46);
-  button(b, [-0.003, 0.122, 0.254], 0.012, 0x994c39);
-  b.wire([[-0.087, 0.144, 0.27], [-0.05, 0.124, 0.269], [-0.021, 0.126, 0.306], [0.001, 0.123, 0.306]], 0.0013, 0x485c60);
-  const display = [["red_thread", -0.09, 0.186], ["wax", 0.045, 0.186], ["brass_key", -0.073, 0.267],
-    ["mirror_shard", 0.059, 0.267], ["silver_spoon", -0.052, 0.356], ["copper_wire", 0.089, 0.356]];
-  const spoils = display.map(([id, x, y], i) => {
-    const item = workshop(coat, 47 + i);
-    find(item, id);
-    const laid = id === "brass_key" || id === "silver_spoon" || id === "mirror_shard";
-    const mesh = b.add(item.assemble(id), [x, y + (laid ? 0.024 : 0), 0.142], [laid ? 0.83 : 0, 0.1, i % 2 ? 0.08 : -0.06]);
-    return { mesh, id };
-  });
-  return ({ profile }) => {
-    const stock = [...profile.stock.drawer, ...profile.stock.lining];
-    for (const { mesh, id } of spoils) mesh.visible = stock.some((s) => s?.itemId === id);
   };
 }
 
@@ -247,6 +213,6 @@ function drawing(shop) {
 }
 
 export function keepsakes(shop, coat) {
-  const parts = [buyer(shop, coat), drawer(shop, coat), history(shop, coat), drawing(shop)];
+  const parts = [buyer(shop, coat), cabinet(shop, coat), history(shop, coat), drawing(shop), theatre(shop, coat)];
   return (model, clock) => { for (const part of parts) part(model, clock); };
 }

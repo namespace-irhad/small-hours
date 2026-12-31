@@ -31,6 +31,12 @@ Use **I** to inspect your lining. During a heist the clock keeps running. Tab st
 * Choose two fittings by the bed. Felt wraps soften ordinary footfalls at a cost to running grip. A false bottom protects a single small find if caught. A climbing spool rigs a line at the kitchen table. Fittings stay yours.
 * Press Escape to return the pointer to the game. Each grid has a keyboard stop. Use Tab to choose a grid, arrow keys to find a piece or a place, then Enter to select it.
 
+### The paper ferry
+
+Pin a find you want to keep. Look left of the route desk, just above the cracked mug of oats. **E** winds the little theatre. Each kind of pinned find restores one note. Unpinning gives you the piece back for a fitting or a sale. Winding spends nothing. The second thief can look at it and press E during the tune to send a boat the other way. After both settings are filled in the burrow, the ferry has an answer even when you play alone.
+
+![The paper ferry sounding the copper wire above the repaired cup](preview/paper-ferry.jpg)
+
 ## Repeatable checks
 
 ```sh
@@ -45,7 +51,7 @@ python3 test/hearth/browser.py --browser /usr/bin/chromium
 python3 test/hearth/browser.py --browser /usr/bin/chromium --fittings
 ```
 
-The test opens the generated HTML through the server. It enters with the keyboard, disconnects the network after the initial page load, walks out and back, checks both records, transfers wax, pins it and sells it at the grille. The fittings route carries four pieces home, turns a key, sells it and buys wraps with parts. Both use the existing manual game clock, precise look angles and real keyboard inputs. Supply `--out /tmp/hearth-views` for optional pictures. The software WebGL driver can check rendering and state. Physical GPU timing requires a separate measurement.
+The test opens the generated HTML through the server. It enters with the keyboard, disconnects the network after the initial page load, walks out and back, checks both records, transfers wax, pins it and sells it at the grille. The fittings route carries four pieces home, turns a key, sells it, buys wraps with parts and plays the wire on the music box. Both use the existing manual game clock, precise look angles and real keyboard inputs. Supply `--out /tmp/hearth-views` for optional pictures. Set `HEARTH_FRAMES=cabinet,ferry` to capture just the two final views. The software WebGL driver can check rendering and state. Physical GPU timing requires a separate measurement.
 
 ## Take a second thief
 

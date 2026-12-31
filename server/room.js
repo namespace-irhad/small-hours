@@ -2,6 +2,7 @@ import { randomBytes, randomInt } from "node:crypto";
 import { CHANGES } from "../src/rules.js";
 import { controls, wish } from "../src/hearth/input.js";
 import { focus, spawn, walkDen } from "../src/hearth/den.js";
+import { advance, wind } from "../src/hearth/ferry.js";
 import { departure, recover, seat as place } from "../src/hearth/ledger.js";
 import { handleFind } from "../src/hearth/house-run.js";
 import { CUT, MEMORY_SECONDS, STEP, VERSION, kit, readDecor, readStory, routes } from "../src/hearth/wire.js";
@@ -33,6 +34,7 @@ export class Room {
     this.revision = this.step = this.count = this.projection = 0;
     this.closed = this.departed = false;
     this.run = this.night = null;
+    this.ferry = null;
   }
   get time() { return this.step * STEP; }
   get guests() { return [...this.members.values()]; }
@@ -186,10 +188,17 @@ export class Room {
     if (m.type !== "touch" || !m.aim) return;
     const { yaw, pitch } = wish(m.aim);
     if (focus(s.pose, yaw, pitch) !== m.object) return s.note("Move closer and look at it.");
+    if (m.object === "ferry") {
+      if (!this.projection && !this.count) this.ferry = wind(this.ferry, s.id, m.notes, this.home.seated.length === 2);
+      return;
+    }
     if (m.object === "lens") {
       if (place(this.home)) this.changed();
       else if (this.home.seated.length < 2) return s.note("Two empty curves in the brass.");
-      if (this.home.seated.length === 2) this.projection = MEMORY_SECONDS;
+      if (this.home.seated.length === 2 && !this.projection) {
+        this.ferry = null;
+        this.projection = MEMORY_SECONDS;
+      }
       return;
     }
     if (!this.destinations.includes(m.object)) return s.note("That passage is sealed.");
@@ -210,6 +219,7 @@ export class Room {
     };
     this.night = id === "house" ? houseNight(this.run) : this.adventures(this.run);
     this.projection = 0;
+    this.ferry = null;
     for (const s of team) this.enter(s);
     for (const s of team) s.send({ type: "start", ticket: s.ticket, ...this.night.joinData?.(s) });
     this.changed();
@@ -290,6 +300,7 @@ export class Room {
     if (this.night) this.night.update(inputs, (id, result) => this.finish(id, result), (id, e) => this.tell(id, e));
     for (const s of this.members.values()) if (s.tap) this.ring(s);
     if (this.projection > 0) this.projection = Math.max(0, this.projection - STEP);
+    if (this.ferry) this.ferry = advance(this.ferry, STEP);
     if (this.count > 0) {
       this.count = Math.max(0, this.count - STEP);
       if (!this.count) this.launch();
@@ -301,7 +312,7 @@ export class Room {
     if (!s.channel?.writable()) return;
     const body = s.actor ? this.night.frame(s) : {
       bodies: this.present.filter((t) => !t.actor).map((t) => ({ id: t.id, pose: t.pose })),
-      count: this.count, projection: this.projection,
+      count: this.count, projection: this.projection, ferry: this.ferry ?? undefined,
     };
     s.send({
       type: "frame", step: this.step, ack: s.keys.sequence, token: s.ticket?.token ?? "",

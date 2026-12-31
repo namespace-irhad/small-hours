@@ -95,6 +95,7 @@ export function playback(model, input, local, self, mode = "home", ticket) {
     if (mode === "home") {
       model.countdown = frame.count;
       model.projection = frame.projection;
+      model.ferry = frame.ferry ?? null;
     } else if (mode === "house") {
       const finds = model.finds;
       model.help = frame.help ?? 0;

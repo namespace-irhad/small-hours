@@ -1,0 +1,130 @@
+// The travelling kit is laid out beside the drawer while it's at home.
+// All of this is private. The other thief sees the things on their own hooks.
+import * as T from "three";
+import { workshop, HALF, bronze, brass, cord, linen, tar, silver } from "./workshop.js";
+import { button, find, spool } from "./pieces.js";
+
+function slide(b, coat) {
+  const d = workshop(coat, 936);
+  d.box([0, .026, -.055], [.143, .008, .147], 0xb07747, "plank");
+  d.box([0, .031, -.05], [.127, .003, .12], 0x3f5451, "sack", 0);
+  for (const sign of [-1, 1]) d.box([sign * .068, .054, -.056], [.009, .063, .143], 0xc69358, "wood");
+  d.box([0, .054, -.122], [.134, .063, .009], 0xb07e53, "wood");
+  d.box([0, .062, .019], [.149, .078, .016], linen, "wood");
+  d.box([0, .073, .029], [.053, .026, .005], bronze, "metal");
+  d.knob([0, .07, .039], .0078, brass);
+  const grip = new T.Mesh(new T.TorusGeometry(.016, .0023, 6, 21),
+    new T.MeshStandardMaterial({ color: brass, metalness: .48, roughness: .38 }));
+  grip.position.y = -.016;
+  const hinge = new T.Group();
+  hinge.add(grip);
+  d.add(hinge, [0, .07, .041]);
+  // The scraps catch the same little spool when the drawer shuts.
+  spool(d, [-.032, .033, -.033], .019, .041, cord, [.04, 0, -.09]);
+  button(d, [.022, .034, -.015], .014, 0xddc28b);
+  button(d, [.041, .035, -.043], .018, 0x766658);
+  d.wire([[-.032, .05, -.015], [-.016, .037, -.015], [.027, .04, -.033], [.056, .036, -.005]],
+    .0012, cord, "paint", 13, 4);
+  const tray = b.add(d.assemble("Sliding drawer"), [-.084, 0, .269]);
+  let previous, speed = 0;
+  return ({ eye, focus, station }, clock) => {
+    const dt = previous === undefined ? 0 : Math.min(.07, Math.max(0, clock - previous));
+    previous = clock;
+    // The handle can slide up to a fingertip from a chest, never through it.
+    const space = Math.max(0, 1.69 - eye.x - .378);
+    const target = Math.min(space, station === "drawer" ? .115 : focus === "drawer" ? .067 : 0);
+    const old = tray.position.z;
+    tray.position.z = Math.min(space, T.MathUtils.damp(old, target, target ? 7 : 5.5, dt));
+    if (dt) speed = T.MathUtils.damp(speed, (tray.position.z - old) / dt, 10, dt);
+    hinge.rotation.x = -.17 - Math.min(.51, Math.abs(speed) * 1.32);
+  };
+}
+
+function fittings(b, coat) {
+  const tools = [];
+  const tool = (id, at, make) => {
+    const c = workshop(coat, 220 + tools.length);
+    make(c);
+    const mesh = b.add(c.assemble(id), at, [0, -.08]);
+    // A travelling piece has a loop of cord. The two loops match the limit
+    // on the fittings page, rather than implying a third slot.
+    const string = new T.Mesh(new T.TorusGeometry(.009, .0016, 5, 14),
+      new T.MeshStandardMaterial({ color: cord, emissive: 0x9e250e, emissiveIntensity: .58 }));
+    b.add(string, [at[0], .118, .333]);
+    tools.push({ id, mesh, string });
+  };
+  tool("felt_wraps", [.053, .122, .27], c => {
+    for (const i of [-1, 1]) {
+      c.disc([0, .011, i * .012], .011, .044, i === -1 ? 0xb98e69 : linen, "sack", [0, 0, HALF], 14);
+      for (const r of [.004, .008]) c.ring([-.0223, .011, i * .012], r, .00086, 0x895534, "paint", [0, HALF], 13);
+    }
+    c.box([0, .012, 0], [.009, .024, .046], cord, "paint", .002);
+    c.wire([[0, .024, .001], [-.013, .028, -.009], [0, .025, .003], [.01, .027, .014], [0, .024, 0]], .0011, cord);
+  });
+  tool("false_bottom", [.127, .122, .282], c => {
+    c.box([0, .003, 0], [.059, .006, .052], 0x956342, "plank");
+    c.box([0, .0065, 0], [.052, .002, .045], silver, "metal");
+    c.box([0, .008, 0], [.047, .003, .039], 0x464b41, "sack");
+    c.knob([0, .01, .019], [.009, .002, .005], brass);
+  });
+  tool("spool", [.022, .122, .212], c => {
+    spool(c, [0, 0, 0], .022, .047, cord);
+    c.rod([0, .045, 0], [0, .055, 0], .0035, silver);
+    c.rod([0, .055, 0], [.027, .055, 0], .0032, brass);
+    c.knob([.027, .059, 0], .005, bronze);
+  });
+  return p => {
+    for (const tool of tools) {
+      tool.mesh.visible = p.gear.includes(tool.id);
+      tool.string.visible = p.equippedIds.includes(tool.id);
+    }
+  };
+}
+
+export function cabinet(shop, coat) {
+  const b = shop.sub([1.69, 0, 4.217], [0, -HALF]);
+  b.box([0, .052, .112], [.325, .104, .056], 0xc39269, "plank", .005);
+  b.box([0, .011, .202], [.326, .021, .236], 0xd09964, "wood");
+  for (const x of [-.16, -.004, .154]) b.box([x, .058, .207], [.011, .091, .239], 0xcb9a6d, "plank");
+  b.box([0, .113, .177], [.348, .017, .306], 0xf6ce99, "wood", .004);
+  const sliding = slide(b, coat), kit = fittings(b, coat);
+  const d = b.sub([.073, .062, .276]);
+  d.box([0, .008, 0], [.142, .056, .062], 0xcb975d);
+  d.box([0, 0, .028], [.15, .078, .016], linen, "wood");
+  d.box([0, .011, .038], [.053, .026, .005], bronze, "metal");
+  d.knob([0, .008, .048], .0078, brass);
+  d.ring([0, -.006, .05], .016, .0023, brass, "metal", [-.17]);
+  b.box([0, .276, .049], [.358, .338, .036], 0xb5855a, "bark");
+  for (const y of [.179, .26, .349]) {
+    b.box([0, y, .118], [.346, .011, .123], linen);
+    for (const x of [-.154, .154]) b.box([x, y - .029, .118], [.008, .068, .105], 0xac7c4d, "plank");
+  }
+  spool(b, [-.087, .123, .248], .024, .064, 0x485c60);
+  button(b, [-.025, .122, .275], .017, 0xc48c46);
+  button(b, [-.003, .122, .254], .012, 0x994c39);
+  b.wire([[-.087, .144, .27], [-.05, .124, .269], [-.021, .126, .306], [.001, .123, .306]], .0013, 0x485c60);
+  const display = [["red_thread", -.09, .186], ["wax", .045, .186], ["brass_key", -.073, .267],
+    ["mirror_shard", .059, .267], ["silver_spoon", -.052, .356], ["copper_wire", .089, .356]];
+  const enamel = new T.MeshStandardMaterial({ color: cord, emissive: 0xd64220, emissiveIntensity: .88 });
+  const spoils = display.map(([id, x, y], i) => {
+    const item = workshop(coat, 47 + i);
+    find(item, id);
+    const laid = id === "brass_key" || id === "silver_spoon" || id === "mirror_shard";
+    const mesh = b.add(item.assemble(id), [x, y + (laid ? .024 : 0), .142], [laid ? .83 : 0, .1, i % 2 ? .08 : -.06]);
+    b.disc([x, y - .007, .18], .006, .004, tar, "metal", [HALF], 12);
+    const pin = b.add(new T.Mesh(new T.OctahedronGeometry(.006), enamel), [x, y - .007, .183]);
+    return { mesh, id, pin };
+  });
+  let last;
+  return (model, clock) => {
+    sliding(model, clock);
+    if (last === model.profile) return;
+    last = model.profile;
+    kit(last);
+    const stock = [...last.stock.drawer, ...last.stock.lining];
+    for (const { mesh, id, pin } of spoils) {
+      mesh.visible = stock.some(s => s?.itemId === id);
+      pin.visible = stock.some(s => s?.itemId === id && s.kept);
+    }
+  };
+}

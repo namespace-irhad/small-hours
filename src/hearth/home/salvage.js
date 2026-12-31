@@ -25,7 +25,7 @@ export function teacup(b, opposite = false) {
 }
 
 function oat(b, x, z, height, angle, shade) {
-  const c = b.sub([x, 0.027, z], [0.15 * Math.sin(x * 1800), b.rand() * TURN, angle]);
+  const c = b.sub([x, 0.027, z], [0.15 * Math.sin(x * 1800), b.rand() - .5, angle]);
   const bend = 0.018 * Math.cos(z * 71);
   const point = (u) => [bend * u * u, height * u, 0.005 * Math.sin(PI * u)];
   c.wire([point(0), point(0.45), point(0.78), point(1)], 0.0014, shade, "paint", 8, 4);
@@ -48,7 +48,7 @@ function oat(b, x, z, height, angle, shade) {
 }
 
 function grain(shop) {
-  const c = shop.sub([0.228, 0, 3.381], [0, 0.46]);
+  const c = shop.sub([0.052, 0, 3.497], [0, 0.13]);
   // A broken tea mug. The bottom of the loop and a shard are still attached.
   turn(c, [[0, 0.004], [0.023, 0.004], [0.026, 0], [0.031, 0.001], [0.032, 0.007], [0.037, 0.012],
     [0.044, 0.028], [0.046, 0.055], [0.046, 0.078], [0.042, 0.078], [0.041, 0.04],
@@ -68,7 +68,7 @@ function grain(shop) {
   c.disc([0, 0.045, 0], 0.041, 0.015, 0x674328, "earth", [], 20);
   for (let i = 0; i < 8; i++) {
     const x = 0.018 * Math.sin(i * 2.4), z = 0.017 * Math.cos(i * 2.4);
-    oat(c, x, z, 0.167 + c.rand() * 0.095, -0.39 + 0.124 * i, i % 3 ? husk : wheat);
+    oat(c, x, z, 0.142 + c.rand() * 0.077, -0.37 + 0.103 * i, i % 3 ? husk : wheat);
   }
 }
 
