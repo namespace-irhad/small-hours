@@ -26,13 +26,10 @@ function lights(k, scene, g) {
   key.shadow.bias = -.00037;
   key.shadow.radius = 2;
   const light = new T.PointLight(sea ? 0xff9b42 : 0xffbc56, .37, 1.78);
-  const shore = new T.PointLight(sea ? 0x65dce7 : 0xffc63c, .12, 2.1);
   const warm = new T.PointLight(0xffae5e, .01, .52);
   const flame = new T.PointLight(sea ? 0x64dcfd : 0xff812d, .028, .53);
-  scene.add(key, key.target, sky, light, shore, warm, flame);
+  scene.add(key, key.target, sky, light, warm, flame);
   light.position.set(-.139, .206, 2.34);
-  const at = g.level.pickups[0];
-  shore.position.set(at.x, at.y + (sea ? .143 : .211), at.z);
   k.own(key.shadow);
   return (eye) => {
     const t = g.night.clock, day = g.night.day;
@@ -42,7 +39,6 @@ function lights(k, scene, g) {
     sky.intensity = (sea ? .51 : .961) + 1.24 * day;
     key.intensity = (sea ? 1.49 : 3.78 + 3.13 * k.furnace.value) + 3.2 * day;
     light.intensity = (sea ? .242 : .162) * (1 + .09 * Math.sin(t * 7.7) * Math.sin(t * 43.1) + .045 * Math.sin(t * 14.7));
-    shore.intensity = (sea ? .148 : .119) * (1 - changed * .95);
     warm.position.copy(eye.position).y += .071;
     warm.intensity = sea ? .0062 : .0091;
     const p = g.threat;
@@ -77,7 +73,7 @@ export function makeView(state, run) {
   const air = motes(kit, scene, g);
   const load = cargo(kit, scene, g, room);
   const bag = travellingBag(scene, state, g, load.food);
-  const film = glass(renderer, scene, camera, g);
+  const film = glass(renderer, scene, camera, g, kit.map);
   scene.add(hands.object, title.near);
   camera.layers.enableAll();
   camera.near = .004;
@@ -140,6 +136,7 @@ export function makeView(state, run) {
       hands.update(dt, camera, g, g.night.clock, load.food);
       figure.update(dt, camera, g, wish, 1 - bag.open);
     }
+    load.light();
     title.after();
     illumination(camera);
     sky(camera);

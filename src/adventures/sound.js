@@ -4,6 +4,7 @@
 import { ways } from "../title/ways.js";
 import { clamp, flat, random } from "./measure.js";
 import { cycle, drip, impact, presses } from "./places/foundry.js";
+import { waterline } from "./places/sea.js";
 
 function hiss(ctx, roll) {
   const b = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate), a = b.getChannelData(0);
@@ -95,6 +96,21 @@ export function score(ctx, run, volume) {
   }
   const pace = { wood: 371, board: 297, brine: 1526, crust: 2660, stone: 628, cloth: 753,
     rail: 1802, metal: 1117, ash: 583 };
+  // The loudest piece knocks against the lining with a little delay.
+  // Volume tracks its contribution to the real step, including crouching.
+  const note = { silver_spoon: 972, brass_key: 1364, tide_ring: 764, copper_wire: 1668, mirror_shard: 2257 };
+  function clink(e) {
+    let heard, amount = 0;
+    for (const it of g.player.bag) {
+      if (!it.clink) continue;
+      if (!heard || it.clink > heard.clink) heard = it;
+      amount += it.clink;
+    }
+    if (!amount || !note[heard.cargo]) return;
+    const pitch = note[heard.cargo], strength = Math.min(.067, amount * .16 * (.12 + .97 * clamp(e.loud)));
+    knock(e, strength, pitch, .223, { after: .045 });
+    knock(e, .52 * strength, pitch * 1.861, .274, { after: .068 });
+  }
   function sound(e) {
     const s = e.surface, v = .018 + .31 * clamp(e.loud), f = (.86 + roll() * .31) * (pace[s] ?? 348);
     switch (e.type) {
@@ -107,6 +123,7 @@ export function score(ctx, run, volume) {
         }
         if (s === "rail" || s === "metal") knock(e, v * .36, f, .38);
         if (e.type === "bounce") knock(e, v * .72, .89 * f, .15, { after: .091, hiss: true });
+        if (e.type === "step" || e.type === "land") clink(e);
         break;
       }
       case "gasp": case "sack": case "rummage": case "stow": case "throw":
@@ -204,6 +221,29 @@ export function score(ctx, run, volume) {
     }
   }
   let paused = true, when = 3.8, previous = -1;
+  // Siphon holes along the gutter ring in succession as they dry. Their
+  // positions are in the same order as the water travels under the band.
+  const drains = sea ? g.level.pools.flatMap((b, j) => {
+    const [a, c, d] = b.flow;
+    return (j ? [.18,.49,.85] : [.05,.41,.85]).map((u) => {
+      const x = b.max[0] + (b.min[0] - b.max[0]) * (a ? u : .5);
+      const z = b.min[2] + (b.max[2] - b.min[2]) * (c ? u : .5);
+      return { x, z, distance: a * x + c * z + d };
+    });
+  }) : [];
+  function ebb() {
+    const advance = waterline(g);
+    if (advance > 0 && advance < 2.17 && advance - previous < .32) {
+      for (let i = 0; i < drains.length; i++) {
+        const t = drains[i];
+        if (previous >= t.distance || advance < t.distance) continue;
+        knock(t, .23, 1477, .71, { rise: .078, hiss: true });
+        knock(t, .124, 199 + 47 * i, .28, { after: .044, end: 612 });
+        bell(t, 499 * out([0, 2, 7, 9, 12, 7][i]), .039);
+      }
+    }
+    previous = advance;
+  }
   function machinery(t) {
     if (previous > 0 && t > previous && t - previous < .47) {
       for (let i = 0; i < presses.length; i++) {
@@ -233,8 +273,9 @@ export function score(ctx, run, volume) {
       turn(sea ? .0032 * tide : .014 + .0048 * Math.sin(2.23 * t));
       harm(sea ? .0025 * tide : .0061);
       presence(danger ? (sea ? .13 : .092) * at.level : 0, at.pan);
-      if (!sea) machinery(t);
-      else if (t > when) {
+      if (sea) ebb();
+      else machinery(t);
+      if (sea && t > when) {
         const distant = { x: 3 * (roll() - .5), z: -1.6 };
         bell(distant, 548 * out([0, 5, 7][Math.floor(roll() * 3)]), .039);
         when = t + 9 + roll() * 7;

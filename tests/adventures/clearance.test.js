@@ -224,3 +224,25 @@ test("A diagonal approach at the shutter glides round the post without cutting i
   t.go(-0.7, 1.78);
   assert.ok(closest < THIEF.radius + 0.001);
 });
+
+test("The Noon Foundry · the ash chute clears a crouched thief, then rejoins the live fork", () => {
+  const r = start("attic"), g = r.game, t = traveller(r);
+  const sill = g.level.boxes.find((b) => b.name === "ash-chute");
+  assert.equal(g.space.hit(2.56, 0, -.08, THIEF.height), sill);
+  assert.equal(g.space.hit(2.56, 0, -.08, .11), null);
+  const apple = g.items.find((i) => i.cargo === "apple");
+  assert.equal(g.threat.ways.closest(apple), null);
+  t.go(-.22, 2.018); t.press("iris");
+  t.go(0, 1.87); t.go(0, -1.849); t.go(1.16, -1.766);
+  t.press("sun_crumb");
+  assert.ok(g.threat.ways.closest(apple));
+  t.go(1.265, -1.275); t.press("mirror_shard");
+  t.go(2.468, -1.196); t.go(2.468, .563);
+  assert.equal(g.threat.connected, true);
+  t.go(2.307, .541); t.press("apple");
+  t.go(1.73, .71, { run: true }); t.go(1.739, 1.839, { run: true });
+  t.go(2.475, 1.923); t.press("slag");
+  assert.deepEqual(r.outcome.loot, ["sun_crumb", "mirror_shard", "apple"]);
+  assert.equal(r.outcome.food, 2);
+  assert.equal(g.slipped, false);
+});

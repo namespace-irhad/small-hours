@@ -3,6 +3,7 @@
 // samples including time spent still. A rail is a break, never a shortcut
 // joining two samples across a solid. Print meshes use the same timestamps.
 import { RATE, STEP, clamp, flat, pt } from "./measure.js";
+import { waterline } from "./places/sea.js";
 
 export const DELAY = 6.5 * RATE, WARNING = 1.65 * RATE, HEAVY = 0.295;
 const LENGTH = DELAY + 1;
@@ -10,7 +11,13 @@ const stamp = (g, material) => material === "brine" || (material === "crust" && 
 
 export function makeTrace(g) {
   const valve = g.level.controls.find((c) => c.action === "wash");
+  for (const b of g.level.pools) {
+    const [u, v, offset] = b.flow;
+    b.materialAt = (x, z) => u * x + v * z + offset <= waterline(g) ? "rail" : "brine";
+  }
   const x = new Float64Array(LENGTH), z = new Float64Array(LENGTH), y = new Float64Array(LENGTH);
+  const channel = g.level.pools[0].max[1];
+  const exposed = (x, y, z) => y === channel && g.space.surface({ x, y, z }) === "rail";
   const pressure = new Float32Array(LENGTH), steps = new Float32Array(LENGTH);
   let last = 0, lastStep = 0, pulse = 0, covered = false, sounding = false, iron = false, close = false;
   function sever() {
@@ -70,10 +77,18 @@ export function makeTrace(g) {
       trace.marking = ink;
       lastStep = 0;
       while (trace.marks.length && t - trace.marks[0].tick > DELAY + RATE) trace.marks.shift();
+      // A partner may have already left prints across the covered rail.
+      // They wash out progressively, along with their delayed contacts.
+      if (g.changed && waterline(g) < 2.13) {
+        for (let j = trace.marks.length - 1; j >= 0; j--) {
+          const m = trace.marks[j];
+          if (exposed(m.x, m.y, m.z)) trace.marks.splice(j, 1);
+        }
+      }
 
       const at = (i + 1) % LENGTH, early = (at + WARNING) % LENGTH;
-      trace.active = pressure[at] > 0;
-      trace.warning = pressure[early] > 0;
+      trace.active = pressure[at] > 0 && !exposed(x[at], y[at], z[at]);
+      trace.warning = pressure[early] > 0 && !exposed(x[early], y[early], z[early]);
       trace.head.x = x[at]; trace.head.y = y[at]; trace.head.z = z[at];
       trace.next.x = x[early]; trace.next.y = y[early]; trace.next.z = z[early];
       trace.radius = 0.095 + 0.083 * pressure[at];
@@ -86,7 +101,7 @@ export function makeTrace(g) {
       if (trace.active && !sounding) g.sound("split", trace.head, 0.47, "brine");
       // Its second tread lands where the real sound came from, even if
       // the player is facing the other way or has stopped walking.
-      if (steps[at]) g.sound("retread", trace.head, .083 + .57 * steps[at], "brine");
+      if (trace.active && steps[at]) g.sound("retread", trace.head, .083 + .57 * steps[at], "brine");
       const urgent = ink && trace.near < .355;
       if (urgent && !close) g.sound("shear", danger < approach ? trace.head : trace.next, .29, "brine");
       close = urgent;

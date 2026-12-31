@@ -18,6 +18,8 @@ Follow the gap between the broken rails to the two lips of salt. Climb to the al
 
 Watch the glass gauge beside the outlet or listen for three last drops. A companion holding the wheel can keep the salt washed. Alone, you have eight and a half seconds before it starts recording again. At the upturned boat, follow the red end below the painted hull for a low way through. Climb from the wood beside it to reach the bread on top.
 
+There is also a way back without the wheel. The instant the ring leaves its bed, a pale line lights up on the left. Water gurgles out from under the second wedding band. Wait for the striped iron to show, drop over the side and follow the exposed strip past the silver spoon. Turn under the band and keep low past the bobbin. The strip ends just before the boat. Take care if you stop to rummage.
+
 Bring the ring home and come back on another night. The cable drum by the end of the eastern rail is hollow now. Crouch before you reach its mouth. There is silvered glass inside and wet salt right under it.
 
 ## The Noon Foundry
@@ -25,6 +27,8 @@ Bring the ring home and come back on another night. The cable drum by the end of
 The bright lip around a shadow means a path back to the Hollow. The red handle on the left opens a shutter at the start. Cross the middle to the three black steps. On the anvil, turn right and climb toward the pouring lip. Lean over the spoon to take the still-warm crumb.
 
 The casting goes out. Look back at the extra length of dark under the hoist. Set the lamp on the left side of the anvil to sever it. A friend can also hold a control. A second way back leads down the outer treads to the east arch. If a dent pins you, hold E to slip out of the sack. Get into the light before the next blow.
+
+From the spoon, take the far end of the grating for a close look at the cracked mirror. Go down the four treads. There is room to crouch through the flue between the tall stack and the outer wall. The apple on the far side is now in shadow. Listen for the pressure building as you head out past the oven. Sprint away from the mark once the Hollow commits to a blow.
 
 Once a crumb has made it home, both shadows will already be connected when you arrive. The shutter alone will no longer protect the centre. Start at the wooden lunch stand on the left and climb the two weights in the corner. Cross the fallen blade to pick up something to eat. Look down from the press before you drop.
 

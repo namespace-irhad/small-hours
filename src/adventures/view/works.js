@@ -1,7 +1,7 @@
 import * as T from "three";
 import { random } from "../measure.js";
 import { dimensions } from "./fixtures.js";
-import { block, blade } from "./press.js";
+import { block, blade, flue } from "./press.js";
 import { carousel, daylight, pour, pressLine } from "./daylight.js";
 import { hoist } from "./hoist.js";
 
@@ -18,7 +18,7 @@ function stack(k, root, b) {
   for (const y of [.051, .138, h * .45, h - .22, h - .073, h - .035]) {
     const m1 = y > h - .1 ? m.copper : m.iron;
     k.peg(o, m1, 0, y, 0, r, .039, 32);
-    flat(k.ring(o, m.brass, 0, y, 0, r, .0073, 36, 6));
+    flat(k.ring(o, m.brass, 0, y + .018, 0, r - .006, .006, 36, 6));
   }
   const step = Math.ceil(r * 46);
   for (let i = 0; i < step; i++) {
@@ -138,6 +138,7 @@ export function works(k, scenery, root, g) {
       }
       case "bowl": ladle(k, scenery, b); break;
       case "blade": blade(k, scenery, b); break;
+      case "flue": flue(k, scenery, b); break;
     }
   }
   const far = k.group(root);

@@ -5,34 +5,67 @@
 import * as T from "three";
 import { clamp, flat, smooth } from "../measure.js";
 
-// The lens catches a glancing reflection from the side of an oncoming cut.
-// A danger behind the player is still legible with the volume turned down.
-// Ignore footprints upstairs or below the deck, and the approach to a
-// player on iron or dry ground where there can be no contact.
+// A warning crosses the lower edge of the glass, still legible with the
+// volume down. Use an actual footprint or distance along the shadow network.
+// Standing above the split or drawing the light across it ends the warning.
 function glance(g, value, dt) {
-  const p = g.player, h = g.threat;
-  let near = null, distance = Infinity;
-  if (h.marking && !g.immune) {
-    if (h.active && Math.abs(p.y - h.head.y) < .09) {
+  const p = g.player, h = g.threat, sea = h.kind === "trace";
+  let near = null, distance = Infinity, striking = 0;
+  if (!g.immune && g.mode === "play") {
+    if (sea && h.marking) {
+      if (h.active && Math.abs(p.y - h.head.y) < .09) {
+        near = h.head;
+        distance = flat(p, near);
+      }
+      if (h.warning && Math.abs(p.y - h.next.y) < .09 && flat(p, h.next) < distance) {
+        near = h.next;
+        distance = flat(p, near);
+      }
+    } else if (!sea && h.active && h.connected) {
       near = h.head;
-      distance = flat(p, h.head);
-    }
-    if (h.warning && Math.abs(p.y - h.next.y) < .09 && flat(p, h.next) < distance) {
-      near = h.next;
-      distance = flat(p, h.next);
+      distance = h.near;
+      if (h.strike && flat(p, h.strike) < h.radius) {
+        near = h.strike;
+        distance = flat(p, near);
+        striking = smooth(h.strike.tick, h.strike.impact, g.tick);
+      }
+      if (g.pinned) { distance = 0; striking = 1; }
     }
   }
-  const amount = 1 - smooth(.125, .52, distance);
-  const speed = 1 - Math.exp(-dt * (amount > value.z ? 14 : 6));
+  const amount = 1 - smooth(.115, sea ? .49 : .86, distance);
+  const speed = 1 - Math.exp(-dt * (amount > value.z ? 13 : 7));
   value.z += (amount - value.z) * speed;
-  if (!amount || distance < .001) return;
-  const x = (near.x - p.x) / distance, z = (near.z - p.z) / distance;
+  value.w += (striking - value.w) * (1 - Math.exp(-dt * 19));
+  if (!amount) return;
+  const d = Math.max(.039, flat(p, near));
+  const x = (near.x - p.x) / d, z = (near.z - p.z) / d;
   const s = Math.sin(p.yaw), c = Math.cos(p.yaw);
-  value.x += (x * c - z * s - value.x) * speed;
-  value.y += (-s * x - c * z - value.y) * speed;
+  const side = x * c - z * s;
+  value.x += (side - value.x) * speed;
+  // A blow directly under the thief or directly behind him lights the
+  // bottom edge. An approaching tread to one side catches that edge first.
+  const bottom = -.98 + .69 * Math.abs(side) + .32 * Math.max(0, -s * x - c * z);
+  value.y += (bottom - value.y) * speed;
 }
 
-export function glass(renderer, scene, eye, g) {
+const frost = `
+  float veilEdge = boundary + .094 * (wash.r - .5) - .072 * (speckle.g - .5);
+  float ice = smoothstep(.819,1.062,veilEdge);
+  float vein = (1. - smoothstep(.004,.052,abs(wash.g + .14 * (speckle.r - .5) - .46)));
+  float chip = smoothstep(.294,.778,speckle.b) * smoothstep(.781,1.04,veilEdge);
+  vec3 crystal = vec3(.047,.37,.53) * ice + vec3(.19,.56,.68) * (.52 * vein * ice + .26 * chip);
+  light += crystal * side * sign_.z;`;
+
+const pressure = `
+  float iron = boundary + .14 * (wash.r - .5);
+  float lip = smoothstep(.818,.998,iron);
+  float grit = smoothstep(.633,.98,speckle.b) * smoothstep(.612,.958,iron);
+  float sparks = grit * (.24 + 1.63 * sign_.w);
+  float field = .48 * lip * (.71 + .61 * wash.g) + sparks;
+  light += vec3(.73,.132,.009) * field * side * sign_.z;
+  light += vec3(.416,.138,.048) * sign_.w * lip * (.57 + wash.r);`;
+
+export function glass(renderer, scene, eye, g, pits) {
   const floating = renderer.extensions.has("EXT_color_buffer_float");
   const target = new T.WebGLRenderTarget(1, 1, {
     type: floating ? T.HalfFloatType : T.UnsignedByteType,
@@ -45,7 +78,7 @@ export function glass(renderer, scene, eye, g) {
     image: { value: target.texture }, scale: { value: size },
     stops: { value: sea ? 1.17 : 1 }, stamp: { value: 0 }, shade: { value: 0 },
     chill: { value: 0 }, caught: { value: 0 }, sun: { value: 0 },
-    salt: { value: new T.Vector3() },
+    sign_: { value: new T.Vector4(0, -1, 0, 0) }, pits: { value: pits },
   };
   const material = new T.ShaderMaterial({
     uniforms: u, depthTest: false, depthWrite: false,
@@ -54,7 +87,8 @@ export function glass(renderer, scene, eye, g) {
     fragmentShader: `varying vec2 vUv;
       uniform sampler2D image;
       uniform vec2 scale;
-      uniform vec3 salt;
+      uniform vec4 sign_;
+      uniform sampler2D pits;
       uniform float stops, stamp, shade, chill, caught, sun;
       float speck(vec2 p){
         return fract(52.982 * fract(dot(p,vec2(.06711056, .00583715)) + stamp * .6789)) - .5;
@@ -78,14 +112,13 @@ export function glass(renderer, scene, eye, g) {
         light *= stops * (1. - .22 * far - .08 * chill);
         light += vec3(.55, .23, .081) * sun * .28;
         light *= mix(vec3(1.), vec3(.43, .61, .59), smoothstep(.12, 1.52, far) * chill);
-        if (salt.z > .006) {
-          float edge = max(abs(centre.x), abs(centre.y));
-          float side = smoothstep(-.45, .96, dot(centre, salt.xy));
-          float ray = smoothstep(.76,.996, edge) * side;
-          vec2 cut = abs(fract(uv * scale * vec2(.024,.018) + centre.yx * 5.) - .5);
-          float chip = smoothstep(.32,.49,max(cut.x,cut.y));
-          vec3 cold = vec3(.062,.49,.68);
-          light += cold * (ray * (.28 + chip * .27) + edge * side * .057) * salt.z;
+        if (sign_.z > .005) {
+          float boundary = max(-centre.y, .972 * abs(centre.x) - .19 * max(0.,centre.y + .14));
+          float side = smoothstep(-.063,.86,dot(centre,sign_.xy));
+          vec2 q = vec2(centre.x * scale.x / scale.y,centre.y);
+          vec4 wash = texture2D(pits,q * .68);
+          vec4 speckle = texture2D(pits,q * 3.47);
+          ${sea ? frost : pressure}
         }
         gl_FragColor = vec4(max(light, vec3(.00008)), 1.);
         #include <tonemapping_fragment>
@@ -111,7 +144,7 @@ export function glass(renderer, scene, eye, g) {
       u.chill.value = clamp(g.player.fear * 0.62 + (g.pinned ? 0.44 : 0) + (held ? 0.4 : 0));
       u.caught.value = held ? smooth(0, 1.4, g.since) : 0;
       u.sun.value = g.night.day * g.night.day;
-      if (sea) glance(g, u.salt.value, dt);
+      glance(g, u.sign_.value, dt);
       renderer.info.reset();
       renderer.setRenderTarget(target);
       renderer.render(scene, eye);

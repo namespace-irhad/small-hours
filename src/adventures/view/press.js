@@ -42,6 +42,47 @@ function hand(k, parent, x, y, z, r) {
   face(k.peg(pin, m.brass, 0, 0, .006, r * .088, .003, 7));
 }
 
+// The only place to see into the underside of the chute is down low
+// behind the stack. All the ridges and guards sit above its 138 mm sill.
+export function flue(k, root, b) {
+  const { x, z, w, h, d, base } = dimensions(b);
+  const m = k.mat, o = k.group(root, x, base, z);
+  k.box(o, m.soot, 0, h / 2, 0, w - .011, h - .012, d - .014, .017);
+  for (const s of [-1, 1]) {
+    const end = k.group(o, 0, 0, s * (d / 2 - .009));
+    if (s < 0) end.rotation.y = Math.PI;
+    k.box(end, m.iron, 0, .021, 0, w, .042, .018, .004);
+    k.box(end, m.copper, 0, .014, .008, w - .013, .007, .003);
+    slats(k, k.group(end, 0, h - .079, 0), w - .067, .104);
+    face(k.peg(end, m.black, 0, .134, .001, .077, .007, 24));
+    k.ring(end, m.brass, 0, .134, .003, .069, .005, 28);
+    face(k.peg(end, m.ember, 0, .134, .004, .054, .003, 30));
+    // Turn a tiny sun into a row of progressively shorter horizontal
+    // crescents. From below, the bright gaps lead through to the other end.
+    for (let j = -3; j <= 3; j++) {
+      const y = j * .014, half = Math.sqrt(.061 ** 2 - y * y);
+      k.box(end, m.iron, 0, .134 + y, .007, 2 * half, .009, .004);
+    }
+    for (const side of [-1, 1]) {
+      const at = side * (w * .5 - .018);
+      k.box(end, m.iron, at, h * .5, .001, .022, h - .007, .014, .002);
+      for (const v of [.049, .13, .226, .32])
+        face(k.peg(end, m.brass, at, v, .008, .006, .004, 6));
+    }
+  }
+  k.box(o, m.black, 0, .015, 0, w - .006, .017, d - .015);
+  for (let i = -4; i <= 4; i++) {
+    const at = i * .08;
+    k.box(o, m.copper, .026, .0043, at, w - .082, .0082, .031, .002);
+    k.box(o, m.carbon, .036, .0039, at, w - .112, .0078, .021);
+  }
+  for (const x of [-.028,.024,.096]) {
+    k.box(o, m.heat, x, .0081, 0, .006, .004, d - .037);
+    k.box(o, m.copper, x - .008, .0073, 0, .006, .004, d - .037);
+  }
+  k.box(o, m.iron, 0, h - .014, 0, w, .028, d, .003);
+}
+
 // A clamped, double-sided die. Most of the stamping is on the underside
 // where a 20 cm thief can actually see it when using a low passage.
 export function block(k, root, b) {
@@ -88,6 +129,14 @@ export function block(k, root, b) {
     door.rotation.y = -Math.PI / 2;
     slats(k, door, d * .85, .412);
     hand(k, o, 0, .44, d / 2, .127);
+    // A second hot door faces the fruit on the far side of the fork.
+    const back = k.group(o, 0, .159, -d / 2);
+    back.rotation.y = Math.PI;
+    slats(k, back, .397, .122);
+    for (const side of [-1, 1]) {
+      face(k.peg(back, m.iron, side * .248, -.01, .003, .021, .013, 8));
+      k.ring(back, m.edge, side * .248, -.01, .011, .018, .0024, 12, 4);
+    }
   } else if (anvil) {
     for (const s of [-1, 1]) {
       const pipe = k.group(o, .503 * s, .209, d / 2);

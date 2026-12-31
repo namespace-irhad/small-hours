@@ -1,5 +1,5 @@
 import { plan } from "./build.js";
-import { pt } from "../measure.js";
+import { pt, RATE } from "../measure.js";
 
 // The dark, wet ribbon meanders between two dry banks. Positive distances
 // are inside the damp part. The floor texture is sampled from this function.
@@ -9,6 +9,24 @@ export function brine(x, z) {
   return Math.max(0.56 + 0.09 * Math.sin(3.7 * z) - Math.abs(x - middle),
     0.24 - Math.abs(z - 0.85 - 0.27 * Math.sin(x * 2.2)),
     0.34 - Math.abs(z + 0.97 - 0.23 * Math.cos(x * 1.8))) + ripple;
+}
+
+// The little ring holds water in a pair of channels. Removing it lets the
+// brine run out from the altar to the capstan and then under the west band.
+// The iron bed stays put. Only the material touching a sole changes.
+export function waterline(g) {
+  if (g.level.drum.open) return 3;
+  return g.changed ? Math.min(3, .54 * (g.tick - g.changedAt) / RATE - .26) : -1;
+}
+
+function washway(level, box) {
+  const west = box("ebb-west", -1.775, -.47, -1.796, -1.6, 0, .012, "brine", "pool");
+  const bend = box("ebb-bend", -1.568, -1.372, -1.6, -.718, 0, .012, "brine", "pool");
+  // Signed distance along the course, in metres. Feed this same linear
+  // measurement to the water shader and to each of the surface probes.
+  west.flow = [-1, 0, west.max[0]];
+  bend.flow = [0, 1, west.max[0] - (bend.min[0] + bend.max[0]) / 2 - bend.min[2]];
+  level.pools = [west, bend];
 }
 
 // A broken cable drum lying half in the tide. Both ends are stopped until
@@ -92,6 +110,7 @@ export function standingSea(seed, recovered = []) {
   post("west-stump", -2.36, -1.99, 0.19, 0, 0.77, "none", "porcelain");
   post("mooring", 0.96, 1.94, 0.17, 0, 0.43, "wood", "pile");
   box("capstan", -1.95, -1.46, -2.4, -2.03, 0, 0.13, "wood", "deck");
+  washway(level, box);
   cableDrum(level, box, recovered.includes(level.memory));
 
   // Turn the sluice beside the altar to wash prints away. A spool adds a

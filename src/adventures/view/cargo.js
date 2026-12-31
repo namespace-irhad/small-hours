@@ -1,4 +1,6 @@
 import * as T from "three";
+import { instances } from "./marks.js";
+import { silvering } from "./silvering.js";
 
 // The original bread, fruit and linen. The house owns these materials and
 // meshes. Only the transforms on the new instances are used during a trip.
@@ -40,13 +42,29 @@ function tideRing(k, o) {
 }
 
 function sunlight(k, o) {
-  const shell = k.metal(0xffd459, .21, .36, 29, 1.12);
-  shell.emissive.setRGB(6.7, 2.28, .23);
-  k.mesh(o, new T.IcosahedronGeometry(.0154, 2), shell, 0, .0158, 0);
-  const rim = k.bare(0xffffb5, 9);
-  for (let i = 0; i < 3; i++) {
-    const a = k.ring(o, i === 1 ? k.mat.copper : rim, 0, .0158, 0, .0156, .00078, 36, 6);
-    a.rotation.set(.4 + .55 * i, i * 2.2, .22 * i);
+  // The same moving clinker as the suns overhead, seen close enough to
+  // pick out a break in the crust. It fits the original 32 mm marble grip.
+  const shape = new T.IcosahedronGeometry(1, 3), p = shape.attributes.position;
+  const torn = new T.Vector3(.49, .78, -.394).normalize(), v = new T.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i).normalize();
+    const chip = Math.max(0, v.dot(torn) - .859);
+    const size = .01526 + .00066 * Math.cos(v.x * 8 + v.z) * Math.sin(v.y * 11 + v.z * 9);
+    v.multiplyScalar(size).addScaledVector(torn, -chip * .035);
+    p.setXYZ(i, v.x, Math.max(v.y, -.0138), v.z);
+  }
+  shape.computeVertexNormals();
+  k.mesh(o, shape, k.mat.noon, 0, .01397, 0);
+  // A thread of scorched brass clings to the edge of the broken mould.
+  const pins = [[-.0152, .0136, 0], [-.0132, .0181, .0068], [-.0081, .023, .0096],
+    [-.002, .025, .0109], [.0032, .0277, .0077], [.0076, .0253, .0059]];
+  k.cord(o, k.mat.copper, pins, .00087, 17);
+  for (let i = 0; i < 7; i++) {
+    const a = i * 2.41;
+    const x = .0124 * Math.sin(a), z = .0124 * Math.cos(a);
+    const scale = k.mesh(o, new T.IcosahedronGeometry(.0026, 0), k.mat.brass, x, .0052, z);
+    scale.rotation.set(.31, a, .49);
+    scale.scale.set(1.46, .68, 1.02);
   }
 }
 
@@ -87,12 +105,12 @@ function shard(k, o) {
   const pts = [[-.029, -.011], [-.02, -.032], [.008, -.035], [.029, -.007], [.023, .028],
     [.012, .039], [-.003, .029], [-.022, .021]];
   const plate = new T.Shape(pts.map(([x, z]) => new T.Vector2(x, -z)));
-  const glass = k.metal(0x9bc5d2, .13, .9, 2.1, .12);
+  const glass = silvering(k);
   const base = new T.ExtrudeGeometry(plate, { depth: .007, bevelThickness: .0021, bevelSize: .001,
     bevelSegments: 1, curveSegments: 1 });
   flat(k.mesh(o, base, m.iron, 0, .0025, 0));
   flat(k.mesh(o, new T.ShapeGeometry(plate), glass, 0, .0118, 0));
-  for (const p of [[[.004, .039], [.001, .014], [.007, .004], [-.003, -.017], [-.01, -.033]],
+  for (const p of [[[.012, .039], [.001, .014], [.007, .004], [-.003, -.017], [-.01, -.033]],
     [[.007, .004], [.012, .004], [.028, -.005]], [[-.002, -.018], [-.012, -.008], [-.029, -.011]]])
     k.cord(o, m.soot, p.map(([x, z]) => [x, .0118, z]), .00064, p.length * 2, 5);
 }
@@ -134,6 +152,56 @@ function shade(k) {
   }));
 }
 
+// Light belongs to the little object. Keep the glow on the other player's
+// unclaimed impression even after a theft. Once it is inside the sack the
+// light is too faint to reach the floor or act as a second process lamp.
+function memory(k, root, g, food) {
+  const it = g.items.find((item) => item.memory);
+  if (!it) return () => {};
+  const model = food.get(it.name), sea = k.sea;
+  const light = new T.PointLight(sea ? 0x65dce7 : 0xffb02c, 0);
+  root.add(light);
+  const dot = k.bare(sea ? 0x99e8ff : 0xffbb56, 3.8);
+  const specks = instances(k, root, new T.IcosahedronGeometry(.00151, 0), dot, 16);
+  return () => {
+    const now = g.night.clock, p = g.player;
+    const dropped = g.body.left.includes(it), resting = !it.bagged && !it.inHand && !it.away && !it.flying;
+    const at = dropped ? g.body.sack : it;
+    // Moving in the hands or seen in the open sack. Use the finished
+    // object transform, leaving all grip and rig choices with the house.
+    if (resting || dropped) {
+      const height = Math.max(.018, g.space.roof(at, .015) - .017);
+      const sole = dropped ? .083 : sea ? .01 : .029;
+      const high = dropped ? .115 : sea ? .143 : .211;
+      light.position.set(at.x, at.y + Math.min(high, height), at.z);
+      light.distance = dropped ? .36 : 2.1;
+      light.intensity = dropped ? .0071 : (sea ? .148 : .119) * Math.min(1, (height / high) ** 2);
+      const span = Math.min(dropped ? .146 : .219, height - sole);
+      specks.start();
+      for (let i = 0; i < 12 && span > .007; i++) {
+        const u = (i * .31 + now * (.24 + .07 * Math.cos(i))) % 1;
+        const a = now * .64 + i * 2.4, r = (dropped ? .023 : .012) + .026 * u;
+        const size = .17 + .9 * Math.sin(u * Math.PI);
+        specks.add(at.x + r * Math.sin(a), at.y + sole + u * span, at.z + r * Math.cos(a),
+          size, size * (sea ? 1 : 1.86), size, a, a * .33);
+      }
+      specks.end();
+    } else {
+      specks.cloud.visible = false;
+      const shown = model.visible;
+      if (shown) {
+        light.position.copy(model.position);
+        light.position.y += sea ? .021 : .034;
+      } else {
+        const x = -.066 * Math.cos(p.yaw), z = .066 * Math.sin(p.yaw);
+        light.position.set(p.x + x, p.y + .083 - .043 * g.body.low, p.z + z);
+      }
+      light.distance = shown ? .228 : .105;
+      light.intensity = shown ? (sea ? .00185 : .0039) : (sea ? .00023 : .00044);
+    }
+  };
+}
+
 export function cargo(kit, root, g, room) {
   const food = new Map(), shadow = shade(kit), pool = [];
   for (const it of [...g.items, g.crumb]) {
@@ -154,10 +222,6 @@ export function cargo(kit, root, g, room) {
     blob.scale.set(x * 1.55, z * 1.55, 1);
     pool.push({ it, blob, o });
   }
-  const signal = kit.group(root);
-  const dot = kit.bare(kit.sea ? 0x99e8ff : 0xffc154, 3.8);
-  const lost = g.items.find((it) => it.memory);
-  for (let i = 0; i < 11; i++) kit.orb(signal, dot, 0, 0, 0, .00144, 6);
   function update() {
     const now = g.night.clock;
     for (const { it, o, blob } of pool) {
@@ -174,19 +238,6 @@ export function cargo(kit, root, g, room) {
         blob.rotation.set(-Math.PI / 2, it.turn, 0, "YXZ");
       }
     }
-    // The room's light changes for everyone, but a companion's theft is
-    // never the reason your own ring vanishes. Follow it if set down.
-    signal.visible = !!lost && !lost.inHand && !lost.bagged && !lost.away && !lost.flying;
-    if (signal.visible) {
-      signal.position.set(lost.x, lost.y, lost.z);
-      for (let i = 0; i < signal.children.length; i++) {
-        const u = (i * .31 + now * (.24 + .07 * Math.cos(i))) % 1;
-        const a = now * .6 + i * 2.4, r = .014 + .028 * u;
-        const o = signal.children[i];
-        o.position.set(r * Math.sin(a), .016 + u * .219, r * Math.cos(a));
-        o.scale.setScalar(.15 + .9 * Math.sin(u * Math.PI));
-      }
-    }
   }
-  return { food, update };
+  return { food, update, light: memory(kit, root, g, food) };
 }

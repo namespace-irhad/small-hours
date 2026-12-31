@@ -6,6 +6,7 @@ import { harbour } from "./harbour.js";
 import { sluice } from "./sluice.js";
 import { keel } from "./wreck.js";
 import { relay } from "./drum.js";
+import { ebb } from "./ebb.js";
 
 const tau = 2 * Math.PI;
 const flat = (mesh) => { mesh.rotation.x = Math.PI / 2; return mesh; };
@@ -124,7 +125,7 @@ function coast(k, root, b, roll) {
     const h = .44 + .044 * Math.sin(4.7 * peak) + .033 * Math.cos(8 * peak + .61);
     for (let j = 0; j < 6; j++) {
       const width = .039 + .091 * roll(), offset = (roll() - .5) * .29;
-      const crystal = k.box(o, j % 3 ? m.salt : m.pearls, peak + offset,
+      const crystal = k.box(o, j % 3 ? m.flake : m.pearls, peak + offset,
         h - .038 + width * .48, .082 * (roll() - .5), width * .96, .043 + width * .94, width);
       crystal.rotation.set(.36 + (roll() - .5) * .89, .32 * roll(), (roll() - .5) * 1.36);
     }
@@ -178,6 +179,10 @@ function cutSalt(k, o, b, roll) {
 export function shore(k, scenery, root, g) {
   const m = k.mat, roll = random(g.seed ^ 32);
   m.salt = k.metal(0xe2e1d5, .67, .059, 1.67, 1.16);
+  // Backlit chunks above the rim transmit a little moonlight. Without it
+  // the near bank merged with the sky and the poles looked cut in half.
+  m.flake = k.metal(0xd4e6df, .32, .093, 2.2, .77);
+  m.flake.emissive.setRGB(.075,.16,.19);
   m.strata = k.metal(0xe9efe5, .62, .043, 2.93, 1.4);
   m.strata.vertexColors = true;
   m.stone = k.metal(0xa0aca9, .59, .1);
@@ -190,6 +195,10 @@ export function shore(k, scenery, root, g) {
     const o = k.group(scenery, x, base, z);
     switch (b.kind) {
       case "rail": iron(k, o, b); break;
+      case "pool":
+        o.position.y -= .00224; // Space for the skin of water above the rivets.
+        iron(k, o, b);
+        break;
       case "porcelain": mast(k, o, b.radius, h); break;
       case "hull": keel(k, o, w, h, d); break;
       case "pile":
@@ -206,6 +215,6 @@ export function shore(k, scenery, root, g) {
   for (const hoop of g.level.hoops) vow(k, scenery, hoop);
   harbour(k, root, g);
   const water = tide(k, root, g), gate = sluice(k, scenery, root, g);
-  const message = relay(k, scenery, g);
-  return () => { water(); gate(); message(); };
+  const message = relay(k, scenery, g), way = ebb(k, scenery, root, g);
+  return () => { water(); gate(); message(); way(); };
 }

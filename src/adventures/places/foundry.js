@@ -15,6 +15,7 @@ export const bearings = {
   cross: [0, 0.22], north: [0, -0.54], south: [0, 1.37],
   left: [-1.72, 1.33], loop: [-1.72, -0.54], return: [-1.12, -0.54],
   east: [1.65, -0.54], spill: [1.65, 0.84], tail: [1.65, 1.5],
+  fork: [1.65, .494], lunch: [2.481, .494],
 };
 export const shades = [
   // Endpoints, half-width, appears when the sun is gone, broken by.
@@ -23,7 +24,8 @@ export const shades = [
   ["cross", "south", 0.33], ["mouth", "left", 0.24],
   ["mouth", "loop", 0.22], ["loop", "return", 0.18, true],
   ["return", "north", 0.19, true, "wick"], ["north", "east", 0.22, true],
-  ["east", "spill", 0.26], ["spill", "tail", 0.22, true],
+  ["east", "fork", 0.26], ["spill", "tail", 0.22, true],
+  ["fork", "spill", .26], ["fork", "lunch", .165, true],
 ];
 
 export function noonFoundry(seed, recovered = []) {
@@ -54,10 +56,14 @@ export function noonFoundry(seed, recovered = []) {
   box("press-east", 0.62, 1.26, -0.253, 0.31, 0, 0.398, "metal", "stamp");
   box("press-key", 0.985, 1.26, 0.31, 0.57, 0, 0.198, "metal", "die");
   post("main-valve", -2.296, 0.23, 0.27, 0, 1.765, "none", "stack");
-  post("east-stack", 2.29, -0.1, 0.29, 0, 2.47, "none", "stack");
+  // A real way through behind the brazier. The ash chute is 17.6 cm
+  // across at the collar and too low to use standing up. Both ways round
+  // still have to cross the shadow at the mouth of the lunch recess.
+  post("east-stack", 2.201, -0.1, 0.273, 0, 2.47, "none", "stack");
+  box("ash-chute", 2.355, 2.65, -.565, .235, .138, .516, "none", "flue");
   post("far-stack", 2.17, -2.15, 0.35, 0, 1.25, "none", "stack");
   post("west-stack", -2.318, -2.31, 0.27, 0, 2.18, "none", "stack");
-  box("sun-rack", 1.966, 2.56, 0.87, 1.47, 0, 0.69, "metal", "oven");
+  box("sun-rack", 1.966, 2.65, 0.87, 1.47, 0, 0.69, "metal", "oven");
 
   // Up the central steps and turn right towards the pouring lip. The last
   // two risers are on the head of the crane, overlooking the cold flue.

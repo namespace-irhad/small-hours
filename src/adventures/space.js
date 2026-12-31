@@ -95,6 +95,7 @@ export function makeSpace(level) {
     return result;
   }
   const ground = (x, y, z, r = 0) => support(x, y, z, r)?.max[1] ?? 0;
+  const face = (b, p) => b.materialAt ? b.materialAt(p.x, p.z) : b.surface;
   function surface(p) {
     const centre = support(p.x, p.y + 0.003, p.z, 0.006);
     // Gravity keeps a heel on a high edge until the whole sole clears.
@@ -102,9 +103,9 @@ export function makeSpace(level) {
     // beside a taller rail still belongs to the ground.
     if (p.y > (centre?.max[1] ?? 0) + 0.003) {
       const heel = support(p.x, p.y + EPS, p.z, THIEF.radius);
-      if (heel && heel.max[1] >= p.y - EPS) return heel.surface;
+      if (heel && heel.max[1] >= p.y - EPS) return face(heel, p);
     }
-    return centre?.surface ?? level.floor(p.x, p.z);
+    return centre ? face(centre, p) : level.floor(p.x, p.z);
   }
   function roof(p, r = THIEF.radius) {
     let top = Infinity;

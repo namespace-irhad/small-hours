@@ -97,3 +97,32 @@ test("a friend's shutter can extinguish the blow while it is being raised", () =
   assert.equal(g.pinned, 0);
   assert.equal(g.threat.connected, false);
 });
+
+test("the tide drains in order and opens a way home through the west band", () => {
+  const r = createAdventure({ id: "cellar", seed }), g = r.game, t = traveller(r);
+  const under = (v, x, z) => v.space.surface({ x, z, y: v.space.ground(x, .03, z) });
+  const islands = (v) => [under(v, -.614, -1.7), under(v, -1.47, -1.25), under(v, -1.47, -.79)];
+  assert.deepEqual(islands(g), ["brine", "brine", "brine"]);
+  t.go(0, -1.509); t.press("tide_ring"); t.wait(1.5);
+  assert.deepEqual(islands(g), ["rail", "brine", "brine"]);
+  const restored = createAdventure({ id: "cellar", seed, world: JSON.parse(JSON.stringify(r.snapshot())) });
+  assert.equal(restored.game.changedAt, g.changedAt);
+  assert.deepEqual(islands(restored.game), islands(g));
+  restored.update(1.5); t.wait(1.5);
+  assert.deepEqual(islands(g), ["rail", "rail", "brine"]);
+  assert.deepEqual(islands(restored.game), islands(g));
+  t.go(-.083, -1.698); t.go(-1.475, -1.695);
+  assert.equal(g.space.surface(g.player), "rail");
+  assert.equal(g.threat.marking, false);
+  t.go(-1.659, -2.11); t.press("silver_spoon");
+  t.go(-1.671, -1.699); t.go(-1.47, -1.697); t.go(-1.47, -.786);
+  assert.equal(g.threat.marks.length, 0);
+  t.go(-1.379, -.482, low); t.press("red_thread");
+  t.go(-1.379, .155, low); t.go(-2.149, .158); t.go(-2.15, 2.493); t.press("west");
+  assert.equal(g.slipped, false);
+  assert.equal(g.open("sluice"), false);
+  assert.deepEqual(r.outcome.clues, ["tide_ring"]);
+  assert.deepEqual(r.outcome.extracted.map((i) => i.itemId), ["silver_spoon", "red_thread"]);
+  const later = createAdventure({ id: "cellar", seed, state: r.state });
+  assert.deepEqual(islands(later.game), ["rail", "rail", "rail"]);
+});

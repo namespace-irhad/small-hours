@@ -170,3 +170,27 @@ test("a peer sound arriving between frames is heard on the next frame only", () 
   assert.equal(b.g.events.find((e) => e.type === "other"), undefined);
   assert.ok(!find(b, "noise"));
 });
+
+test("a partner uncovers the iron beneath another thief already in the water", () => {
+  const a = party("carrier"), b = party("waiting");
+  for (const c of [a, b]) c.t.go(0, -1.51);
+  b.t.go(-.077, -1.698); b.t.go(-1.471, -1.699);
+  const surface = () => b.g.space.surface(b.g.player);
+  assert.equal(surface(), "brine");
+  assert.ok(b.g.threat.marking && b.g.threat.marks.length > 5);
+  a.run.update((b.g.tick - a.g.tick) / 120);
+  a.t.press("tide_ring");
+  b.run.update((a.g.tick - b.g.tick) / 120);
+  const e = find(a, "seam");
+  assert.equal(e.name, "theft");
+  assert.ok(b.run.receive(e));
+  assert.equal(b.g.changedAt, e.tick);
+  assert.equal(surface(), "brine");
+  b.t.wait(2.43);
+  assert.equal(surface(), "rail");
+  assert.equal(b.g.threat.marking, false);
+  assert.equal(b.g.threat.marks.length, 0);
+  b.t.wait(7);
+  assert.equal(b.g.slipped, false);
+  assert.deepEqual(b.g.player.bag, []);
+});

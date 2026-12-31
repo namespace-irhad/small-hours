@@ -30,7 +30,8 @@ export function exchange(g, actorId, onEvent, world) {
       if (e.name === "theft" && e.closed) {
         if (g.changed) return false;
         g.changed = true;
-        g.changedAt = g.tick;
+        // Reconnecting during the ebb resumes the retreating edge in place.
+        g.changedAt = Math.min(e.tick, g.tick);
         g.sound("turn", g.level.pickups[0], 0.59);
         return true;
       }
@@ -94,7 +95,7 @@ export function exchange(g, actorId, onEvent, world) {
 
   function snapshot() {
     const events = [];
-    if (g.changed && !g.level.cooled) events.push(event("seam", { name: "theft", closed: true }));
+    if (g.changed && !g.level.cooled) events.push(event("seam", { name: "theft", closed: true, tick: g.changedAt }));
     if (g.level.shortcut.active || g.level.shortcut.pending) events.push(event("shortcut", { name: "gangway" }));
     for (const [name, c] of controls) events.push(event("seam", { name, closed: c.until === c.tick, tick: c.tick, actorId: c.actorId }));
     for (const [id, e] of owns) {

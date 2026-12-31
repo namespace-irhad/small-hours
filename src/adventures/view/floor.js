@@ -60,7 +60,7 @@ export function shadows(n, bounds, list) {
   let before = -1;
   function paint() {
     let pattern = 0;
-    for (const e of list) pattern = (pattern << 2) | (e.live ? 2 : e.on ? 1 : e.cut ? 3 : 0);
+    for (const e of list) pattern = pattern * 4 + (e.live ? 2 : e.on ? 1 : e.cut ? 3 : 0);
     if (pattern === before) return false;
     before = pattern;
     for (let k = 0; k < data.length; k += 4) data[k] = data[k + 1] = data[k + 2] = 0;
