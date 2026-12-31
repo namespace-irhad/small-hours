@@ -134,3 +134,17 @@ Omit the final Character SHA to keep the original three-track path and drop `scr
 At these pins 189 combined checks and the separate ledger handoff passed. The real pair walked from the title, took the same piece of wax, recovered a connection, passed the wax, opened the worn mouth, returned and left again. After correcting the immediate baseline on withdrawal and the close compass, the shorter argument `--call` passed the remaining split party controls with two Chromium processes.
 
 ![The second thief answers a knock on the mat. Both places have tea](preview/company.jpg)
+
+### A shared seam at the resting hand
+
+Motion `8fd8054f8dadc8b2d8c16b8220a6ad0007a1a67e` and Character `f3f9f8bdf71bb8ded3f96a0c29c39b156d429f2c` edit adjacent lines in `src/figure/figure.js` and `src/hands/hands.js`. The normal patch fails at lines 1 and 10 respectively. In the disposable tree only, the setup script reconstructs both revisions from their original line ranges, checks that they match their respective commits exactly and applies their disjoint spans to the base. A real overlap or a third change stops setup.
+
+Motion already positions the left hand at the physical hem. It takes precedence over Character's optional idle tape support. The original combined hip order produced a measured left forearm to thigh clearance of −3.77 mm at 1.67 seconds in Motion's far coin pickup. The three-track version passed. In the four-track version Character's `fit` had overwritten the same sack rest position just after Motion set it. The adapter passes the fitting a scratch vector to keep wall planes and cloth pressure active, while Motion supplies the resting position. This leaves Character's extra sling recentering disabled in that combination. Its separate inspection grip still works. The original arm checks passed with no threshold edits. No new pose, rig or animation is authored here.
+
+Use these exact sibling revisions with the current Hearth checkout.
+
+```sh
+node scripts/hearth-checkout.mjs 0e3b22ec807f760f7856a9f4fbd7a005e275904e 8fd8054f8dadc8b2d8c16b8220a6ad0007a1a67e HEAD f3f9f8bdf71bb8ded3f96a0c29c39b156d429f2c
+```
+
+For three tracks omit the final argument. At Hearth gameplay revision `5a424c489dfa8ae0138bbcefdf09f77707402c86` with these siblings and the setup changes above, the three-track build produced an 80.3 MB page, the four-track build a 79.0 MB page. Both passed the separate real-key and memory ledger handoff. The new batch of sack panels includes the lining in the draw range instead of exposing a child named `lining`. The browser check now reads both versions and checks that each visitor and wearer sees the full range open and none when folded.

@@ -278,16 +278,33 @@ async function together(test, { invitation = false } = {}) {
         assert.deepEqual(worn.seats, worn.seats.length ? ["mouth-centre", "bed"] : []);
         assert.ok(worn.width > .068 && worn.width < .14);
       }
-      const remote = () => observer.read(() => {
+      const cloth = (c) => c.read((local) => {
         const names = [];
-        thief.hearth.visitor.traverseVisible((n) => { if (n.name) names.push(n.name); });
-        return { names, own: thief.stash.open, other: thief.hearth.views.guest.keep.open };
-      });
+        let lining = false, faces = 0;
+        (local ? thief.hands.object : thief.hearth.visitor).traverseVisible((n) => {
+          if (n.name) names.push(n.name);
+          if (n.name === "lining") lining = true;
+          // Character can pack its panels into one indexed mesh. In that
+          // version the draw range, not a child name, exposes the lining.
+          const cut = n.geometry?.userData.pattern?.lining;
+          if (cut && n.userData.sack) {
+            const { start, count } = n.geometry.drawRange;
+            faces = Math.max(0, Math.min(cut.length, start + count - cut.first));
+            lining = start <= cut.first && cut.length > 0 && faces === cut.length;
+          }
+        });
+        return { names, own: thief.stash.open, other: thief.hearth.views.guest.keep.open, lining, faces };
+      }, c === carrier);
       console.log("Inspecting from across the room", label, await observer.draw(label, 2));
-      const open = await remote();
+      const open = await cloth(observer);
       assert.equal(open.own, 0);
       assert.ok(open.other > .95 && open.names.includes("nest"), "Other sack " + open.other + " · " + open.names.join(", "));
-      if (worn) assert.ok(open.names.includes("lining"), "Companion's worn lining is visible");
+      if (worn) {
+        const own = await cloth(carrier);
+        assert.ok(open.lining && own.lining, "Both sides of the worn lining are visible");
+        assert.equal(open.faces, own.faces);
+        console.log("Worn lining indices", own.faces || "individual panel");
+      }
       if (expected) assert.ok(open.names.includes(expected), open.names.join(", "));
       if (p.mode === "house" && p.goods.length) {
         for (const [c, name] of [[carrier, "My lining"], [observer, "Other lining"]]) {
@@ -305,9 +322,13 @@ async function together(test, { invitation = false } = {}) {
       await carrier.draw();
       await observer.draw();
       assert.equal(await carrier.read(() => thief.stash.open), 0);
-      const closed = await remote();
+      const closed = await cloth(observer);
       assert.ok(!closed.names.includes("nest"));
-      if (worn) assert.ok(!closed.names.includes("lining"));
+      if (worn) {
+        const own = await cloth(carrier);
+        assert.ok(!closed.lining && !own.lining);
+        assert.equal(closed.faces + own.faces, 0);
+      }
       if (p.mode === "house") {
         assert.ok(!await carrier.read(() => thief.scene.getObjectByName("My lining")?.visible));
         assert.ok(!await observer.read(() => thief.hearth.model.otherPocket || thief.scene.getObjectByName("Other lining")?.visible));
