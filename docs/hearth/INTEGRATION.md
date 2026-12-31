@@ -116,7 +116,7 @@ The four crossings passed first. After the optical replay, the keeper took the w
 The newer Motion and Character snapshots both touch the body update in `src/figure/figure.js`. Applying the Character patch directly on top of Motion fails around the original line 79. The setup script handles this case in the **disposable checkout only**. It saves Motion's expanded call, shows Character its original one-line context for that patch and puts the exact expanded call back between Character's inspection and shirt updates. It leaves Motion's live `game.footing`, both authors' rest anchors and Character's independent grips intact. No branch checkout or rig patch is needed by hand.
 
 ```sh
-node scripts/hearth-checkout.mjs 543eff06db9e71ac619d36d02c5a2f79ef2d6334 96d3d8827a0027fd4dd699afa4f1e7af8b75bd55 HEAD 921b707aeec2e7833d7fec885cb8de181b365ebe
+node scripts/hearth-checkout.mjs 543eff06db9e71ac619d36d02c5a2f79ef2d6334 96d3d8827a0027fd4dd699afa4f1e7af8b75bd55 2073dd73eec19ffcae1460f4fd3a6e1676bbb0c5 921b707aeec2e7833d7fec885cb8de181b365ebe
 ```
 
 In the printed directory the four-track command is now

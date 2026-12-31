@@ -17,7 +17,7 @@ export const FINDS = {
   red_thread: {
     title: "Red thread", size: [1, 1], grams: 4, price: 2, stack: 4,
     detail: "Wound tight on the hollow bone of a pen. The end is already knotted.",
-    use: "Stitch quiet soles to your wraps.",
+    use: "Stitch quiet soles or wind a return thread with wax.",
   },
   mirror_shard: {
     title: "Cracked mirror", size: [2, 2], grams: 18, price: 3, stack: 1,
@@ -32,7 +32,7 @@ export const FINDS = {
   wax: {
     title: "Beeswax", size: [1, 1], grams: 6, price: 1, stack: 5,
     detail: "A warm curl of wax with a black wick caught in it. It smells of toast.",
-    use: "Seal the seams of a pair of felt wraps.",
+    use: "Pad noisy metal, seal wraps or wax a return thread.",
   },
   silver_spoon: {
     title: "Silver spoon", size: [3, 1], grams: 34, price: 7, stack: 1,
@@ -57,6 +57,9 @@ export const GEAR = {
 };
 
 export const KIT_LIMIT = 2;
+// A supply for the return journey. The line starts on the workbench and
+// runs back to it, so it never displaces either of the two worn tools.
+export const CORD = { title: "Return thread", price: 3, parts: ["red_thread", "wax"] };
 export const POCKETS = {
   lining: { title: "Sack lining", width: 5, height: 3, grams: 120 },
   drawer: { title: "Home drawer", width: 7, height: 5, grams: 900 },

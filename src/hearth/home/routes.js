@@ -126,6 +126,38 @@ function binding(coat) {
   return tie.assemble("Line tied shut");
 }
 
+function winder(b, coat) {
+  const at = b.sub([.393, .077, .079], [0, 0, -.08]);
+  spool(at, [0, 0, 0], .023, .062, 0xd34322);
+  at.ring([0, .0626, 0], .0071, .0013, bronze, "metal", [HALF]);
+  // A key cut from one piece of brass. It lies flat behind the upper
+  // flange at rest, then stands proud as the spring catches.
+  const handle = workshop(coat, 218);
+  handle.disc([0, .003, 0], .0023, .014, bronze, "metal");
+  for (const side of [-1, 1])
+    handle.ring([.0068 * side, .014, 0], .0071, .0017, brass, "metal", [], 15);
+  handle.knob([0, .011, .001], [.0032, .004, .0022], 0xcf9a4c, "metal");
+  const key = at.add(handle.assemble("One good turn"), [0, .064, 0]);
+  const eye = new T.Mesh(new T.OctahedronGeometry(.0029), warm());
+  at.add(eye, [0, .042, .021]);
+  let caught, start;
+  return (clock, { profile, focus }) => {
+    const ready = profile.cord === true;
+    if (ready !== caught) {
+      start = !ready || caught === undefined ? clock - 1 : clock;
+      caught = ready;
+    }
+    const spring = T.MathUtils.smoothstep(clock - start, 0, .62);
+    key.rotation.x = -.14 - (ready ? 0 : 1.22);
+    key.rotation.y = -.13 + (1 - spring) * TURN;
+    eye.visible = ready || focus === "winder";
+    if (eye.visible) {
+      eye.position.y = .032 + .016 * Math.sin(clock * 2.2);
+      eye.scale.setScalar(.8 + .2 * Math.sin(clock * 4.4));
+    }
+  };
+}
+
 export function routeTable(shop, source, coat) {
   const b = shop.sub([0.79, 0, 3.486]);
   for (const x of [-0.385, 0.385]) for (const z of [-0.148, 0.075]) {
@@ -171,8 +203,8 @@ export function routeTable(shop, source, coat) {
     label.add(gleam, [0, -0.024, 0.004]);
     markers.push({ id, pins, gleam, lock, placed: [0, 0], clockwork });
   }
-  spool(b, [0.366, 0.077, 0.025], 0.023, 0.062, cord, [0, 0, -0.08]);
-  b.wire([[0.37, 0.114, 0.046], [0.388, 0.079, 0.066], [0.359, 0.075, 0.099],
+  const turn = winder(b, coat);
+  b.wire([[.396, .114, .098], [.388, .083, .104], [.359, .077, .105],
     [0.345, 0.022, 0.124], [0.317, 0.003, 0.119], [0.285, 0.002, 0.168]], 0.0011, cord);
   button(b, [-0.125, 0.078, 0.079], 0.016, 0xb57647);
   coin(b, [0.143, 0.078, 0.075], -0.4);
@@ -181,6 +213,7 @@ export function routeTable(shop, source, coat) {
   b.rod([-0.188, 0.081, 0.09], [-0.177, 0.081, 0.091], 0.0046, brass);
   return (clock) => {
     const { routes, focus, votes, pull } = source();
+    turn(clock, source());
     for (const { id, pins, gleam, lock, placed, clockwork } of markers) {
       if (lock) lock.visible = !routes.includes(id);
       gleam.visible = focus === id;

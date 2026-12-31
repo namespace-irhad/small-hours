@@ -220,11 +220,12 @@ hr{border:0;border-bottom:1px solid #67341d82;margin:.72em auto;width:75%}
 .empty .mark,.offer > .mark{display:block;margin:0 auto .6em;width:3.95em;height:3.4em}
 .rack button{
   width:100%;text-align:left;gap:.7em;font-size:.97em;border:1px solid transparent;
-  border-bottom-color:var(--edge);border-radius:0;box-shadow:none;padding:.65em .22em;
+  border-bottom-color:var(--edge);border-radius:0;box-shadow:none;padding:.39em .22em;
 }
 .rack button[aria-pressed=true]{background:#bd703633;border-color:#e2aa75ab}
 .rack small{display:block;margin-top:.15em;color:var(--brass)}
-.rack .mark{width:2.88em;height:2.9em}
+.rack .mark{width:2.74em;height:2.57em}
+.rack button[data-id=cord]{border-top:1px dashed var(--brass);margin-top:.15em}
 .part{gap:.5em;margin:.54em 0}
 .part b,.ledgers li b,.paper p b{margin-left:auto;font-weight:normal}
 .part:not(.ready) b{color:#e09b77}

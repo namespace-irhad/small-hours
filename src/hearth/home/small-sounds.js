@@ -11,6 +11,7 @@ const swatches = {
   chart: [["sleeve", 0.32, 1.27]],
   plan: [["rustle", 0.24, 1.07], ["sleeve", 0.17, 0.96, 0.05]],
   bed: [["grabCloth", 0.32, 0.95]],
+  winder: [["sleeve", .12, 1.05], ["rattle", .054, 1.71, .077]],
   lining: [["rummage", 0.25, 1.2]],
   shut: [["step_cloth", 0.18, 1.26], ["knockWood", 0.14, 1.21, 0.044]],
   fold: [["stow", 0.23, 1.06]],
@@ -31,7 +32,8 @@ const swatches = {
   caught: [["creakWood", 0.17, 0.69], ["step_cloth", 0.19, 0.92, 0.34]],
   seat: [["lampSet", 0.17, 1.51], ["ringWood", 0.23, 1.42, 0.07]],
   lift: [["latch", 0.17, 1.11], ["creakWood", 0.12, 1.31, 0.04]],
-  wind: [["rattle", .14, 1.45], ["crust", .22, 1.26, .12]],
+  ferry: [["rattle", .14, 1.45], ["crust", .22, 1.26, .12]],
+  wind: [["sleeve", .16, 1.21], ["crust", .16, 1.24, .12]],
 };
 
 function instruments({ ctx, ears, play }) {
@@ -62,6 +64,10 @@ function instruments({ ctx, ears, play }) {
     if (name === "sell") {
       brass(1295, 0.023, 0.107, 0.47, output);
       brass(1614, 0.02, 0.196, 0.43, output);
+    } else if (name === "wind" || name === "unwind") {
+      const start = name === "wind" ? 660 : 988;
+      brass(start, .016, .009, .63, output);
+      brass(name === "wind" ? 988 : 660, .012, .09, .58, output);
     } else if (name === "seat") brass(864, 0.016, 0.094, 1.18, output);
     else if (name === "join" || name === "leave") {
       brass(830, 0.017, 0, 0.77, output);
@@ -140,11 +146,11 @@ function instruments({ ctx, ears, play }) {
     if (!choir) {
       choir = ctx.createGain();
       choir.connect(horn);
-      if (t < .22) sound("wind", choir);
+      if (t < .22) sound("ferry", choir);
     }
     if (!together && tune.together !== undefined) {
       together = true;
-      if (t - tune.together < .22) sound("wind", choir);
+      if (t - tune.together < .22) sound("ferry", choir);
     }
     // Schedule a short way ahead on the audio clock. Never dump a whole
     // missed phrase on the player when a slow frame or reconnect catches up.

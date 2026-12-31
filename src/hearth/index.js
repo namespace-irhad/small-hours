@@ -16,6 +16,7 @@ import { createLine, invite } from "./line.js";
 import { playback } from "./playback.js";
 import { guest } from "./guest.js";
 import { thimble } from "./thimble.js";
+import { returnThread } from "./cord.js";
 import { advance, notes, wind } from "./ferry.js";
 import { IDLE } from "./input.js";
 import { MEMORY_SECONDS, readDecor, readStory } from "./wire.js";
@@ -54,6 +55,7 @@ export function createHearth(state, ask, clear) {
   const speak = speakingLine(model, prepare, invitation);
   const desk = table({ state, model, clear, apply, withdraw, lining, speak, retry, cue: accents.cue });
   const call = thimble(state, model, accents);
+  const cord = returnThread(state, model, apply, note, accents.cue);
 
   function note(text, time = 2.8) { message = text; left = time; }
 
@@ -76,6 +78,7 @@ export function createHearth(state, ask, clear) {
 
   function home() {
     call.clear();
+    cord.clear();
     desk.close(false);
     away.leave(true);
     partner.hide();
@@ -104,6 +107,7 @@ export function createHearth(state, ask, clear) {
   function reset() {
     figure.useGround?.();
     call.clear();
+    cord.clear();
     desk.close(false);
     away.leave(true);
     accents.quiet();
@@ -187,7 +191,7 @@ export function createHearth(state, ask, clear) {
         home();
         if (receipt) settle(receipt);
         else note("No return slip. The drawer is unchanged.");
-      }, model.online ? drive : undefined, world);
+      }, model.online ? drive : undefined, world, !model.online && cord.prepared(ticket) ? followLocal : undefined);
       if (!trip) {
         figure.useGround?.(denFloor);
         note("That passage is tied shut.");
@@ -205,7 +209,9 @@ export function createHearth(state, ask, clear) {
       clearGround(game.player, model.finds);
       note("Bring food through the wall. Hold E at your wick to come home.", 4);
     }
+    cord.begin(ticket);
     if (model.online) pictures = playback(model, input, active.game ?? active.run.game, line.id, ticket.id, ticket);
+    else cord.step(active.game ?? active.run.game, 0);
   }
 
   function choose(at) {
@@ -228,6 +234,7 @@ export function createHearth(state, ask, clear) {
 
   function use(at) {
     if (at === "drawer") return desk.open(at, model.aim);
+    if (at === "winder") return desk.open(at, { fitting: "cord" });
     if (["hatch", "line", "chart", "bed", "plan"].includes(at)) return desk.open(at);
     if (line.status !== "apart" && line.status !== "online") return note("H · Check the speaking line.");
     if (["house", "cellar", "attic"].includes(at)) return choose(at);
@@ -303,6 +310,12 @@ export function createHearth(state, ask, clear) {
     }
   }
 
+  function followLocal(g, dt) {
+    left -= dt;
+    cord.step(g, dt);
+    updateHints(model);
+  }
+
   // Adventures invokes this instead of its local clock. While the slats or
   // inventory are open, the active relay continues to run both thieves.
   function drive({ run, dt, input: controls, paused }) {
@@ -311,6 +324,7 @@ export function createHearth(state, ask, clear) {
     if (model.menu) Object.assign(controls, IDLE, { yaw: input.yaw, pitch: input.pitch });
     if (pictures?.position) line.input(controls);
     pictures?.paint(dt);
+    if (pictures?.position) cord.step(run.game, dt);
     partner.draw(model.mode, pictures?.guest, dt, run.game.night.clock);
     updateHints(model);
   }
@@ -340,7 +354,7 @@ export function createHearth(state, ask, clear) {
       if (model.mode === "home") {
         const { x, z } = game.player;
         lookAt({ x, z, low: game.body.low }, w);
-      }
+      } else if (model.mode === "house" && pictures?.position) cord.step(game, dt);
       return false;
     }
     if (model.mode === "home") {
@@ -354,6 +368,7 @@ export function createHearth(state, ask, clear) {
     }
     if (model.mode === "house") {
       const waiting = stepThief(active, model.finds, dt, w);
+      cord.step(game, dt);
       if (active.message) { note(active.message); active.message = ""; }
       if (game.mode === "over" && game.since > 1.45) {
         const receipt = houseReceipt(active, game.night.how === "slept" ? "home" : game.night.how === "caught" ? "caught" : "dawn");

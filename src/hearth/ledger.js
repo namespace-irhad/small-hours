@@ -1,6 +1,6 @@
 // A transaction always works on a fresh draft. Neither the UI nor a room can
 // credit coins directly. Only a sale of a real, unpinned stack does that.
-import { FINDS, GEAR, KIT_LIMIT, MEMORY, POCKETS, ROUTES, clue, gear, good, route, small } from "./catalog.js";
+import { CORD, FINDS, GEAR, KIT_LIMIT, MEMORY, POCKETS, ROUTES, clue, gear, good, route, small } from "./catalog.js";
 import { count, empty, fit, lift, move, stackOf, validGrid } from "./grid.js";
 import { pack } from "./packing.js";
 import { validTrace } from "./tracing.js";
@@ -48,6 +48,7 @@ export function validHome(home) {
 export function validProfile(p) {
   return p?.v === 2 && [p.revision, p.coins, p.meals, p.sales, p.earlier?.nights, p.earlier?.safe].every((n) => units(n)) &&
     validHome(p.home) && counts(p.wins) && (p.chalk === undefined || validChalk(p.chalk)) &&
+    (p.cord === undefined || p.cord === true || token(p.cord)) &&
     names(p.gear, gear, Object.keys(GEAR).length) && names(p.equippedIds, (id) => p.gear.includes(id), KIT_LIMIT) &&
     names(p.soldIds, good, Object.keys(FINDS).length) && names(p.settled, token, STAMP_BOOK) &&
     (p.parcel === undefined || Array.isArray(p.parcel) && p.parcel.length <= 64 && p.parcel.every(good)) &&
@@ -79,20 +80,39 @@ export function quote(p, id, parts, meal) {
   return { due, missing, why };
 }
 
-function buy(p, { itemId, parts, meal }) {
-  if (!gear(itemId)) return "That fitting is unavailable.";
-  const { due, why } = quote(p, itemId, parts, meal);
-  if (why) return why;
-  if (parts) for (const id of GEAR[itemId].parts) {
+function useParts(p, parts) {
+  for (const id of parts) {
     for (const grid of [p.stock.lining, p.stock.drawer]) {
       const at = grid.findIndex((s) => s?.itemId === id && !s.kept);
       if (at >= 0) { lift(grid, at, 1); break; }
     }
   }
+}
+
+function buy(p, { itemId, parts, meal }) {
+  if (!gear(itemId)) return "That fitting is unavailable.";
+  const { due, why } = quote(p, itemId, parts, meal);
+  if (why) return why;
+  if (parts) useParts(p, GEAR[itemId].parts);
   p.coins -= due;
   if (meal) p.meals--;
   p.gear.push(itemId);
   if (p.equippedIds.length < KIT_LIMIT) p.equippedIds.push(itemId);
+}
+
+export function canWind(p, payment) {
+  if (p.cord === true) return false;
+  if (payment === "meal") return p.meals > 0;
+  if (payment === "coins") return p.coins >= CORD.price;
+  return payment === "parts" && CORD.parts.every(id => available(p, id));
+}
+
+function wind(p, payment) {
+  if (!canWind(p, payment)) return "Check the price and the thread on the desk.";
+  if (payment === "meal") p.meals--;
+  else if (payment === "coins") p.coins -= CORD.price;
+  else useParts(p, CORD.parts);
+  p.cord = true;
 }
 
 function stow(p) {
@@ -165,6 +185,7 @@ function settle(p, receipt, owner) {
   if (!validSlip(receipt)) return "This slip is damaged.";
   const { token: stamp, ...entry } = receipt;
   if (p.settled.includes(stamp)) return "That trip is already counted.";
+  if (p.cord === stamp) delete p.cord;
   unpack(p, [...(p.parcel ?? []), ...entry.goods]);
   if (entry.result === "home") {
     p.wins[entry.id]++;
@@ -223,6 +244,14 @@ function change(p, action) {
       return;
     }
     case "buy": return buy(p, action);
+    case "wind": return wind(p, action.payment);
+    case "unwind": {
+      if (p.cord !== true || !token(action.token) || p.settled.includes(action.token)) return "Wind a return thread at the hatch.";
+      // The first deliberate use commits the thread to this trip. A lost
+      // socket can still recover it. An unused thread is safe at home.
+      p.cord = action.token;
+      return;
+    }
     case "equip": {
       const id = action.itemId;
       if (!p.gear.includes(id)) return "Take that fitting to the hatch first.";

@@ -130,6 +130,64 @@ def solo(browser, options):
     print("PASS · title, no network, desk, keyboard pickup, wick, quick transfer, pin, sale and receipt")
 
 
+def cord(browser, options):
+    """Wind the spool with two real finds. The light follows our own return."""
+    p = Player(browser, options, "cord")
+    p.context.set_offline(True)
+    p.rise()
+    p.walk(1, "e")
+    for n, key in [(125, "w"), (228, "d"), (208, "w"), (20, None), (1, "e"),
+                   (124, "w"), (20, None), (1, "e")]:
+        p.walk(n, key, 0, -.34)
+    assert p.get("m.cargo.map(o => o.itemId)") == ["wax", "red_thread"]
+    for n, key in [(332, "s"), (231, "a"), (106, "s")]:
+        p.walk(n, key, 0)
+    p.walk(27, yaw=.55, pitch=-.34)
+    p.walk(64, "e")
+    p.walk(176)
+    p.walk(21, yaw=-.805, pitch=-.101)
+    assert p.get("m.focus === 'winder' && m.profile.wins.house === 1")
+    if p.save_frame("spool"):
+        p.draw("spool")
+    p.walk(1, "e")
+    assert p.page.locator("[data-action=wind][data-id=coins]").count() == 0
+    p.page.locator("[data-action=wind][data-id=parts]").click(timeout=5000)
+    assert p.get("m.profile.cord === true && !m.profile.stock.lining.some(Boolean) && !m.profile.sales")
+    p.page.locator("[data-action=close]").first.click()
+    p.walk(35, yaw=0)
+    assert p.get("m.focus === 'house' && !m.menu")
+    if not p.get("document.pointerLockElement === s.renderer.domElement"):
+        p.page.mouse.click(options.width // 2, options.height // 2)
+    p.page.wait_for_function("document.pointerLockElement === thief.renderer.domElement", timeout=5000)
+    p.walk(1, "e")
+    p.walk(1, "f")
+    assert p.get("m.cord === 'wound' && m.profile.cord === true")
+    for n, key in [(125, "w"), (228, "d"), (172, "w")]:
+        p.walk(n, key, 0)
+    p.walk(21, yaw=2.945, pitch=-.43)
+    p.walk(1, "f")
+    p.walk(132)
+    p.draw("way")
+    assert p.get("m.cord === 'lit' && s.scene.getObjectByName('The way back').visible")
+    assert p.get("typeof m.profile.cord === 'string'")
+    revision = p.get("m.profile.revision")
+    p.walk(1, "f")
+    assert p.get("m.cord === 'dark' && !s.scene.getObjectByName('The way back').visible")
+    p.walk(1, "f")
+    assert p.get("m.cord === 'lit' && s.scene.getObjectByName('The way back').visible")
+    assert revision == p.get("m.profile.revision")
+    for n, key in [(167, "s"), (230, "a"), (104, "s")]:
+        p.walk(n, key, 0)
+    p.walk(27, yaw=.55, pitch=-.34)
+    p.walk(64, "e")
+    p.walk(176)
+    assert p.get("m.mode === 'home' && m.profile.wins.house === 2 && !m.profile.cord")
+    assert p.get("!s.scene.getObjectByName('The way back') && !JSON.parse(localStorage['thief-hearth']).cord")
+    assert not p.sockets
+    p.close()
+    print("PASS · two nights, spare parts at the desk, F lights the route, single use and safe return")
+
+
 def fittings(browser, options):
     """Carry four items back along the floor, then pay with parts or cash."""
     p = Player(browser, options, "fittings")
@@ -265,6 +323,7 @@ def main():
     cli.add_argument("--width", default=704, type=int)
     cli.add_argument("--height", default=396, type=int)
     cli.add_argument("--fittings", action="store_true", help="Longer offline run with a four-item haul and a fitting")
+    cli.add_argument("--cord", action="store_true", help="Wind and use a return thread over two nights")
     cli.add_argument("--out", type=Path, help="Optional directory for a few in-game views, outside the repo")
     options = cli.parse_args()
     assert urlsplit(options.url).hostname in ("127.0.0.1", "localhost", "::1"), "Use a local test relay"
@@ -274,7 +333,7 @@ def main():
             "--disable-dev-shm-usage", "--disable-background-timer-throttling", "--disable-renderer-backgrounding",
         ])
         try:
-            (fittings if options.fittings else solo)(browser, options)
+            (fittings if options.fittings else cord if options.cord else solo)(browser, options)
         finally:
             browser.close()
 

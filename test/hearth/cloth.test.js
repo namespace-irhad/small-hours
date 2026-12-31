@@ -32,7 +32,7 @@ test("every find has artwork, an inspectable unrotated size, unit mass, price an
   }
 });
 
-test("only the hatch takes money or consumes parts. No gear, sale or drawer actions while out", () => {
+test("only the hatch sells permanent fittings. No gear, sale or drawer actions while out", () => {
   const m = room();
   for (const fitting of Object.keys(GEAR)) {
     const view = { fitting, panel: "gear", station: "bed" };
@@ -44,6 +44,10 @@ test("only the hatch takes money or consumes parts. No gear, sale or drawer acti
     for (const part of GEAR[fitting].parts) assert.ok(html.includes(FINDS[part].title));
     assert.ok(mark(fitting).length > 240);
   }
+  const spool = { fitting: "cord", panel: "gear", station: "winder" };
+  assert.doesNotMatch(content(m, spool), /data-action="wind" data-id="coins"/);
+  assert.match(content(m, spool), /data-action="wind" data-id="parts"/);
+  assert.match(content(m, { ...spool, station: "hatch" }), /data-action="wind" data-id="coins"/);
   m.profile.stock.drawer[0] = stackOf("silver_spoon");
   m.equipped = ["false_bottom"];
   m.cargo = [{ itemId: "wax" }];

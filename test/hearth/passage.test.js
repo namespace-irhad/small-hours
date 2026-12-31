@@ -28,6 +28,25 @@ const stamp = { destination: "cellar", actorId: "b", seed: 7 };
 const held = { id: "cellar:7:stem", itemId: "wax", quantity: 1 };
 const outcome = { id: "cellar", seed: 7, result: "home", extracted: [held], clues: ["tide_ring"], food: 2 };
 
+test("a solo cord follows the actual adventure clock and keeps its own pickups", () => {
+  const s = setup(), observed = [], inputs = [], look = { yaw: 1 };
+  let leaves = 0;
+  const trip = s.port.enter(s.ticket, s.report, undefined, undefined, (game, dt) => observed.push([game, dt]));
+  const run = Object.assign(trip.run, {
+    game: {}, update(dt, input) { inputs.push([dt, input]); }, leave() { leaves++; },
+  });
+  s.current.drive({ run, paused: true, dt: .04, input: look });
+  s.current.drive({ run, paused: false, dt: .03, input: look });
+  assert.deepEqual(inputs, [[.03, look]]);
+  assert.deepEqual(observed, [[run.game, .03]]);
+  s.current.onEvent({ type: "loot", ...stamp, ...held });
+  assert.equal(trip.picks.length, 1);
+  s.port.leave();
+  assert.equal(leaves, 1);
+  assert.equal(s.paid, 1);
+  assert.equal(s.receipt.result, "retreat");
+});
+
 test("the browser detects the optional bridge after startup and hands off one frozen departure", () => {
   const { port, ticket, bridge, report } = setup(), alone = passage({});
   assert.deepEqual(alone.routes(), ["house"]);

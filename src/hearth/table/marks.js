@@ -3,6 +3,12 @@
 const strokes = (n, line) => Array.from({ length: n }, (_, i) => line(i)).join("");
 const cord = strokes(8, (i) => `<path d="M28 ${28 + i * 5}q19 7 43 -1"/>`);
 const marks = {
+  cord: `<path d="M35 50C5 47 4 8 35 11Q57 14 60 39M44 54C28 58 26 78 18 83" stroke="#d5472d" stroke-width="5"/>
+    <circle cx="59" cy="55" r="33" fill="#9b5727"/><circle cx="56" cy="50" r="33" fill="#dfac59"/>
+    <circle cx="56" cy="50" r="26" fill="#792117"/><circle cx="56" cy="50" r="22" stroke="#f05b40" stroke-width="4"/>
+    <circle cx="56" cy="50" r="16" stroke="#d9522c" stroke-width="5"/><circle cx="56" cy="50" r="10" fill="#d3a457"/>
+    <path d="M56 50l14-27M70 23l.5 12M70 23l-9 6" stroke="#fff2b4" stroke-width="4"/>
+    <path d="M19 77l-7 4 6 10 7-5z" fill="#edc46e"/>`,
   coins: `<circle cx="50" cy="55" r="38" fill="#986239"/><circle cx="50" cy="49" r="38" fill="#efb95e"/>
     <circle cx="50" cy="49" r="30" stroke="#92512c"/><circle cx="50" cy="49" r="34" stroke="#ffe6a0" stroke-dasharray="2 7"/>
     <path d="M61 30L40 49l21 18M40 49h26" stroke="#98521b" stroke-width="6"/><path d="M60 27L39 46l21 17M39 46h27" stroke="#ffe6aa" stroke-width="3"/> `,

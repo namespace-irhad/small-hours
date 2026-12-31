@@ -13,7 +13,7 @@ export function passage(state) {
     return [...new Set(["house", ...b.destinations.map(({ id }) => id).filter(route)])];
   }
 
-  function enter(ticket, report, drive, world) {
+  function enter(ticket, report, drive, world, observe) {
     const bridge = state.adventures;
     if (open || !bridge || ticket.id === "house") return null;
     const picks = [];
@@ -35,7 +35,17 @@ export function passage(state) {
       if (e.type === "release" && i >= 0) picks.splice(i, 1);
     }
     const { id, seed, progression, actorId } = ticket;
-    trip.run = bridge.enter({ id, seed, progression, actorId, world, drive, onEvent });
+    // A wound thread needs the solo traveller's footsteps. When observing
+    // that trip, pass the same inputs through the normal local update once.
+    // An online driver remains entirely server-owned.
+    trip.observing = !drive && !!observe;
+    const move = trip.observing ? ({ run, dt, input, paused }) => {
+      if (!paused) {
+        run.update(dt, input);
+        observe(run.game, dt);
+      }
+    } : drive;
+    trip.run = bridge.enter({ id, seed, progression, actorId, world, drive: move, onEvent });
     if (!trip.run) open = null;
     return open;
   }
@@ -43,6 +53,7 @@ export function passage(state) {
   function leave(forget = false) {
     if (!open) return;
     if (forget) open = null;
+    else if (open.observing) open.run.leave();
     state.adventures.leave();
   }
 

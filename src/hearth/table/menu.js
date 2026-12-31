@@ -71,7 +71,8 @@ export function table({ state, model, clear, apply, withdraw, lining, speak, ret
     else if (model.profile.parcel?.length) footer.textContent = "A parcel is tied to the drawer. Clear space and open it before the next night.";
     else if (view.panel === "book") footer.textContent = "The last twelve entries";
     else if (view.panel === "plan") footer.textContent = "Click the plan for a closer look · Blue chalk marks the wall ways";
-    else if (view.panel === "gear") footer.textContent = "Two fittings can go with you each night.";
+    else if (view.panel === "gear") footer.textContent = view.fitting === "cord" ?
+      "Press F out on a heist to catch the thread in the light." : "Two fittings can go with you each night.";
     else if (out()) footer.textContent = "I · Close the lining";
     else if (view.sel?.turn) footer.textContent = "Choose a stitch for the turned piece. R to straighten.";
     else if (view.sel && view.sel.quantity !== selection(stock, view.sel)?.quantity) footer.textContent = "Choose a free stitch for the split stack.";
@@ -205,6 +206,8 @@ export function table({ state, model, clear, apply, withdraw, lining, speak, ret
     if (view.panel === "gear") {
       const itemId = view.fitting;
       if (action === "equip") return change({ type: "equip", itemId }, "Fittings changed.");
+      if (action === "wind" && itemId === "cord" && (atHatch() || view.station === "winder" && id !== "coins"))
+        return change({ type: "wind", payment: id }, "Return thread wound. Press F on a heist.");
       if (!atHatch()) return;
       if (action === "meal") { view.meal = element.checked; return draw("", "[data-action=meal]"); }
       if (action === "buy" || action === "make") {

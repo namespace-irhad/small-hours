@@ -36,6 +36,14 @@ Use **I** to inspect your lining. During a heist the clock keeps running. Tab st
 * You can also look straight at a displayed find or fitting in the cabinet. A little brass ring picks it out. Press **E** to open that piece. The drawer slides out as you approach, lifting the green cloth on two brass springs. Look for the red pins and the little brass beads along the edges of a stack.
 * Press Escape to return the pointer to the game. Each grid has a keyboard stop. Use Tab to choose a grid, arrow keys to find a piece or a place, then Enter to select it. **X** sends the selected stack to the other grid. **M** moves or swaps it at the focused stitch.
 
+### A way back in the dark
+
+Look at the red spool by the right edge of the route table and press **E**. Wind one **return thread** there with a hot meal, or with loose red thread and wax. The brass hatch also accepts three coins. Unpin only the parts you want to use. No belt loop is required.
+
+Go a few steps into a heist, press **F** and look down. The bright end of each travelling bead runs towards the entrance. Press F again to hide it or show it. This thread follows your actual steps around corners, including the ones before you lit it. It takes up slack as you walk back. It can break if a giant carries you away. Each thief winds a separate thread. It gives away no companion, hidden room or new way through a wall.
+
+Unused thread stays wound, even if you get caught. Once lit, it lasts for that trip. On the line, rejoin in the same tab to retrace the path. The game keeps at most 768 knots and shows the nearest 130 along the thread. On a long, winding trip the oldest knots can slip away. The House plan below is a separate record.
+
 ### A plan pinned up beside the chalk
 
 Turn to the left edge of the tally board and press **E** at the pins. Or open **I → History** and choose a particular House trip. Follow the blue chalk for a quiet way through the wall. After a night the red thread shows your own route back to the wick, even if you were caught. Click on a find to go to the moment you picked it up. **Retrace** plays your steps. Drag the time slider to go back.
@@ -63,9 +71,10 @@ For the browser test, also install Python Playwright with Chromium. Start the lo
 ```sh
 python3 test/hearth/browser.py --browser /usr/bin/chromium
 python3 test/hearth/browser.py --browser /usr/bin/chromium --fittings
+python3 test/hearth/browser.py --browser /usr/bin/chromium --cord
 ```
 
-The test opens the generated HTML through the server. It enters with the keyboard, disconnects the network after the initial page load, walks out and back, checks both records, transfers wax, pins it and sells it at the grille. The fittings route carries four pieces home, turns a key, sells it, buys wraps with parts and plays the wire on the music box. Both use the existing manual game clock, precise look angles and real keyboard inputs. Supply `--out /tmp/hearth-views` for optional pictures. Set `HEARTH_FRAMES=cabinet,ferry` to capture just the two final views. The software WebGL driver can check rendering and state. Physical GPU timing requires a separate measurement.
+The test opens the generated HTML through the server. It enters with the keyboard, disconnects the network after the initial page load, walks out and back, checks both records, transfers wax, pins it and sells it at the grille. The fittings route carries four pieces home, turns a key, sells it, buys wraps with parts and plays the wire on the music box. The cord test takes loose parts to the spool, winds one thread and lights it on the second trip. All three use the existing manual game clock, precise look angles and real keyboard inputs. Supply `--out /tmp/hearth-views` for optional pictures. Set `HEARTH_FRAMES=cabinet,ferry` to capture just the two final views. The software WebGL driver can check rendering and state. Physical GPU timing requires a separate measurement.
 
 ## Take a second thief
 

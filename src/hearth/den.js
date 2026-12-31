@@ -8,6 +8,7 @@ export const STATIONS = {
   cellar: [0.545, 0.167, 3.533],
   house: [0.79, 0.187, 3.523],
   attic: [1.035, 0.167, 3.533],
+  winder: [1.188, 0.119, 3.582],
   hatch: [1.602, 0.18, 3.878],
   drawer: [1.455, 0.089, 4.192],
   line: [0.041, 0.175, 3.886],
@@ -96,6 +97,8 @@ export function focus(p, yaw = p.yaw, pitch = p.pitch) {
     const horizontal = (-dx * Math.sin(yaw) - dz * Math.cos(yaw)) / Math.max(0.0001, distance);
     const vertical = Math.atan2(y - (THIEF.eye - 0.068 * p.low), distance);
     const error = 1 - horizontal + 0.38 * (1 - Math.cos(vertical - pitch));
+    // The spool is only 46 mm wide, right beside the foundry pin.
+    if (id === "winder" && error > 0.007 + 0.035 * Math.max(0, 1 - distance / 0.34)) continue;
     if (error > 0.115 + 0.12 * Math.max(0, 1 - distance / 0.25)) continue;
     if (error + 0.025 * distance < best) {
       best = error + 0.025 * distance;

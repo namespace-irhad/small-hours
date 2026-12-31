@@ -1,6 +1,6 @@
-import { GEAR, FINDS, KIT_LIMIT, POCKETS, ROUTES, small } from "../catalog.js";
+import { CORD, GEAR, FINDS, KIT_LIMIT, POCKETS, ROUTES, small } from "../catalog.js";
 import { dimensions, empty, occupied, weight } from "../grid.js";
-import { available, quote } from "../ledger.js";
+import { available, canWind, quote } from "../ledger.js";
 import { clatter, contact, lastWax, packFinds } from "../house-run.js";
 import { mark } from "./marks.js";
 import { sheet } from "./unfold.js";
@@ -159,16 +159,39 @@ function piles(model, view, stock) {
     ${details(model, view, stock)}</div>`;
 }
 
+function returnCord(p, station, rack, parts) {
+  const ready = p.cord === true;
+  const shop = station === "hatch";
+  function choice(key, label) {
+    return `<button class="trade" data-action="wind" data-id="${key}" ${canWind(p, key) ? "" : "disabled"}>${label}</button>`;
+  }
+  const price = ready ? "<h3>Wound</h3><p>The first time you use it, the thread lasts until that trip ends.</p>" :
+    !shop && station !== "winder" ? "<p>Find the red spool on the route table or ask at the hatch.</p>" :
+      `<h3>Wind one</h3>${choice("meal", "1 meal")}${shop ? choice("coins", coins(CORD.price)) : ""}
+       ${choice("parts", "Thread + wax")}<small>${shop ? "Choose one payment" : "Or pay " + coins(CORD.price) + " at the hatch."}</small>`;
+  return `<div class="tray">${rack}
+    <div class="pattern"><h3>${CORD.title}</h3>
+      <p>F lights the path you walked. Follow the glints back to the entrance.</p>
+      <h4>For one heist</h4>${parts}
+      <small>Uses no loop. Unused thread stays safe. Pinned parts stay yours.</small>
+    </div>
+    <aside class="paper offer"><i class="topseal"></i>${icon("cord")}${price}</aside></div>`;
+}
+
 function gear(model, view) {
-  const p = model.profile, { fitting: id, meal, station } = view, item = GEAR[id];
+  const p = model.profile, { fitting: id, meal, station } = view, item = id === "cord" ? CORD : GEAR[id];
   const owned = p.gear.includes(id), worn = p.equippedIds.includes(id), shop = station === "hatch";
-  const paid = quote(p, id, false, meal), made = quote(p, id, true, meal);
-  const rack = Object.entries(GEAR).map(([name, entry]) =>
+  const kit = Object.entries(GEAR).map(([name, entry]) =>
     `<button data-action="inspect-gear" data-id="${name}" aria-pressed="${name === id}">${icon(name)}
       <span>${entry.title}<small>${p.equippedIds.includes(name) ? "Worn" : p.gear.includes(name) ?
       "In the drawer" : coins(entry.price)}</small></span></button>`).join("");
+  const rack = `<div class="rack"><h3>Fittings<small>${p.equippedIds.length} / ${KIT_LIMIT} worn</small></h3>${kit}
+    <button data-action="inspect-gear" data-id="cord" aria-pressed="${id === "cord"}">${icon("cord")}
+      <span>${CORD.title}<small>${p.cord === true ? "Wound" : "One heist"}</small></span></button></div>`;
   const parts = item.parts.map((part) => `<div class="part ${available(p, part) ? "ready" : ""}">${icon(part)}
     <span>${FINDS[part].title}</span><b>${available(p, part)} / 1</b></div>`).join("");
+  if (id === "cord") return returnCord(p, station, rack, parts);
+  const paid = quote(p, id, false, meal), made = quote(p, id, true, meal);
   let offer;
   if (owned) {
     offer = `<small>Paid in full · yours to keep</small>${btn("equip", worn ? "Put away" : "Wear tonight", false, "trade")}`;
@@ -181,7 +204,7 @@ function gear(model, view) {
       ${btn("make", "Parts + " + coins(made.due), !!made.why, "trade")}<small>${made.why}</small>`;
   }
   return `<div class="tray">
-    <div class="rack"><h3>Fittings<small>${p.equippedIds.length} / ${KIT_LIMIT} worn</small></h3>${rack}</div>
+    ${rack}
     <div class="pattern"><h3>${item.title}</h3><p>${item.use}</p>
       <h4>For a fitting</h4>${parts}<small>Plus ${coins(item.fitting)}. Pinned pieces stay in the drawer.</small></div>
     <aside class="paper offer"><i class="topseal"></i>${icon(id)}${offer}</aside></div>`;
@@ -221,7 +244,8 @@ export function page(model, view, stock) {
 
 export function bar(model, view) {
   const out = model.mode !== "home", sale = view.station === "hatch";
-  const title = out ? "At risk" : sale ? "The brass hatch" : view.panel === "plan" ? "The House" : "By the bed";
+  const title = out ? "At risk" : sale ? "The brass hatch" : view.panel === "plan" ? "The House" :
+    view.station === "winder" ? "The red spool" : "By the bed";
   const pages = [["piles", sale ? "Trade" : "Drawer"], ["gear", "Fittings"], ["book", sale ? "Receipts" : "History"]];
   const current = view.panel === "plan" ? "book" : view.panel;
   const nav = out ? "" : pages.map(([id, label]) =>

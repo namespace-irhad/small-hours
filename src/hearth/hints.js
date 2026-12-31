@@ -37,6 +37,9 @@ export function prompt(model, state) {
         "Caught · keep one small find and all gear" : "Caught · lose only tonight’s finds";
       return ["E", (model.online ? "Pin " : "Leave for ") + route.title, route.detail + "   ·   " + detail];
     }
+    if (at === "winder") return model.profile.cord === true ?
+      ["E", "Thread wound", "F on a heist · light the path home"] :
+      ["E", "Wind a return thread", "A meal or loose thread and wax"];
     if (at === "ferry" && !model.projection && !model.countdown) {
       const tune = model.ferry, mask = notes(model.profile);
       const keys = TINES.filter((id, i) => mask & 1 << i).length;
@@ -114,14 +117,18 @@ export function hints(state) {
   return (model) => {
     const atHome = model.mode === "home";
     const crossing = !["title", "home", "house"].includes(model.mode);
+    const spool = !atHome && model.cord && (model.cord === "lit" ? "F   Hide thread" :
+      model.cord === "dark" ? "F   Show thread" : "F   Use return thread");
     if (coal) coal.style.visibility = atHome ? "hidden" : "";
     root.hidden = state.title.mode !== "play" || model.mode === "title" || model.menu ||
-      (atHome && model.projection > 0) || (crossing && (!model.online || !model.line.other?.online));
+      (atHome && model.projection > 0) || (crossing && !spool && (!model.online || !model.line.other?.online));
     if (root.hidden) { say.style.visibility = model.menu || atHome ? "hidden" : ""; return; }
     if (crossing) {
       say.style.visibility = "";
-      point.hidden = key.hidden = title.hidden = sub.hidden = message.hidden = true;
-      put(fine, model.line.other.away ? "Q   Tap (audible)" : "Q   Call home (audible)");
+      point.hidden = key.hidden = title.hidden = sub.hidden = true;
+      put(message, model.note);
+      const signal = model.line.other?.online && (model.line.other.away ? "Q   Tap (audible)" : "Q   Call home (audible)");
+      put(fine, [signal, spool].filter(Boolean).join("     ·     "));
       return;
     }
     const [k, text, detail] = prompt(model, state);
@@ -132,7 +139,7 @@ export function hints(state) {
     const drawer = model.waiting ? "I   Retry return" : model.profile.parcel?.length ? "I   Open parcel" : "I   Drawer";
     const tap = near ? (atHome ? "Q   Tap" : "Q   Tap (audible)") :
       !atHome && model.line.other?.online && "Q   Call home (audible)";
-    put(fine, [atHome && drawer, (atHome || model.online) && line, tap,
+    put(fine, [atHome && drawer, (atHome || model.online) && line, tap, spool,
       !atHome && model.cargo.length && "I   Lining   ·   " + model.cargo.length].filter(Boolean).join("     ·     "));
     point.hidden = !text;
     say.style.visibility = text || model.mode === "home" ? "hidden" : "";
