@@ -1,0 +1,150 @@
+import * as T from "three";
+import { LAYER, cord, brass, coats, workshop } from "./workshop.js";
+import { routeTable } from "./routes.js";
+import { carpentry, FLAMES } from "./carpentry.js";
+import { keepsakes } from "./keepsakes.js";
+import { find } from "./pieces.js";
+
+// Four lamps is the house's shader contract. Borrow them for the exposure of
+// this room only. Restore every lamp before the house's next visibility pass.
+const MASK = 1 << LAYER | 1;
+const candles = FLAMES.map(([x, y, z, , h]) => [x, y + h + 0.031, z]);
+const pools = [
+  [[0.413, 0.207, 3.578], [0.91, 0.123, 3.404], [1, 0.53, 0.21], 0.122],
+  [candles[1], [1.615, 0.112, 3.96], [1, 0.46, 0.17], 0.086],
+  [candles[2], [1.045, 0.184, 4.637], [1, 0.59, 0.26], 0.101],
+  [[0.012, 0.338, 4.142], [0.71, 0.026, 3.755], [0.38, 0.66, 1], 0.124],
+];
+
+function lend({ house, camera, picture }) {
+  const lamps = house.lamps.map(({ light }) => {
+    const { shadow, target } = light, eye = shadow.camera;
+    const pos = new T.Vector3(), aim = new T.Vector3(), color = new T.Color();
+    let intensity, angle, penumbra, reach, mask, near, far, bias, normal;
+    return {
+      take(i, flicker, refresh) {
+        pos.copy(light.position); aim.copy(target.position); color.copy(light.color);
+        intensity = light.intensity; angle = light.angle; penumbra = light.penumbra;
+        reach = light.distance; mask = eye.layers.mask; near = eye.near; far = eye.far;
+        bias = shadow.bias; normal = shadow.normalBias;
+        const [where, toward, tint, power] = pools[i];
+        light.position.set(...where);
+        target.position.set(...toward);
+        light.color.setRGB(...tint);
+        light.intensity = power * flicker;
+        light.angle = 1.37;
+        light.penumbra = 0.42;
+        light.distance = 2.15;
+        eye.layers.mask = MASK;
+        eye.near = 0.011;
+        eye.far = 2.15;
+        eye.updateProjectionMatrix();
+        shadow.bias = -0.00024;
+        shadow.normalBias = 0.0009;
+        shadow.needsUpdate = refresh || !shadow.map;
+      },
+      give() {
+        light.position.copy(pos); target.position.copy(aim); light.color.copy(color);
+        light.intensity = intensity; light.angle = angle; light.penumbra = penumbra;
+        light.distance = reach; eye.layers.mask = mask; eye.near = near; eye.far = far;
+        shadow.bias = bias; shadow.normalBias = normal;
+        eye.updateProjectionMatrix();
+      },
+    };
+  });
+  const point = new T.Vector3();
+  let frame = 0;
+  return {
+    take(levels) {
+      camera.layers.mask = MASK;
+      let strongest = 0;
+      for (let i = 0; i < lamps.length; i++) {
+        const [at, , , power] = pools[i], d = camera.position.distanceToSquared(point.set(...at));
+        const strength = power / (0.04 + d);
+        if (strength > strongest) { strongest = strength; picture.toward.set(...at); }
+      }
+      for (let i = 0; i < lamps.length; i++) lamps[i].take(i, levels[i] ?? 1, frame === 0 || i === frame % 4);
+      frame++;
+      picture.uniforms.exposure.value = 2.26;
+      picture.haze.fireLight.value.set(0, 0, 0);
+      picture.haze.candleLight.value.set(0, 0, 0);
+    },
+    give() { for (const lamp of lamps) lamp.give(); },
+    release() {
+      frame = 0;
+      for (const lamp of house.lamps) lamp.drawn = 0;
+      picture.forget();
+    },
+  };
+}
+
+function room(state, coat) {
+  let view;
+  const shop = workshop(coat);
+  const build = carpentry(shop), pins = routeTable(shop, () => view), shelf = keepsakes(shop, coat);
+  const object = shop.assemble("The drawer behind the bed"), light = lend(state);
+  state.scene.add(object);
+  return {
+    object,
+    before(clock, model) {
+      view = model;
+      object.visible = true;
+      const levels = build(clock, model.online);
+      pins(clock);
+      shelf(model);
+      light.take(levels);
+    },
+    after() { light.give(); },
+    hide() {
+      if (!object.visible) return;
+      object.visible = false;
+      light.release();
+    },
+  };
+}
+
+function litter(state, coat, finds) {
+  const holder = new T.Group();
+  holder.name = "Above the skirting board";
+  state.scene.add(holder);
+  const pieces = finds.map((f, i) => {
+    const b = workshop(coat, i + 327, null);
+    find(b, f.itemId);
+    b.wire([[-0.033, 0.001, -0.012], [-0.019, 0.0017, 0.012], [-0.029, 0.001, 0.032],
+      [-0.007, 0.001, 0.032]], 0.0011, cord);
+    b.knob([-0.031, 0.002, -0.009], 0.0027, brass);
+    const obj = b.assemble(f.itemId);
+    obj.position.set(f.x, f.y + 0.0013, f.z);
+    obj.rotation.y = 0.46 * i + 0.17;
+    holder.add(obj);
+    state.house.follow(obj, f.x, f.y + 0.02, f.z, 0.067);
+    return obj;
+  });
+  return { holder, show(items) {
+    holder.visible = true;
+    pieces.forEach((obj, i) => { obj.visible = !items[i].owner; });
+  } };
+}
+
+export function displays(state) {
+  const coat = coats(state.room.maps);
+  let den, items, borrowed = false;
+  return {
+    before(clock, model) {
+      if (model.mode === "home") {
+        den ??= room(state, coat);
+        den.before(clock, model);
+        borrowed = true;
+      } else den?.hide();
+      if (model.mode === "house") {
+        items ??= litter(state, coat, model.finds);
+        items.show(model.finds);
+      } else if (items) items.holder.visible = false;
+    },
+    after() {
+      if (borrowed) den.after();
+      borrowed = false;
+    },
+    get object() { return den?.object; },
+  };
+}

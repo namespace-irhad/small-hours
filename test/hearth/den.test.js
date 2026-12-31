@@ -60,3 +60,23 @@ test("invalid input is clamped. One-off edges survive into only one ordered tick
   assert.equal(idle.look, false);
   assert.equal(idle.yaw, one.yaw);
 });
+
+test("hand-built far and near finds have finite metre-scale bounds and one geometry per finish", async () => {
+  const { workshop } = await import("../../src/hearth/home/workshop.js");
+  const { find } = await import("../../src/hearth/home/pieces.js");
+  const { FINDS } = await import("../../src/hearth/catalog.js");
+  for (const id of Object.keys(FINDS)) {
+    const shop = workshop((name) => name);
+    find(shop, id);
+    const item = shop.assemble(id);
+    assert.ok(item.children.length <= 3 && item.children.length);
+    for (const mesh of item.children) {
+      const g = mesh.geometry;
+      for (const a of Object.values(g.attributes)) assert.ok(a.array.every(Number.isFinite), id);
+      assert.ok(g.boundingSphere.radius < 0.1, id);
+      g.computeBoundingBox();
+      assert.ok(g.boundingBox.min.y > -0.005, id);
+      assert.ok(g.boundingBox.max.y < 0.05, id);
+    }
+  }
+});

@@ -1,0 +1,213 @@
+// Ink on the back of an atlas, crooked type, fibres pulled out by a pin.
+// The shore and its faded drawing share contours, even the two small coats.
+import * as T from "three";
+import { random, PI, TURN } from "./workshop.js";
+import { ROUTES } from "../catalog.js";
+
+function engraving(width, height, make, seed = 11) {
+  const canvas = document.createElement("canvas");
+  canvas.width = width; canvas.height = height;
+  const ctx = canvas.getContext("2d"), r = random(seed);
+  ctx.lineCap = ctx.lineJoin = "round";
+  const path = (points, shade, w = 1, fill) => {
+    ctx.beginPath();
+    for (const [x, y] of points) ctx.lineTo(x, y);
+    if (fill) { ctx.closePath(); ctx.fillStyle = fill; ctx.fill(); }
+    if (shade) { ctx.lineWidth = w; ctx.strokeStyle = shade; ctx.stroke(); }
+  };
+  function circle(x, y, rad, fill, stroke, w = 1) {
+    ctx.beginPath(); ctx.arc(x, y, rad, 0, TURN);
+    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+    if (stroke) { ctx.lineWidth = w; ctx.strokeStyle = stroke; ctx.stroke(); }
+  }
+  function text(word, x, y, size, color, limit) {
+    ctx.font = "bold " + size + "px Georgia, 'Times New Roman', serif";
+    ctx.fillStyle = color; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(word, x, y, limit);
+  }
+  function sheet(color, edge = 5) {
+    const border = [[edge, edge]];
+    for (let i = edge; i < width - edge; i += 6) border.push([i, edge + 3 * r()]);
+    for (let i = edge; i < height - edge; i += 4) border.push([width - edge - 7 * r(), i]);
+    for (let i = width - edge; i > edge; i -= 5) border.push([i, height - edge - 4 * r()]);
+    for (let i = height - edge; i > edge; i -= 4) border.push([edge + 5 * r(), i]);
+    path(border, "#6b4425", 3, color);
+    ctx.clip();
+    for (let i = 0; i < 210; i++) {
+      circle(r() * width, r() * height, 1 + 0.06 * height * r(), "rgba(64,21,9,.035)");
+    }
+    const shade = ctx.createRadialGradient(width * 0.45, height * 0.4, 0, width * 0.46, height * 0.5, width * 0.65);
+    shade.addColorStop(0, "#e29d5500"); shade.addColorStop(1, "#60250063");
+    ctx.fillStyle = shade; ctx.fillRect(0, 0, width, height);
+  }
+  make({ ctx, r, width, height, path, circle, text, sheet });
+  const pixels = ctx.getImageData(0, 0, width, height);
+  for (let j = 0; j < pixels.data.length; j += 4) {
+    const grit = Math.floor((r() - 0.54) * 36);
+    pixels.data[j] += grit;
+    pixels.data[j + 1] += grit;
+    pixels.data[j + 2] += grit;
+  }
+  ctx.putImageData(pixels, 0, 0);
+  const map = new T.CanvasTexture(canvas);
+  map.colorSpace = T.SRGBColorSpace;
+  map.anisotropy = 8;
+  return map;
+}
+
+export function paper(map, glow = 0.052) {
+  return new T.MeshStandardMaterial({
+    map, alphaTest: 0.39, roughness: 0.88, side: T.DoubleSide,
+    emissive: 0xffffff, emissiveMap: map, emissiveIntensity: glow,
+  });
+}
+
+export function tag(id) {
+  return paper(engraving(640, 124, ({ ctx, sheet, text, path }) => {
+    sheet("#e5c989");
+    for (const y of [16, 106]) path([[33, y], [607, y]], "#875835", 2);
+    ctx.translate(319, 63);
+    ctx.rotate(-0.009);
+    text(ROUTES[id].title, 0, 2, 65, "#331c15", 539);
+  }, id.length + 5), 0.12);
+}
+
+export function atlas() {
+  return paper(engraving(1440, 514, ({ ctx, r, path, circle, sheet }) => {
+    sheet("#c59a60", 10);
+    for (let i = 40; i < 1430; i += 42) {
+      path([[i, 0], [i, 514]], "#5c351f2f", 1.5);
+      if (i < 514) path([[0, i], [1440, i]], "#5c351f2f", 1.5);
+    }
+    for (let band = 0; band < 14; band++) {
+      const line = [];
+      for (let x = -2; x <= 1450; x += 7) {
+        const y = 152 + 108 * Math.cos(x * 0.007 + 1) + 13 * Math.sin(0.032 * x) +
+          6 * Math.cos(0.068 * x + band * 0.45) + (band - 5) * (9 + 6 * Math.cos(0.024 * x)) + 3 * r();
+        line.push([x, y]);
+      }
+      path(line, band === 5 ? "#543425aa" : "#5434255e", band === 5 ? 4 : 1.9);
+    }
+    for (let i = 0; i < 120; i++) {
+      const x = 36 + r() * 1330, y = 25 + r() * 454;
+      const s = 15 * r();
+      path([[x, y], [x + s * 0.65, y - s], [x + s, y]], "#693b267a", 2);
+    }
+    for (let i = 0; i < 24; i++) {
+      const a = i * PI / 12, l = i % 3 === 0 ? 192 : 118;
+      const c = Math.cos(a), s = Math.sin(a);
+      path([[720 + 12 * s, 242 - 12 * c], [720 + l * c, 242 + l * s], [720, 242]], null, 0, i % 2 ? "#5841323f" : "#dda0454b");
+    }
+    for (const r of [26, 138, 143, 167, 185, 193]) circle(720, 242, null, "#77472d84", 2);
+    ctx.setLineDash([11, 9]);
+    path([[102, 442], [290, 135], [551, 420], [712, 126], [1196, 187], [999, 343], [1243, 430]], "#7b291a", 5);
+    ctx.setLineDash([]);
+    for (const x of [146, 487, 706, 951, 1267]) {
+      path([[x, 3], [x + 12, 506]], "#53231326", 7);
+      path([[x + 4, 3], [x + 15, 512]], "#f7e0b138", 3);
+    }
+  }), 0.021);
+}
+
+function coast({ ctx, r, path, circle, width, height }, faded) {
+  const ink = faded ? "#61453694" : "#20303f", near = faded ? "#6641298c" : "#101d2e";
+  if (!faded) {
+    const sky = ctx.createLinearGradient(0, 16, 0, 410);
+    sky.addColorStop(0, "#173847"); sky.addColorStop(0.31, "#558a8e");
+    sky.addColorStop(0.54, "#ffbd71"); sky.addColorStop(0.55, "#3d827f"); sky.addColorStop(1, "#102738");
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, width, height);
+  }
+  const x = 552, y = 151;
+  for (let i = 0; i < 34; i++) {
+    const a = TURN * i / 34, d = (i % 2 ? 72 : 90) + 10 * r();
+    path([[x + 52 * Math.cos(a), y + 52 * Math.sin(a)], [x + d * Math.cos(a), y + d * Math.sin(a)]],
+      faded ? "#835a3670" : "#fff8af93", 2);
+  }
+  circle(x, y, 46, faded ? "#ffeda538" : "#fff9ce", faded ? ink : "#fff89a", 3);
+  for (let i = 0; i < 14; i++) {
+    const y = 38 + 17 * r() + 9 * i;
+    path([[88, y], [154, y + 1], [210 + r() * 132, y - 5]], faded ? "#78442134" : "#b6d8c852", 2);
+  }
+  path([[0, 146], [158, 167], [196, 152], [250, 190], [338, 203], [345, 216], [0, 225]], ink, 3, ink);
+  path([[640, 225], [654, 212], [692, 196], [715, 190], [726, 173], [798, 173], [820, 230]], ink, 3, ink);
+  path([[0, 225], [820, 225]], ink, 3);
+  for (let i = 0; i < 146; i++) {
+    const x = r() * 820, y = 231 + r() * 123;
+    const l = 7 + r() * 25;
+    const glint = Math.abs(x - 536) < (y - 188) * 0.65;
+    path([[x, y], [x + 0.68 * l, y - 3 * r()], [x + l, y]], faded ? "#532b204d" : glint ? "#ffd886b8" : "#aad5c788", 0.8 + 2.7 * r());
+  }
+  // A roughly hacked doorway. Far apart, they are still just two pairs of
+  // boots on a threshold. The second is barely there until the light catches.
+  path([[0, 0], [820, 0], [820, 420], [724, 420], [712, 67], [104, 76], [118, 420], [0, 420]], null, 0, near);
+  path([[0, 336], [236, 341], [289, 330], [596, 341], [801, 324], [810, 420], [0, 420]], ink, 4, near);
+  function shadow(cx, cy, h, coat) {
+    ctx.save(); ctx.translate(cx, cy); ctx.scale(h, h);
+    circle(0, -94, 18, coat, ink, 3);
+    path([[-16, -75], [-20, -56], [-32, -19], [-15, -18], [-12, 0], [-6, 0], [-2, -18],
+      [7, -19], [10, 0], [16, 0], [16, -18], [28, -20], [14, -78], [3, -83]], ink, 3, coat);
+    path([[-9, -76], [17, -71], [33, -69], [55, -80]], faded ? "#88522f94" : "#f59653", 6);
+    ctx.restore();
+  }
+  shadow(334, 352, 1, faded ? "#49301faf" : "#172034");
+  ctx.save();
+  if (faded) ctx.globalAlpha = 0.59;
+  shadow(442, 347, 0.79, faded ? "#694027a3" : "#933f2a");
+  ctx.restore();
+  path([[348, 283], [388, 310], [430, 294]], faded ? "#553e2c3a" : "#1c2831", 8);
+  for (let i = 0; i < 110; i++) {
+    const x = r() * 820, y = r() * 410;
+    path([[x, y], [x + 12, y + 0.9]], "#ffedba23", 1.5);
+  }
+}
+
+export function shore(faded) {
+  return engraving(810, 410, (b) => {
+    if (faded) b.sheet("#d2ae70");
+    coast(b, faded);
+  }, 761);
+}
+
+export function tide() {
+  return paper(engraving(480, 480, ({ ctx, path, circle, r }) => {
+    circle(240, 240, 239, "#183440");
+    ctx.clip();
+    circle(277, 150, 44, "#d3ddc4");
+    for (let i = 0; i < 65; i++) {
+      const a = r() * TURN, d = 118 + 97 * r();
+      circle(240 + Math.sin(a) * d, 240 + Math.cos(a) * d, r() * 3, "#b5d7cc");
+    }
+    const wave = [[-2, 12], [101, 17], [154, 88], [180, 97], [166, 164], [179, 240],
+      [169, 255], [193, 307], [178, 336], [237, 354], [385, 315], [481, 330], [481, 480], [-2, 480]];
+    path(wave, "#b9ddc9", 12, "#2d7e8b");
+    for (let i = 0; i < 26; i++) {
+      const u = [];
+      for (let v = 0; v < 27; v++) u.push([142 - i * 8 + 14 * Math.sin(v * 0.72 + i * 0.24) + r() * 3, 65 + 18 * v]);
+      path(u, i % 4 ? "#e5f1bb75" : "#293634a0", 2.1);
+    }
+    for (let i = 0; i < 87; i++) {
+      const x = 188 + r() * 270, y = 347 + 94 * r() + 20 * Math.sin(x * 0.023);
+      path([[x, y], [x + 27 * r(), y + r() * 3]], "#cbe9c8aa", 1.7);
+    }
+    circle(305, 299, 19, null, "#f8db81", 7);
+  }), 0.43);
+}
+
+export function slit() {
+  const map = engraving(480, 480, ({ ctx, path, circle, r }) => {
+    const sky = ctx.createLinearGradient(0, 0, 0, 480);
+    sky.addColorStop(0, "#112436"); sky.addColorStop(0.7, "#507583"); sky.addColorStop(1, "#d3bf95");
+    circle(240, 240, 239, sky); ctx.clip();
+    for (let i = 0; i < 130; i++) circle(480 * r(), 480 * r(), 1.3 * r(), "#c7e0db");
+    circle(260, 158, 40, "#e2ede1");
+    for (let k = 0; k < 2; k++) for (let i = 0; i < 15; i++) {
+      const x = i * 36 - 20, y = 230 + 75 * k + 70 * r();
+      path([[x, 488], [x + 5, y], [x + 52, y + 15], [x + 45, 500]], null, 0, k ? "#172b32" : "#2b4047");
+    }
+    for (let i = 0; i < 22; i++) {
+      const x = 35 + 430 * r(), y = 312 + 121 * r();
+      path([[x, y], [x, y + 11]], "#fabf85", 3.7);
+    }
+  });
+  return new T.MeshBasicMaterial({ map, alphaTest: 0.5, color: 0xcde7ff });
+}

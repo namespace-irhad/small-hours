@@ -1,0 +1,133 @@
+import * as T from "three";
+import { atlas, tag, tide } from "./prints.js";
+import { button, coin, spool } from "./pieces.js";
+import { HALF, PI, TURN, bronze, brass, cord, iron, linen, silver, tar } from "./workshop.js";
+
+const running = 0xe9b85b;
+const warm = () => new T.MeshBasicMaterial({ color: new T.Color(1.52, 0.58, 0.105) });
+
+function port(b) {
+  b.disc([0, 0, -0.008], 0.078, 0.024, 0x573d28, "metal", [HALF], 36);
+  b.panel([0, 0, 0.005], [0.136, 0.136], tide());
+  b.ring([0, 0, 0.008], 0.07, 0.006, 0x95afa0, "metal", [], 45);
+  b.ring([0, 0, 0.009], 0.064, 0.002, brass, "metal", [], 42);
+  b.ring([0, 0.082, -0.006], 0.012, 0.0028, bronze);
+  for (let i = 0; i < 10; i++) {
+    const a = i * TURN / 10;
+    b.knob([Math.cos(a) * 0.071, Math.sin(a) * 0.071, 0.013], 0.0025, silver, "metal", [], 7);
+  }
+  b.wire([[-0.084, -0.022, -0.016], [-0.063, -0.067, 0.008], [0, -0.078, 0.017], [0.066, -0.052, 0.012], [0.08, 0.002, 0]], 0.0031, 0xcbbc8a);
+  for (let i = 0; i < 21; i++) {
+    const a = PI * (1.02 + 0.92 * b.rand());
+    b.box([0.067 * Math.cos(a), 0.069 * Math.sin(a), 0.016 + 0.006 * b.rand()],
+      [0.004, 0.004, 0.003], 0xc2dcc8, "paint", 0, [0.6, 0.3, a]);
+  }
+}
+
+function house(b) {
+  const glass = warm();
+  b.box([0, -0.011, 0], [0.135, 0.106, 0.045], 0x884c39, "plaster", 0.003);
+  b.box([0.042, 0.057, -0.01], [0.018, 0.061, 0.026], 0x8d4d3c, "wood");
+  b.box([0.042, 0.089, -0.01], [0.026, 0.011, 0.03], 0x9b6656, "wood");
+  for (const i of [-1, 1]) {
+    const roof = b.sub([0.039 * i, 0.052, 0], [0, 0, -i * 0.66]);
+    roof.box([0, 0, 0], [0.105, 0.011, 0.071], linen, "bark");
+    roof.box([0, 0.001, 0.034], [0.11, 0.01, 0.007], linen, "wood");
+    for (let k = -2; k <= 2; k++) roof.box([k * 0.02, 0.007, 0], [0.019, 0.003, 0.074], 0x895548, "plank", 0);
+    b.box([0.042 * i, -0.011, 0.024], [0.024, 0.031, 0.002], 0xffffff, glass, 0);
+    b.box([0.042 * i, -0.011, 0.026], [0.003, 0.038, 0.003], tar, "paint", 0);
+    for (const y of [-0.027, -0.011, 0.005]) b.box([0.042 * i, y, 0.026], [0.028, 0.003, 0.004], tar, "paint", 0);
+    b.box([0.061 * i, -0.01, 0.024], [0.007, 0.1, 0.007], 0x8e654c);
+  }
+  b.box([0, -0.029, 0.024], [0.035, 0.067, 0.005], 0x38241b, "paint");
+  b.box([0, -0.03, 0.027], [0.027, 0.06, 0.004], 0x466458, "paint");
+  b.knob([0.009, -0.031, 0.031], 0.0027, brass);
+  b.disc([0, 0.03, 0.021], 0.014, 0.007, tar, "paint", [HALF], 12);
+  b.ring([0, 0.03, 0.026], 0.0121, 0.0023, brass);
+  b.box([0, -0.064, 0.004], [0.16, 0.012, 0.065], linen, "wood");
+}
+
+function foundry(b) {
+  const light = warm();
+  b.disc([0, 0.004, -0.011], 0.075, 0.008, 0x33241b, "metal", [HALF], 12);
+  b.ring([0, 0.004, -0.005], 0.069, 0.0032, bronze, "metal", [], 24);
+  const sun = b.sub([0, 0.009, 0.004]);
+  for (let i = 0; i < 18; i++) {
+    const a = i * TURN / 18, r = i % 2 ? 0.069 : 0.056;
+    sun.rod([Math.sin(a) * 0.033, Math.cos(a) * 0.033, 0],
+      [Math.sin(a) * r, Math.cos(a) * r, -0.001], 0.006, running, "metal", 0.0004, 5);
+  }
+  sun.disc([0, 0, 0.004], 0.036, 0.006, 0xffffff, light, [HALF], 28);
+  sun.ring([0, 0, 0.008], 0.034, 0.0035, running, "metal");
+  // Teeth on the mould interrupt the disk. A drop caught below it.
+  for (const sign of [-1, 1]) {
+    b.box([sign * 0.032, -0.024, 0.018], [0.056, 0.021, 0.014], 0x413435, "metal", 0.001, [0, 0, 0.27 * sign]);
+    b.box([sign * 0.05, -0.044, 0.015], [0.011, 0.051, 0.016], iron, "metal");
+    b.knob([sign * 0.05, -0.019, 0.026], 0.0031, brass);
+  }
+  b.rod([0, -0.018, 0.014], [0, -0.042, 0.017], 0.0043, 0xffffff, light, 0.0013);
+  b.knob([0, -0.052, 0.017], [0.004, 0.0055, 0.004], 0xffffff, light);
+  b.box([0, -0.067, 0.012], [0.143, 0.012, 0.053], bronze, "metal");
+}
+
+export function routeTable(shop, source) {
+  const b = shop.sub([0.79, 0, 3.486]);
+  for (const x of [-0.385, 0.385]) for (const z of [-0.148, 0.075]) {
+    b.box([x, 0.033, z], [0.048, 0.066, 0.042], 0xe4c8a5);
+    b.box([x, 0.007, z], [0.055, 0.014, 0.049], bronze, "metal");
+  }
+  b.box([0, 0.035, -0.026], [0.833, 0.058, 0.211], 0xcaac8e, "bark", 0.004);
+  for (let i = 0; i < 3; i++) b.box([0, 0.068, -0.105 + 0.085 * i], [0.86, 0.016, 0.084], linen, "wood");
+  b.box([0, 0.05, 0.095], [0.845, 0.023, 0.009], 0xdeb499, "wood");
+  b.box([0, 0.223, -0.091], [0.813, 0.302, 0.021], 0xd8b697, "bark", 0.005, [-0.116]);
+  const chart = b.sub([0, 0.225, -0.075], [-0.116]);
+  chart.panel([0, 0, 0.002], [0.757, 0.285], atlas());
+  for (const x of [-0.358, 0.36]) for (const y of [-0.116, 0.124]) chart.knob([x, y, 0.005], 0.005, brass);
+  chart.wire([[-0.358, 0.124, 0.005], [-0.247, 0.084, 0.012], [-0.111, 0.073, 0.019],
+    [0, 0.106, 0.01], [0.132, 0.049, 0.025], [0.251, 0.083, 0.012], [0.36, 0.124, 0.005]], 0.0017, cord);
+  for (const [x, y] of [[-0.247, 0.084], [0, 0.106], [0.251, 0.083]]) {
+    chart.rod([x, y, 0], [x, y, 0.021], 0.0018, bronze);
+    chart.knob([x, y, 0.025], 0.0065, 0xa52b20, "paint");
+  }
+  const markers = [];
+  for (const [id, x, tilt, build] of [["cellar", -0.245, 0.044, port], ["house", 0, -0.011, house], ["attic", 0.245, -0.041, foundry]]) {
+    const stand = b.sub([x, 0.077, 0.008], [0, -x * 0.43, tilt]);
+    stand.box([0, 0.009, 0], [0.182, 0.02, 0.087], 0xe2c299);
+    stand.box([0, 0.037, -0.013], [0.095, 0.046, 0.033], 0xb59069, "plank");
+    build(stand.sub([0, 0.114, 0.002], [-0.063]));
+    const label = stand.sub([0, 0.022, 0.051], [-0.18]);
+    label.box([0, 0, -0.003], [0.211, 0.041, 0.007], 0x765435, "metal");
+    label.panel([0, 0, 0.001], [0.211, 0.041], tag(id));
+    for (const x of [-0.093, 0.093]) label.knob([x, 0, 0.002], 0.003, iron);
+    const lock = new T.Mesh(new T.BoxGeometry(0.003, 0.013, 0.006), new T.MeshStandardMaterial({ color: bronze }));
+    lock.scale.x = 16;
+    stand.add(lock, [0, 0.043, 0.036], [0, 0, 0.052]);
+    const pins = [0xd84128, 0x86b9ab].map((color, i) => {
+      const pin = new T.Mesh(new T.SphereGeometry(0.0074, 12, 7),
+        new T.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.47 }));
+      stand.add(pin, [(i - 0.5) * 0.029, 0.044, 0.043]);
+      return pin;
+    });
+    const gleam = new T.Mesh(new T.OctahedronGeometry(0.004), new T.MeshBasicMaterial({ color: 0xffc979 }));
+    label.add(gleam, [0, -0.024, 0.004]);
+    markers.push({ id, pins, gleam, lock });
+  }
+  spool(b, [0.366, 0.077, 0.025], 0.023, 0.062, cord, [0, 0, -0.08]);
+  b.wire([[0.37, 0.114, 0.046], [0.388, 0.079, 0.066], [0.359, 0.075, 0.099],
+    [0.345, 0.022, 0.124], [0.317, 0.003, 0.119], [0.285, 0.002, 0.168]], 0.0011, cord);
+  button(b, [-0.125, 0.078, 0.079], 0.016, 0xb57647);
+  coin(b, [0.143, 0.078, 0.075], -0.4);
+  // Splinter of charcoal bound in brass on the edge of the table.
+  b.rod([-0.201, 0.081, 0.088], [-0.135, 0.081, 0.097], 0.0045, tar, "paint", 0.002);
+  b.rod([-0.188, 0.081, 0.09], [-0.177, 0.081, 0.091], 0.0046, brass);
+  return (clock) => {
+    const { routes, focus, votes } = source();
+    for (const { id, pins, gleam, lock } of markers) {
+      lock.visible = !routes.includes(id);
+      gleam.visible = focus === id;
+      gleam.position.y = -0.002 + 0.0015 * Math.sin(clock * 3.1);
+      pins[0].visible = votes.a === id;
+      pins[1].visible = votes.b === id;
+    }
+  };
+}

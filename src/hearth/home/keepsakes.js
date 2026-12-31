@@ -1,0 +1,190 @@
+import * as T from "three";
+import { MEMORY_SECONDS } from "../wire.js";
+import { workshop, HALF, PI, TURN, brass, bronze, iron, silver, cord, linen, tar } from "./workshop.js";
+import { button, coin, find, key, spool } from "./pieces.js";
+import { paper, shore } from "./prints.js";
+
+function buyer(shop, coat) {
+  const b = shop.sub([1.69, 0, 3.878], [0, -HALF]);
+  const c = b.sub([0, 0.211, 0.077]);
+  c.box([0, 0, -0.031], [0.327, 0.328, 0.053], 0x79513b, "wood", 0.008);
+  c.box([0, -0.022, -0.005], [0.266, 0.287, 0.019], bronze, "metal", 0.01);
+  c.disc([0, 0, 0.011], 0.118, 0.016, brass, "metal", [HALF], 40);
+  c.disc([0, 0, 0.021], 0.095, 0.006, 0x21120d, "metal", [HALF], 40);
+  c.ring([0, 0, 0.022], 0.119, 0.007, bronze, "metal", [], 40);
+  c.ring([0, 0, 0.029], 0.099, 0.005, 0xe0af60, "metal", [], 40);
+  for (let i = 0; i < 14; i++) {
+    const a = TURN * i / 14;
+    c.knob([0.109 * Math.sin(a), 0.109 * Math.cos(a), 0.023], [0.0037, 0.0037, 0.0027], iron);
+  }
+  // A grille sunk behind the slot. Just enough light for an unexpected tooth.
+  const coals = new T.MeshBasicMaterial({ color: 0xbd481e });
+  for (let i = -4; i < 5; i++) {
+    const h = Math.sqrt(0.089 ** 2 - (i * 0.019) ** 2);
+    c.rod([i * 0.019, -h, 0.026], [i * 0.019, h, 0.026], 0.0021, 0x462e1d);
+    c.rod([i * 0.019 + 0.006, -h * 0.81, 0.025], [i * 0.019 + 0.006, h * 0.81, 0.025], 0.0007, 0xffffff, coals, 0.00065, 5);
+  }
+  const copy = workshop(coat, 93);
+  key(copy);
+  copy.wire([[-0.029, 0, 0.011], [-0.021, 0.012, 0.012], [-0.028, 0.013, 0.009], [-0.043, 0.009, -0.026]], 0.0014, cord);
+  const echo = c.add(copy.assemble("the wrong side"), [0.002, 0.032, 0.03], [HALF, 0, -0.2]);
+  c.box([0, -0.027, 0.047], [0.184, 0.06, 0.013], 0xb98743, "metal", 0.006);
+  c.box([0, -0.02, 0.054], [0.144, 0.012, 0.003], tar, "metal");
+  c.box([0, -0.012, 0.058], [0.155, 0.005, 0.009], 0xd29c53, "metal");
+  c.ring([0, 0.137, 0.01], 0.0188, 0.0029, brass, "metal", [], 23);
+  c.rod([-0.011, 0.137, 0.01], [0.008, 0.147, 0.01], 0.0031, brass);
+  c.rod([-0.011, 0.137, 0.01], [0.008, 0.127, 0.01], 0.0031, brass);
+  b.box([0, 0.09, 0.116], [0.354, 0.02, 0.157], 0xe1bb8a);
+  for (const sign of [-1, 1]) {
+    b.box([sign * 0.155, 0.063, 0.095], [0.024, 0.086, 0.13], 0xb7936d, "plank", 0.003);
+    b.rod([sign * 0.101, 0.103, 0.096], [sign * 0.101, 0.103, 0.181], 0.003, bronze);
+  }
+  b.box([0, 0.103, 0.147], [0.208, 0.005, 0.078], 0xc29960, "metal");
+  for (let i = 0; i < 4; i++) coin(b, [-0.077 + 0.011 * i, 0.107 + 0.0018 * i, 0.142 + Math.sin(i * 2.4) * 0.011], i * 0.13);
+  b.wire([[0.151, 0.145, 0.106], [0.161, 0.126, 0.161], [0.138, 0.106, 0.189], [0.132, 0.057, 0.212]], 0.002, cord);
+  const record = workshop(coat, 56);
+  record.box([0, 0.002, 0], [0.055, 0.003, 0.073], linen, "plaster", 0.001);
+  record.disc([0.012, 0.004, 0.02], 0.009, 0.001, cord, "paint", [], 8);
+  for (let i = 0; i < 5; i++) record.box([-0.004, 0.0038, -0.024 + i * 0.007], [0.032 - 0.007 * Math.cos(i), 0.0004, 0.0014], tar, "paint", 0);
+  const stub = b.add(record.assemble("last receipt"), [0.04, 0.106, 0.151], [0.04, -0.21]);
+  return (model) => {
+    echo.visible = model.home.soldIds.includes("brass_key");
+    stub.visible = model.profile.sales > 0;
+  };
+}
+
+function drawer(shop, coat) {
+  const b = shop.sub([1.69, 0, 4.217], [0, -HALF]);
+  b.box([0, 0.057, 0.198], [0.325, 0.111, 0.13], 0xc39269, "plank", 0.005);
+  b.box([0, 0.113, 0.177], [0.348, 0.017, 0.306], 0xf6ce99, "wood", 0.004);
+  for (const x of [-0.086, 0.073]) {
+    const d = b.sub([x, 0.062, 0.267 + 0.03 * Math.sign(x)]);
+    d.box([0, 0.008, 0], [0.148, 0.056, 0.062], 0xcb975d);
+    d.box([0, 0, 0.028], [0.15, 0.078, 0.016], linen, "wood");
+    d.box([0, 0.011, 0.038], [0.053, 0.026, 0.005], bronze, "metal");
+    d.knob([0, 0.008, 0.048], 0.0078, brass);
+    d.ring([0, -0.006, 0.05], 0.016, 0.0023, brass, "metal", [-0.17]);
+  }
+  b.box([0, 0.276, 0.049], [0.358, 0.338, 0.036], 0xb5855a, "bark");
+  for (const y of [0.179, 0.26, 0.349]) {
+    b.box([0, y, 0.118], [0.346, 0.011, 0.123], linen);
+    for (const x of [-0.154, 0.154]) b.box([x, y - 0.029, 0.118], [0.008, 0.068, 0.105], 0xac7c4d, "plank");
+  }
+  spool(b, [-0.087, 0.123, 0.248], 0.024, 0.064, 0x485c60);
+  button(b, [-0.025, 0.122, 0.275], 0.017, 0xc48c46);
+  button(b, [-0.003, 0.122, 0.254], 0.012, 0x994c39);
+  b.wire([[-0.087, 0.144, 0.27], [-0.05, 0.124, 0.269], [-0.021, 0.126, 0.306], [0.001, 0.123, 0.306]], 0.0013, 0x485c60);
+  const display = [["red_thread", -0.09, 0.186], ["wax", 0.045, 0.186], ["brass_key", -0.073, 0.267],
+    ["mirror_shard", 0.059, 0.267], ["silver_spoon", -0.052, 0.356], ["copper_wire", 0.089, 0.356]];
+  const spoils = display.map(([id, x, y], i) => {
+    const item = workshop(coat, 47 + i);
+    find(item, id);
+    const laid = id === "brass_key" || id === "silver_spoon" || id === "mirror_shard";
+    const mesh = b.add(item.assemble(id), [x, y + (laid ? 0.024 : 0), 0.142], [laid ? 0.83 : 0, 0.1, i % 2 ? 0.08 : -0.06]);
+    return { mesh, id };
+  });
+  return ({ profile }) => {
+    const stock = [...profile.stock.drawer, ...profile.stock.lining];
+    for (const { mesh, id } of spoils) mesh.visible = stock.some((s) => s?.itemId === id);
+  };
+}
+
+function history(shop, coat) {
+  const b = shop.sub([1.274, 0, 4.75], [0, PI]);
+  b.box([0, 0.062, 0.118], [0.444, 0.124, 0.205], 0x976347, "plank", 0.005);
+  b.box([0, 0.132, 0.121], [0.473, 0.018, 0.211], 0xd5a879);
+  b.box([0, 0.257, 0.051], [0.391, 0.226, 0.018], 0xe7bd86, "wood", 0.006);
+  b.box([0, 0.26, 0.065], [0.351, 0.175, 0.011], 0x403a33, "paint");
+  // Three carved counts, in the same order as the pins on the chart.
+  const tallies = [];
+  for (const [row, id, ink] of [[0, "cellar", 0x9ababd], [1, "house", 0xd5a774], [2, "attic", 0xe6bd73]]) {
+    const y = 0.31 - row * 0.05;
+    b.ring([-0.144, y, 0.074], 0.011, 0.002, ink);
+    if (row === 0) b.rod([-0.144, y - 0.008, 0.074], [-0.144, y + 0.009, 0.074], 0.002, ink);
+    else if (row === 1) b.rod([-0.151, y, 0.074], [-0.136, y, 0.074], 0.002, ink);
+    else b.knob([-0.144, y, 0.074], 0.004, ink);
+    for (let k = 0; k < 15; k++) {
+      const set = -0.113 + Math.floor(k / 5) * 0.089;
+      const x = set + (k % 5) * 0.015;
+      const mark = workshop(coat, k);
+      mark.rod([k % 5 === 4 ? set - 0.003 : x, -0.012, 0], [x + 0.002, 0.011, 0], 0.0017, ink, "paint", 0.001, 4);
+      tallies.push({ id, k, mesh: b.add(mark.assemble("scored chalk"), [0, y, 0.072]) });
+    }
+  }
+  const plate = b.sub([0.07, 0.146, 0.162]);
+  plate.disc([0, 0, 0], 0.048, 0.007, iron, "metal", [], 25, 0.06);
+  plate.ring([0, 0.006, 0], 0.06, 0.0028, brass, "metal", [HALF]);
+  const bread = workshop(coat, 943);
+  for (let k = 0; k < 12; k++) {
+    const a = k * 2.39;
+    bread.knob([0.035 * Math.sin(a), 0.008 + 0.001 * k, 0.031 * Math.cos(a)], [0.012, 0.008, 0.01], linen, "plaster", [], 7);
+  }
+  const supper = plate.add(bread.assemble("supper"));
+  const treasure = workshop(coat, 836);
+  for (let i = 0; i < 11; i++) coin(treasure, [0.004 * Math.sin(i), 0.002 * i + 0.001, 0.002 * Math.cos(i)], i);
+  const hoard = b.add(treasure.assemble("stamped coins"), [-0.11, 0.142, 0.169]);
+  return ({ home, profile }) => {
+    for (const { id, k, mesh } of tallies) mesh.visible = home.wins[id] + (id === "house" ? home.earlier.nights : 0) > k;
+    supper.visible = !!(home.meals || home.earlier.safe);
+    hoard.visible = !!profile.coins;
+    hoard.scale.y = 0.1 + Math.min(1.7, profile.coins / 11);
+  };
+}
+
+function drawing(shop) {
+  const b = shop.sub([0.792, 0, 4.75], [0, PI]);
+  const wall = b.sub([0, 0.3, 0.065], [0, 0, 0.023]);
+  wall.box([0, 0, -0.008], [0.443, 0.238, 0.019], 0xbf9469, "plank", 0.003);
+  wall.panel([0, 0, 0.003], [0.418, 0.212], paper(shore(true), 0.05));
+  for (const sign of [-1, 1]) {
+    wall.rod([-0.222, sign * 0.107, 0.009], [0.224, sign * 0.11, 0.01], 0.0076, 0xcfab78, "bark", 0.0065, 8);
+    wall.rod([0.21 * sign, -0.118, 0.01], [0.21 * sign, 0.12, 0.009], 0.007, 0xbc895c, "wood", 0.0066);
+    wall.knob([0.198 * sign, 0.096, 0.009], 0.005, brass);
+  }
+  const light = new T.MeshBasicMaterial({ map: shore(false), transparent: true, depthWrite: false, opacity: 0 });
+  const sea = wall.panel([0, 0, 0.004], [0.418, 0.212], light);
+  sea.renderOrder = 4;
+  // Pocket watch, stripped of its movement. Nothing starts until the player
+  // seats the two pieces. The shutter can be operated again at any time.
+  b.box([0, 0.03, 0.188], [0.332, 0.059, 0.304], 0xd1aa77, "plank", 0.008);
+  b.box([0, 0.06, 0.188], [0.353, 0.009, 0.319], linen, "wood");
+  const lens = b.sub([0, 0.133, 0.25], [-0.29]);
+  lens.disc([0, 0, 0], 0.069, 0.027, bronze, "metal", [HALF], 42);
+  lens.disc([0, 0, 0.014], 0.061, 0.003, 0x31332e, "metal", [HALF], 38);
+  lens.ring([0, 0, 0.016], 0.065, 0.0052, brass, "metal", [], 43);
+  lens.ring([0, 0, 0.017], 0.044, 0.0035, tar, "metal", [], 37);
+  lens.ring([0, 0, 0.017], 0.017, 0.0028, bronze);
+  lens.ring([0, 0.079, 0], 0.011, 0.0027, brass);
+  for (let i = 0; i < 36; i++) {
+    const a = i * TURN / 36, h = i % 3 ? 0.055 : 0.05;
+    lens.rod([Math.cos(a) * h, Math.sin(a) * h, 0.016], [Math.cos(a) * 0.058, Math.sin(a) * 0.058, 0.016], 0.0007, brass, "metal", 0.0009, 4);
+  }
+  const glass = (color) => new T.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.46, roughness: 0.24, metalness: 0.27 });
+  const ring = new T.Mesh(new T.TorusGeometry(0.044, 0.004, 8, 42), glass(0x44aaaf));
+  const sun = new T.Mesh(new T.IcosahedronGeometry(0.016, 1), glass(0xffae37));
+  lens.add(ring); lens.add(sun);
+  const glow = new T.MeshBasicMaterial({ color: 0xffbd75, opacity: 0, blending: T.AdditiveBlending, transparent: true, depthWrite: false });
+  const beam = new T.Mesh(new T.CylinderGeometry(0.007, 0.21, 0.239, 35, 1, true), glow);
+  beam.scale.z = 0.51;
+  b.add(beam, [0, 0.217, 0.157], [PI - 0.816]);
+  const objects = [["tide_ring", ring, -0.116], ["sun_crumb", sun, 0.117]];
+  return ({ home, projection }) => {
+    const intensity = Math.min(1, Math.max(0, projection / 1.45), Math.max(0, MEMORY_SECONDS - projection) * 1.35);
+    for (const [id, item, x] of objects) {
+      item.visible = home.clues.includes(id);
+      const fitted = home.seated.includes(id);
+      item.position.set(fitted ? 0 : x, fitted ? 0 : -0.044, fitted ? 0.021 : 0.031);
+      item.rotation.x = fitted ? 0 : -1.16;
+      item.material.emissiveIntensity = 0.25 + 1.58 * intensity;
+    }
+    sea.visible = beam.visible = intensity > 0.005;
+    light.opacity = Math.pow(intensity, 0.8);
+    light.color.setScalar(1.2 + 0.093 * Math.sin(projection * 3));
+    glow.opacity = 0.031 * intensity;
+  };
+}
+
+export function keepsakes(shop, coat) {
+  const parts = [buyer(shop, coat), drawer(shop, coat), history(shop, coat), drawing(shop)];
+  return (model) => { for (const part of parts) part(model); };
+}

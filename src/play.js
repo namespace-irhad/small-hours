@@ -18,6 +18,7 @@ import { createCoal } from "./coal.js";
 import { SHINE, createStash, loadThings } from "./stash.js";
 import files from "./house/files.js";
 import "./house/lamps.js";
+import { createHearth } from "./hearth/index.js";
 import { createTitle } from "./title/title.js";
 import { JAR, createNight, tonight } from "./night/night.js";
 
@@ -297,14 +298,14 @@ export async function run({ loadRoom, loadFire, loadMonster, loadWalker, loadGoo
     if (input.toss) known.toss++;
     if (night.under && input.z) known.push += dt;
     if (game.mode === "over" && input.take) known.again += 0.5;
-    if (!game.update(dt, wish)) (input.take = input.toss = input.drop = false), (input.use = 0);
+    if (!(state.hearth?.tick(dt, wish) ?? game.update(dt, wish))) (input.take = input.toss = input.drop = false), (input.use = 0);
   }
   // Everything but the picture. A test can let time go by with it alone.
   function live(dt) {
     clock += dt;
     if (title && !title.stopped) think(dt);
     else game.events.length = 0;
-    night.think(dt);
+    if (state.hearth?.record !== false) night.think(dt);
     monster.update(dt, game.monster);
     state.power = walks(dt);
     look(dt);
@@ -366,7 +367,9 @@ export async function run({ loadRoom, loadFire, loadMonster, loadWalker, loadGoo
     coal.update(dt, { filled: p.purse.filled, count: p.purse.fresh, open: sackOpen, refused: p.purse.refused >= 0, away: !started || game.mode !== "play" || title?.mode !== "play" });
     hint();
     renderer.info.reset();
+    state.hearth?.before(clock);
     picture.render(clock + (title?.still ?? 0));
+    state.hearth?.after();
   }
   Object.assign(state, { step, live });
   walker.place(game.walker);
@@ -381,7 +384,14 @@ export async function run({ loadRoom, loadFire, loadMonster, loadWalker, loadGoo
   house.carry(goods.drops[0], "honey-drop", [0, -9, 0]);
   const drop = { position: null, userData: { lit: goods.drops[0].userData.lit } };
   delete goods.drops[0].userData.lit;
-  title = state.title = await createTitle({ house, room, camera, scene, canvas, input, sound, picture, game, thief, last: () => (night.record.nights > 0 ? night.record.last : null), begin: (how) => { const l = night.record.last; how === "last" ? game.begin(l.seed, l.change) : game.begin((Math.random() * 1e9) | 0); } });
+  title = state.title = await createTitle({ house, room, camera, scene, canvas, input, sound, picture, game, thief, last: () => (night.record.nights > 0 ? night.record.last : null), begin: (how) => {
+    state.hearth?.reset();
+    const l = night.record.last;
+    how === "last" ? game.begin(l.seed, l.change) : game.begin((Math.random() * 1e9) | 0);
+  } });
+  if (!ask.has("classic") && !ask.has("adventure")) {
+    state.hearth = createHearth(state, ask, () => { keys.clear(); sackOpen = false; used = true; });
+  }
   title.lie();
   await picture.prepare();
   step(1 / 60);
