@@ -1,0 +1,62 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { THIEF } from "../../src/layout.js";
+import { FLOOR, FURNITURE, STATIONS, focus, renderBody, spawn, walkDen } from "../../src/hearth/den.js";
+import { IDLE, controls, wish } from "../../src/hearth/input.js";
+
+test("both starts face the House. Every station can be approached, sighted and left", () => {
+  for (const key of ["a", "b"]) assert.equal(focus(spawn(key)), "house");
+  for (const [id, [x, y, z]] of Object.entries(STATIONS)) {
+    const p = spawn(), input = { ...IDLE, z: -1 };
+    let chosen;
+    for (let i = 0; i < 700; i++) {
+      input.yaw = Math.atan2(p.x - x, p.z - z);
+      input.pitch = Math.atan2(y - THIEF.eye, Math.hypot(p.x - x, p.z - z));
+      walkDen(p, 1 / 120, input);
+      chosen = focus(p);
+      if (chosen === id) break;
+    }
+    assert.equal(chosen, id);
+    const body = { player: {}, body: {} };
+    renderBody(body, p);
+    assert.equal(body.player.x, p.x);
+    assert.equal(body.player.speed, p.speed);
+    assert.equal(body.body.low, p.low);
+  }
+});
+
+test("the drawer floor and furniture hold at low render rates and feel consistent on diagonals", () => {
+  for (let angle = 0; angle < 2 * Math.PI; angle += 0.1) {
+    const p = spawn(), input = { ...IDLE, z: -1, x: 1, yaw: angle, run: true, low: angle > Math.PI };
+    for (let i = 0; i < 64; i++) {
+      walkDen(p, 0.1, input);
+      assert.ok(p.x >= FLOOR.left + THIEF.radius && p.x <= FLOOR.right - THIEF.radius);
+      assert.ok(p.z >= FLOOR.front + THIEF.radius && p.z <= FLOOR.back - THIEF.radius);
+      assert.ok(p.speed <= 0.62 + 1e-12);
+      for (const [l, r, f, b] of Object.values(FURNITURE)) {
+        assert.ok(p.x <= l - THIEF.radius || p.x >= r + THIEF.radius || p.z <= f - THIEF.radius || p.z >= b + THIEF.radius);
+      }
+    }
+  }
+});
+
+test("invalid input is clamped. One-off edges survive into only one ordered tick", () => {
+  assert.deepEqual(wish({ x: Infinity, z: NaN, yaw: "8", take: 7, over: 999, use: true }), IDLE);
+  assert.equal(wish({ x: 500 }).x, 1);
+  const keys = controls();
+  assert.equal(keys.receive(1, { x: 1, take: true, use: 1, look: true }, 1), true);
+  assert.equal(keys.receive(2, { x: -1, look: true, yaw: 0.3 }, 1.015), true);
+  assert.equal(keys.receive(1, { x: 1, drop: true }, 1.02), false);
+  assert.equal(keys.receive(2, null, 1.03), false);
+  const one = keys.read(1.04), two = keys.read(1.05), idle = keys.read(1.6);
+  assert.equal(one.take, true);
+  assert.equal(one.drop, false);
+  assert.equal(one.use, 1);
+  assert.equal(two.take, false);
+  assert.equal(two.use, 0);
+  assert.equal(two.x, -1);
+  assert.equal(two.look, true);
+  assert.equal(idle.x, 0);
+  assert.equal(idle.look, false);
+  assert.equal(idle.yaw, one.yaw);
+});

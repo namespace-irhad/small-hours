@@ -1,0 +1,220 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { CHANGES, createGame } from "../../src/rules.js";
+import { atHome, atWick, houseFinds, houseReceipt, nearFind, packFinds, stepThief, traveller } from "../../src/hearth/house-run.js";
+import { arrive, releaseBody, reserved, stepPair } from "../../src/hearth/pair.js";
+
+const idle = { x: 0, z: 0, yaw: 0, pitch: 0 };
+function thief(id = "a", kit = [], change = 0, seed = 17) {
+  const ticket = { token: "heist", id: "house", actorId: id, seed, progression: { equippedIds: kit } };
+  return traveller(ticket, createGame(seed, change));
+}
+const position = (a, x, y, z) => Object.assign(a.game.player, { x, y, z });
+const pair = (a, b, finds, frames, x = {}, y = {}) => {
+  for (let i = 0; i < frames; i++) stepPair(a, b, finds, 1 / 120, { ...idle, ...x }, { ...idle, ...y });
+};
+
+test("all six Blood variants allow a physical trip out through the kitchen hole, a find and a wick return", () => {
+  for (let variant = 0; variant < CHANGES; variant++) {
+    const actor = thief("a", [], variant), { game } = actor, finds = houseFinds(17);
+    const walk = (n, x, z, extra) => {
+      for (let i = 0; i < n; i++) stepThief(actor, finds, 1 / 60, { ...idle, x, z, ...extra });
+    };
+    assert.ok(atHome(game.player));
+    walk(125, 0, -1);
+    walk(228, 1, 0);
+    walk(208, 0, -1);
+    walk(20, 0, 0);
+    assert.equal(nearFind(game, finds, 0).itemId, "wax");
+    walk(1, 0, 0, { take: true });
+    walk(203, 0, 1);
+    walk(230, -1, 0);
+    walk(104, 0, 1);
+    walk(27, 0, 0);
+    assert.ok(atWick(game.player, 0.55));
+    walk(64, 0, 0, { yaw: 0.55, hold: true });
+    assert.equal(game.mode, "over");
+    assert.equal(game.night.how, "slept");
+    assert.ok(game.body.hasSack);
+    assert.deepEqual(houseReceipt(actor, "home", 0).goods, ["wax"]);
+  }
+});
+
+test("fittings use the native footfall and line rules without awarding a cork or a thread", () => {
+  function check(kit) {
+    const actor = thief("a", kit), { game: g } = actor, steps = [];
+    position(actor, -0.6, 0, 0.12);
+    g.remember(["needle", "match"], ["needle", "match"]);
+    const memory = g.memory();
+    for (let i = 0; i < 630; i++) {
+      stepThief(actor, [], 1 / 120, { ...idle, x: -1 });
+      for (const e of g.events) if (e.type === "step") steps.push(e.loud);
+    }
+    assert.deepEqual(g.memory(), memory);
+    return { g, steps, actor };
+  }
+  const bare = check([]), soft = check(["felt_wraps"]), line = check(["spool"]);
+  assert.ok(bare.steps.length);
+  assert.equal(soft.steps[0], bare.steps[0] / 2);
+  assert.equal(bare.g.player.y, 0);
+  assert.equal(line.g.player.y, 0.82);
+  Object.assign(line.g.player, { x: 0.71, y: 0, z: 2.58 });
+  for (let i = 0; i < 100; i++) stepThief(line.actor, [], 1 / 120, { ...idle, yaw: 0.9, hold: true });
+  assert.equal(line.g.night.how, "slept");
+  assert.equal(line.g.memory().precious.includes("thread"), false);
+});
+
+test("two simultaneous hands can claim a trade find only once, with personal false bottom and loss", () => {
+  const a = thief("a", ["false_bottom"]), b = thief("b"), finds = houseFinds(17);
+  for (const actor of [a, b]) position(actor, 1.34, 0, 1.62);
+  pair(a, b, finds, 1, { take: true }, { take: true });
+  assert.equal(a.picks.length, 1);
+  assert.equal(b.picks.length, 0);
+  assert.deepEqual(houseReceipt(a, "caught", 0).goods, ["wax"]);
+  assert.deepEqual(houseReceipt(b, "home", 0).goods, []);
+  assert.deepEqual(houseReceipt(a, "dawn", 0).goods, []);
+  assert.deepEqual(houseReceipt(a, "retreat", 0).goods, []);
+  a.game.body.hasSack = false;
+  Object.assign(a.game.body.sack, { x: 1.37, z: 1.65 });
+  assert.deepEqual(houseReceipt(a, "home", 0).goods, []);
+  assert.equal(packFinds(Array(4).fill({ itemId: "silver_spoon" })), null);
+});
+
+test("the original crust is reserved at reach, held in one sack, then committed to one shared supper", () => {
+  const a = thief("a"), b = thief("b"), finds = houseFinds(17);
+  for (const actor of [a, b]) position(actor, -1.3, 0.82, 0.5);
+  pair(a, b, finds, 1, { take: true }, { take: true });
+  assert.deepEqual([...reserved(a.game)], [0]);
+  assert.deepEqual([...reserved(b.game)], []);
+  pair(a, b, finds, 220);
+  assert.deepEqual(a.game.player.bag.map((it) => it.name), ["crust"]);
+  assert.deepEqual(b.game.player.bag, []);
+  assert.equal(b.game.items[0].bagged, true);
+  position(a, 0.76, 0, 2.62);
+  pair(a, b, finds, 1);
+  assert.deepEqual(a.game.stash, ["crust"]);
+  assert.deepEqual(b.game.stash, ["crust"]);
+  assert.equal(a.game.night.safe, 1);
+  assert.equal(b.game.night.safe, 1);
+  pair(a, b, finds, 60, {}, { take: true });
+  assert.equal(b.game.player.bagged, 0);
+  assert.equal(b.game.night.trips, 1);
+});
+
+test("a simultaneous two-carrier deposit serializes the cloth order", () => {
+  const a = thief("a"), b = thief("b");
+  for (const actor of [a, b]) {
+    actor.game.night.orders[0].one = 0;
+    actor.game.night.orders[0].two = 1;
+  }
+  a.game.player.bag = [a.game.items[0]];
+  b.game.player.bag = [b.game.items[1]];
+  pair(a, b, [], 1);
+  for (const { game: g } of [a, b]) {
+    assert.equal(g.night.trips, 2);
+    assert.deepEqual(g.stash, ["crust", "crust2"]);
+    // He eats the first crust before the second delivery, just as in solo.
+    assert.equal(g.night.safe, 2);
+    assert.equal(g.night.orders[0].done, false);
+    assert.equal(g.night.eaten, 3);
+  }
+});
+
+test("both clocks, listeners and effects agree when the second thief runs over bones", () => {
+  const a = thief("a"), b = thief("b");
+  position(b, 0.54, 0, 1.18);
+  let loud = false;
+  for (let i = 0; i < 180; i++) {
+    pair(a, b, [], 1, {}, { x: i < 75 ? 1 : -1, run: true });
+    loud ||= b.game.events.some((e) => e.type === "step" && e.surface === "bones");
+    for (const field of ["arousal", "wake", "state", "notice"]) assert.equal(a.game.monster[field], b.game.monster[field]);
+    for (const field of ["mood", "alert", "unease", "x", "z"]) assert.equal(a.game.walker[field], b.game.walker[field]);
+    assert.equal(a.game.night.clock, b.game.night.clock);
+  }
+  assert.ok(loud);
+  assert.ok(a.game.monster.arousal > 0 || a.game.monster.state !== "sleep");
+  assert.ok(Math.abs(b.game.night.clock - 1.5) < 1e-9);
+});
+
+test("the wick waits for the other body, and a late arrival inherits the same world", () => {
+  const a = thief("a"), b = thief("b");
+  position(b, 1.34, 0, 1.75);
+  const wick = { hold: true, yaw: 0.55 };
+  pair(a, b, [], 122, wick);
+  assert.equal(a.game.night.how, null);
+  assert.equal(a.game.night.pinch, 0);
+  const newcomer = thief("c");
+  arrive(a.game, newcomer.game);
+  assert.equal(newcomer.game.night.clock, a.game.night.clock);
+  assert.equal(newcomer.game.walker.x, a.game.walker.x);
+  assert.notEqual(newcomer.game.player.x, a.game.player.x);
+  position(b, 0.84, 0, 2.62);
+  pair(a, b, [], 98, wick);
+  assert.equal(a.game.night.how, "slept");
+});
+
+test("the lining changes real movement weight without feeding rendered interpolation back into Blood", () => {
+  const bare = thief(), laden = thief();
+  for (const actor of [bare, laden]) {
+    position(actor, 0.5, 0, 1.36);
+    actor.game.smooth = true;
+    actor.game.player.bag = [actor.game.items[0]];
+  }
+  laden.carried = 24;
+  const dt = [1 / 60, 1 / 144, 1 / 120, 1 / 45, 1 / 30];
+  for (let i = 0; i < 40; i++) for (const actor of [bare, laden]) {
+    stepThief(actor, [], dt[i % dt.length], { ...idle, x: 1 });
+  }
+  assert.ok(laden.game.player.x < bare.game.player.x);
+  for (const actor of [bare, laden]) assert.equal(actor.game.player.load, 0.06);
+});
+
+test("a grab belongs to one body. The other thief gets a first chance too", () => {
+  const a = thief("a"), b = thief("b");
+  for (const actor of [a, b]) {
+    position(actor, 1.35, 0, 1.2);
+    actor.game.walker.grabbed = true;
+  }
+  pair(a, b, [], 365);
+  assert.equal(a.game.mode, "jar");
+  assert.equal(a.game.night.grabs, 1);
+  assert.equal(b.game.mode, "play");
+  assert.equal(b.game.night.grabs, 0);
+  b.game.walker.grabbed = true;
+  pair(a, b, [], 365);
+  assert.equal(b.game.mode, "jar");
+  assert.equal(b.game.night.grabs, 1);
+  assert.equal(a.game.night.how, null);
+});
+
+test("a final grab cannot take an innocent survivor or hold their supper hostage", () => {
+  const a = thief("a"), b = thief("b");
+  position(a, 1.36, 0, 1.1);
+  a.game.night.grabs = 1;
+  a.game.walker.grabbed = true;
+  a.game.player.bag = [a.game.items[0]];
+  b.game.player.bag = [b.game.items[1]];
+  for (let i = 0; i < 370 && a.game.mode !== "over"; i++) pair(a, b, [], 1);
+  assert.equal(a.game.night.how, "caught");
+  releaseBody(b.game, a.game);
+  assert.equal(b.game.walker.grabbed, false);
+  for (let i = 0; i < 420; i++) stepThief(b, [], 1 / 120, idle);
+  assert.equal(b.game.night.safe, 1);
+  assert.deepEqual(b.game.stash, ["crust2"]);
+  assert.equal(b.meals, 1);
+  assert.equal(a.meals, 0);
+  for (let i = 0; i < 110; i++) stepThief(b, [], 1 / 120, { ...idle, yaw: 0.55, hold: true });
+  assert.equal(b.game.night.how, "slept");
+  assert.equal(houseReceipt(b, "home").food, 1);
+});
+
+test("disconnect returns a reserved crust without changing what the other body holds", () => {
+  const a = thief("a"), b = thief("b");
+  for (const actor of [a, b]) position(actor, -1.3, 0.82, 0.5);
+  a.game.player.bag = [a.game.items[0]];
+  b.game.player.bag = [b.game.items[1]];
+  pair(a, b, [], 8);
+  releaseBody(b.game, a.game);
+  assert.equal(b.game.items[0].bagged, false);
+  assert.deepEqual(b.game.player.bag.map((item) => item.name), ["crust2"]);
+});
