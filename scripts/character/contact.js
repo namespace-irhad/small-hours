@@ -2,7 +2,7 @@
 // to the nearest segment of the rolled hem. Positive is air, negative overlap.
 import { section } from "./section.js";
 import { Matrix4, Triangle, Vector3 } from "three";
-import { GRIPS, U } from "../../src/character/pattern.js";
+import { GRIPS, U, cutAt } from "../../src/character/pattern.js";
 
 const round = n => Math.round(n * 100) / 100;
 const distance = (v, a, b, r) => {
@@ -91,6 +91,7 @@ export function contact(hands) {
     }
     for (let row = 0; row < 10; row++) {
       for (let i = n - 8; i < n + 8; i++) {
+        if (cutAt(i, row)) continue;
         const a = row * (U + 1) + i, c = a + U + 1;
         const border = row === 0 || row === 9 || i === n - 8 || i === n + 7;
         face(a, a + 1, c + 1, border);
@@ -143,6 +144,41 @@ export function contact(hands) {
       total++;
     }
     return { gap: gap.map(round), deep, total };
+  };
+
+  // Project actual skinned vertices after both camera corrections. A
+  // fingertip is in frame when the largest absolute coordinate is <= 1.
+  measure.frame = function frame(side, camera, stride = 1) {
+    local.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(mesh.matrixWorld);
+    const list = skin[side];
+    let maxX = 0, maxY = 0, minY = 1;
+    for (let k = 0; k < list.length; k += stride) {
+      const { i, digit } = list[k];
+      if (!digit) continue;
+      mesh.getVertexPosition(i, v).applyMatrix4(local);
+      maxX = Math.max(maxX, Math.abs(v.x));
+      maxY = Math.max(maxY, v.y);
+      minY = Math.min(minY, v.y);
+    }
+    return { maxX: round(maxX), maxY: round(maxY), minY: round(minY) };
+  };
+  // Every section of the actual roll against the outgoing food. Test
+  // several points around each ring wherever the piece can be near it.
+  measure.binding = function binding(o, shape) {
+    o.updateMatrixWorld(true);
+    local.copy(o.matrixWorld).invert();
+    const m = roll.count / (U + 1);
+    let clearance = Infinity, at = null;
+    for (let i = 0; i < U; i++) {
+      v.fromBufferAttribute(points, i).applyMatrix4(local);
+      if (shape.away(v) * o.scale.x > .007) continue;
+      for (let j = 0; j < m; j++) {
+        v.fromBufferAttribute(roll, i * m + j).applyMatrix4(local);
+        const d = shape.exact(v) * o.scale.x * 1000;
+        if (d < clearance) { clearance = d; at = i; }
+      }
+    }
+    return { mm: round(clearance), at };
   };
 
   // Both rolled cuffs, including the return on the inside, against the

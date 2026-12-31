@@ -114,8 +114,9 @@ export function turnshoes(skeleton) {
     // A soft tongue inside a rolled ankle, hidden under the trouser.
     const cuff = [[1, 0, 0x613b28], [1.14, 1.1, 0x8e5c43], [1.08, 2.2, 0x5d3927],
       [1.16, 2.67, 0xa46f41], [1.16, 3.1, 0xb17648], [1.1, 3.56, 0x4d2f21],
-      [1.04, 4.25, 0x656157], [1.14, 5.86, 0x847864], [1.04, 6.6, 0x474e43],
-      [.82, 7.42, 0x8f806b], [.68, 11, 0x4f493a]];
+      [1.083, 4.08, 0x553122], [1.166, 4.58, 0x965c33], [1.18, 5.07, 0x9e6939],
+      [1.12, 5.33, 0x62391d], [1.049, 5.45, 0x4d2f1b], [.729, 5.27, 0x2a1f15],
+      [.66, 5.76, 0x30241c], [.57, 9.6, 0x2c221a]];
     strip(count, cuff.length - 1, (u, v, row) => {
       const a = tau * u, [s, h, hex] = cuff[row];
       const p = last(a, 1), f = v * (.14 * sin(3 * a + k) + .22 * cos(5 * a - k));
@@ -124,6 +125,24 @@ export function turnshoes(skeleton) {
       p.z = 10.25 + s * (p.z - 10.25) - .35 * v;
       add(p, dye(hex), u * 2, .9 + v * .61);
     });
+    // A turned edge stitched over the cuff and the heel seam.
+    function shaft(a, h) {
+      const p = last(a, 1);
+      p.x = 21.89 + 1.185 * (p.x - 21.89) - .565;
+      p.z = 10.25 + 1.185 * (p.z - 10.25) - .213;
+      p.y += h + .599 * (.14 * sin(3 * a + k) + .22 * cos(5 * a - k));
+      return p;
+    }
+    for (let i = 0; i < 21; i++) {
+      const a = (i + .5) * tau / 21;
+      thread([shaft(a - .091, 4.7), shaft(a, 4.78), shaft(a + .091, 4.76)], .134, 0xc99a66, 4);
+    }
+    const heel = Array.from({ length: 15 }, (_, i) => {
+      const p = last(PI, .01 + .99 * i / 14);
+      p.z += .029;
+      return p;
+    });
+    thread(heel, .192, 0x49291e);
     // A bead around the toe. Use the same loft for the leather, piping
     // and the contrasting stitches so they all bend about the same ball.
     function toe(a) {

@@ -2,24 +2,27 @@
 // Match the hole centres on the cut in art/character/canvas.py. Both ends
 // exit towards his waist. The cord never takes a shortcut across the well.
 import { Vector3 } from "three";
-import { U, NECK, ease } from "./pattern.js";
+import { U, NECK, EXITS as stops, ease } from "./pattern.js";
 import { tape, shuttle } from "./tape.js";
 
-const stops = [44, 50, 56, 62, 68, 74, 81, 88, 95, 102, 109, 116, 123, 130, 136];
 const { min, max, PI, sin, cos, ceil, exp } = Math;
 const V = () => new Vector3();
-const tau = PI * 2, L = 8, N = (stops.length - 1) * L;
-const theta = Float32Array.from({ length: N + 1 }, (_, i) => {
-  const a = min(stops.length - 2, (i / L) | 0);
-  return stops[a] + (stops[a + 1] - stops[a]) * (i / L - a);
-});
-const bend = Float32Array.from(theta, (_, i) => {
-  const wind = sin(PI * (i / L));
-  return wind / (.29 + .71 * Math.abs(wind));
-});
-const tauCos = Float32Array.from(theta, u => cos(tau * u / U));
-const tauSin = Float32Array.from(theta, u => sin(tau * u / U));
-const rope = (i, t) => [shuttle(i, 9), .6686 + .079 * t];
+const tau = PI * 2, L = 12, N = (stops.length - 1) * L;
+const theta = new Float32Array(N + 1), bend = theta.slice();
+const tauCos = theta.slice(), tauSin = theta.slice();
+for (let i = 0; i <= N; i++) {
+  const a = min(stops.length - 2, (i / L) | 0), t = i / L - a;
+  const dx = stops[a + 1] - stops[a];
+  // Emerge almost normal to the cloth. Each stem then turns to follow
+  // the surface, taking up more of the distance between the eyes.
+  theta[i] = stops[a] + dx * t * (.052 + .948 * t * (3 - 2 * t));
+  const wind = -sin(PI * (i / L));
+  bend[i] = wind / (.191 + .809 * Math.abs(wind));
+  const phi = tau * (stops[a] + dx * t) / U;
+  tauCos[i] = cos(phi);
+  tauSin[i] = sin(phi);
+}
+const rope = (i, t) => [shuttle(i, 13), .6686 + .079 * t];
 
 function hanger(part, side) {
   const K = 11;
@@ -146,13 +149,17 @@ export function drawcord(part) {
     const tight = 1 - ease(open, .09, .76);
     if (tight > 0) tie.wrap(at);
     for (let i = 0; i <= N; i++) {
-      const hole = !i || i === N;
       const p = cord.path[i];
-      const out = hole ? .00087 : .00096 * bend[i];
+      const out = .00112 * bend[i];
       on(theta[i], NECK, out, p, normal);
-      if (!i) guide.copy(normal);
+      if (!i) {
+        // The cord leaves normal to the surface. Start its transported
+        // frame along the warp so the first turn cannot collapse.
+        on(stops[0], NECK + 1, 0, guide, normal);
+        guide.sub(p).normalize();
+      }
       if (tight > 0) tie.tighten(i, p, tight);
-      const r = .000701 + .000146 * tight + .00007 * Math.abs(bend[i]);
+      const r = .000626 + .000192 * tight + .00014 * Math.abs(bend[i]);
       cord.radius[i] = r;
       p.y = max(floor + r, p.y);
     }

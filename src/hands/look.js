@@ -1,5 +1,5 @@
 // Skin and linen.
-import { DoubleSide, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace } from "three";
+import { MeshStandardMaterial, SRGBColorSpace } from "three";
 import { lightSkin } from "../character/skin.js";
 import { workshirt } from "../character/workshirt.js";
 import sleeveColor from "../../assets/character/sleeve-color.webp";
@@ -7,16 +7,13 @@ import sleeveShape from "../../assets/character/sleeve-shape.webp";
 import { loadAll } from "../render/load.js";
 import skinColor from "../../assets/character/palm-color.webp";
 import skinShape from "../../assets/character/palm-shape.webp";
-import clothColor from "../../assets/textures/hands-cloth-color.webp";
-import clothNormal from "../../assets/textures/hands-cloth-normal.webp";
 
 let textures;
 export async function materials() {
-  const maps = await (textures ??= loadAll([skinColor, skinShape, clothColor, clothNormal, sleeveColor, sleeveShape], false));
-  const [sc, sn, cc, cn, wc, wn] = maps;
+  const maps = await (textures ??= loadAll([skinColor, skinShape, sleeveColor, sleeveShape], false));
+  const [sc, sn, wc, wn] = maps;
   for (const m of maps) m.anisotropy = 8;
-  sc.colorSpace = cc.colorSpace = wc.colorSpace = SRGBColorSpace;
-  cc.wrapS = cc.wrapT = cn.wrapS = cn.wrapT = RepeatWrapping;
+  sc.colorSpace = wc.colorSpace = SRGBColorSpace;
   const skin = new MeshStandardMaterial({ map: sc, normalMap: sn, roughness: 1, metalness: 0 });
   skin.color.setScalar(1.075);
   skin.normalScale.setScalar(.85);
@@ -44,6 +41,7 @@ export async function materials() {
     lightSkin(s, "palm.a");
   };
   skin.customProgramCacheKey = () => "thief-uneven-palms";
-  const shirt = new MeshStandardMaterial({ map: cc, normalMap: cn, side: DoubleSide, color: 0xa8977a, roughness: .96 });
-  return { skin, sleeve: workshirt(wc, wn), shirt };
+  // The body hides the temporary shirt. Share the same bolt until then.
+  const sleeve = workshirt(wc, wn);
+  return { skin, sleeve, shirt: sleeve };
 }

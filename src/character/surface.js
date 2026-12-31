@@ -1,7 +1,7 @@
 // A closed strip round the sack and open rows down to its bottom seam.
 // Keep the cut continuous for smooth normals. Make the UV split only on
 // upload. All distances are metres. Sampling avoids allocating per stitch.
-import { U, V } from "./pattern.js";
+import { U, V, cutAt } from "./pattern.js";
 
 const N = U * V;
 const { min, max, sqrt } = Math;
@@ -23,7 +23,7 @@ export function surface(layer, at) {
   for (let j = 0; j < V; j++) for (let i = 0; i <= U; i++) {
     const a = j * W + i;
     wall.uv.setXY(a, i / U, (j / (V - 1)) * (1022 / 1536));
-    if (i < U && j < V - 1) index.push(a, a + 1, a + 1 + W, a, a + 1 + W, a + W);
+    if (i < U && j < V - 1 && !cutAt(i, j)) index.push(a, a + 1, a + 1 + W, a, a + 1 + W, a + W);
   }
   wall.g.setIndex(index);
 

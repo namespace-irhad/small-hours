@@ -5,6 +5,8 @@ import * as T from "three";
 import { rig } from "./rig.js";
 import { dress } from "./hauls.js";
 import { contact } from "./contact.js";
+import { section } from "./section.js";
+import { EXITS, NECK, U } from "../../src/character/pattern.js";
 
 const arg = new URLSearchParams(location.search);
 const renderer = new T.WebGLRenderer({ antialias: true, stencil: false, preserveDrawingBuffer: true });
@@ -66,6 +68,8 @@ function start(actor) {
     knot: [-.37, .086, .121, .5],
     palms: [.61, .086, .151, .68],
     sideGrip: [-1.46, .097, .198, .23],
+    throat: [3.03, .079, .045, .34],
+    lacing: [.18, .079, .072, .17],
     eye: [0, 0, 0, 0],
   };
   let view = "front", lift = 0, orbit = 0, zoom = 1;
@@ -89,6 +93,10 @@ function start(actor) {
     if (view === "dorsum") focus.copy(hands.hands.right.palm)
       .applyQuaternion(hands.turns.hand_R).add(hands.bones.hand_R);
     if (view === "knot") hands.bagHem(-2.3, focus);
+    if (view === "lacing" || view === "throat") {
+      const wall = section(hands.object.getObjectByName("sack"), "sack");
+      focus.fromBufferAttribute(wall, NECK * (U + 1) + EXITS[8] % U);
+    }
     if (["hands", "palms", "sideGrip"].includes(view)) focus.lerpVectors(hands.bones.hand_L, hands.bones.hand_R, .5);
     const tilt = T.MathUtils.clamp(pitch + lift, -1.48, 1.48);
     const depth = Math.cos(tilt);

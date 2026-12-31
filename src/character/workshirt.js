@@ -67,18 +67,6 @@ export function turnCuffs(g) {
   }
 }
 
-// The shirt body was cut from the same bolt. Preserve the existing vertex
-// occlusion, warm neck facing and lace. Lower pieces get their own dye.
-export function dyeShirt(g) {
-  const { position: p, color: c } = g.attributes;
-  for (let i = 0; i < c.count; i++) {
-    const height = p.getY(i), r = c.getX(i), b = c.getZ(i);
-    const blue = ease(height, .102, .111) * ease(r / (b || 1), 1.5, 1.75);
-    const fall = 1 - ease(height, .145, .159);
-    c.setXYZ(i, r * (1 - .61 * blue), c.getY(i) * (1 - .29 * blue), b * (1 + .33 * blue * fall));
-  }
-}
-
 // The two collar pivots are behind the wearer to keep the old tube clear
 // of the first-person lens. End the *garment* in the chest instead. Reuse
 // the existing shoulder weights, with a sleeve-only palette for those two

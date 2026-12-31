@@ -75,6 +75,7 @@ export function inspection(state) {
       // The binding yields under each sleeve, then lifts off the quilt
       // as the forearms rise. The other side still holds a small piece.
       const press = this.spread * (1 - ease(state.out?.phase ?? 0, .255, .397));
+      this.outside = state.out?.both ? ease(state.out.size.z, .121, .18) : 0;
       this.underL = press * ease(state.both, .17, .82);
       this.underR = press * ease(state.reach, .17, .82);
     },

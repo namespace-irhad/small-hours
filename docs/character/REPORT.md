@@ -109,3 +109,19 @@ python3 scripts/character/stage.py ../fitting.html ../lift --load table --take .
 The hand probe uses signed distance to the original food triangles, at the actual drawn scale. A soft pad can compress slightly. The scan counts vertices more than 0.5 mm inside and records the deepest vertex separately. The cuff probe uses the rolled edge as a chain of capsules. `thumbGap` and `indexGap` measure the closest point per digit, reported as an absolute distance over the loaded interval. `restMM` compares the final object origin to the rules. Pairs in the JSON give the peak and the action phase. The earliest inspection without the fitted release reached 18.6 mm inside the loaf. The new action has been checked in the fitting room from above and in the player's view at grip, lift and release.
 
 At the first combined pass, 60 Hz and every ninth vertex, the standing table lift stayed within 0.21 mm on the left and 0.41 mm on the right. No sampled skin was more than 0.5 mm inside the loaf. The cuffs had at least 2.18 mm of separation from the binding and the item reached its game position. A deep crouch still reached 1.29 mm of overlap on the right. Closing at 18% of the take moved the right wrist to 40.11° of sideways bend. A single crust also had a 1.47 mm thumb gap. These are identified limitations of this pass.
+
+## Working clothes and the drawcord
+
+The shirt, waist facing, wool, neck cloth and cord use one original pattern on the existing weighted figure. The back yoke aligns to the shoulders. The cross-body tape polishes the right shoulder. The hem repeats the brick stripe on the rolled cuffs and the sack. The dyed patches and bar tacks around the knees remain separate parts of the same skinned draw. The belt sits behind the two old turns of rope and leaves both hook positions intact.
+
+`art/character/coat.py` bakes 17,694,720 samples across the seven pieces of the 1536 × 1280 atlas. It reduces tangent normals and folds the variance into the roughness channel. The two maps total 1,139,828 compressed bytes. The previous temporary shirt maps are unused. `src/character/wardrobe.js` keeps the cut, anatomical offsets and shading in bind millimetres. `trimmings.js` fits the leather behind the rope. `turnshoes.js` contains the shoe last, sole, shaft, tread edges, lace and stitches.
+
+The closing cord has sixteen small real openings in the canvas. The two faces of each eye meet in the dark throat. The outer edges follow the same vertices that the cuffs deform. View it under the stage light with the `lacing` and `throat` cameras. Regenerate the maps with the same Python environment as the sleeves.
+
+```sh
+python3 art/character/coat.py
+python3 art/character/canvas.py
+node scripts/build.cjs scripts/character/stage.js scripts/character/stage.html ../fitting.html
+python3 scripts/character/stage.py ../fitting.html ../angles --views front side rear face boots heel
+python3 scripts/character/stage.py ../fitting.html ../lacing --open --views lacing throat
+```

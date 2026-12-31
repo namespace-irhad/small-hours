@@ -2,6 +2,9 @@
 // Looking down on the cutting table, +u runs from +X towards +Z.
 export const U = 96, V = 40, NECK = 5, CUT = 1.45;
 export const GRIPS = { L: 59, R: 33 };
+// Leave one span open for the two ends. Match art/character/canvas.py.
+export const EXITS = Array.from({ length: 16 }, (_, i) => 44 + i * 6);
+export const cutAt = (i, j) => (j === NECK - 1 || j === NECK) && (i % 6 === 1 || i % 6 === 2);
 const { max, min, sin, cos, exp, PI } = Math;
 const tau = 2 * PI;
 export function ease(x, a = 0, b = 1) {

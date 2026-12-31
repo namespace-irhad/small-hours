@@ -7,6 +7,7 @@ import { U, V, NECK, CUT, GRIPS, ease, fitRows, spreadPattern } from "./characte
 import { sackBatch } from "./character/batch.js";
 import { canvas } from "./character/canvas.js";
 import { surface } from "./character/surface.js";
+import { buttonholes } from "./character/buttonholes.js";
 import { binding } from "./character/tape.js";
 import { drawcord } from "./character/cord.js";
 import { sling } from "./character/sling.js";
@@ -33,8 +34,8 @@ const tension = Float32Array.from({ length: U * V }, (_, k) => {
 // A fold pulled under the rolling cuff, easing into the next two pleats.
 const cuff = Float32Array.from({ length: U * 12 }, (_, k) => {
   const i = k % U, j = (k / U) | 0;
-  const dx = i < 46 ? i - 36 : i - 56;
-  return .0049 * Math.exp(-((dx / 6.8) ** 2)) * (1 - ease(j, 0, 12));
+  const dx = i < 46 ? i - 35 : i - 57;
+  return .0069 * Math.exp(-((dx / 7.2) ** 2)) * (1 - ease(j, 0, 12));
 });
 const room = Float32Array.from({ length: U * V }, (_, i) => {
   const r = Math.hypot(spread[3*i], spread[3*i+2]);
@@ -85,6 +86,7 @@ export async function makeSack() {
 
   const { part, make } = sackBatch();
   const panel = surface(part, at), patch = darn(part, panel.on);
+  const stitch = buttonholes(part, at, panel);
   const trim = binding(part, at), draw = drawcord(part);
   const strap = sling(part), bed = lining(part), belt = carrier();
 
@@ -164,7 +166,10 @@ export async function makeSack() {
           const full = seat && j <= NECK + 2 ? ease(over, -.017, -.002) : 0;
           const openSide = spreadBy + seat * max(tension[k], full);
           const pressure = max(0, frame.parcel.radius[station] * room[k] - 1);
-          const size = 1 + puff[j] * pressure * frame.support;
+          // A very broad wheel puts the wrists outside the two
+          // supports. As the sleeves bear down, the roll gives sideways.
+          const size = 1 + puff[j] * pressure * frame.support
+            + (under ? frame.outside * under * 18 : 0);
           v.x += (centre.x + (c * u + s * w) * size - v.x) * openSide;
           v.y += (centre.y + height - under - v.y) * reach;
           v.z += (centre.z + (c * w - s * u) * size - v.z) * openSide;
@@ -186,6 +191,7 @@ export async function makeSack() {
       pinch(at, frame, "R", radii);
     }
     panel.publish();
+    stitch(opened);
     bed(at, frame);
     patch(base);
     trim(opened, radii, panel, base);

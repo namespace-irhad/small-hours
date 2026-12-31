@@ -148,26 +148,6 @@ function haircut() {
   return { geometry: g, coarse };
 }
 
-export function groomCap(g) {
-  const { position: p, color: c } = g.attributes;
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-    if (y >= .17) {
-      c.setXYZ(i, .021, .011, .008);
-      p.setXYZ(i, x * .976, .174 + (y - .174) * .97, .008 + (z - .008) * .977);
-    } else {
-      // A low, folded neck cloth. Let the chin clear the front turn.
-      const angle = atan2(x, .009 - z), fold = sin(y * 1350 + 1.8 * sin(2 * angle));
-      const across = .90 + .044 * fold, g = c.getX(i) * (1 + .32 * fold);
-      const front = max(0, cos(angle));
-      const sag = .0047 * front * (1 - ease(y, .15, .159)) * (1 + .33 * sin(3 * angle));
-      p.setXYZ(i, x * across, .1535 + .72 * (y - .158) + x * .16 - sag, .009 + (z - .009) * across - .58 * sag);
-      c.setXYZ(i, g * .72, g * .225, g * .112);
-    }
-  }
-  g.computeVertexNormals();
-}
-
 export function locks(bone) {
   const { geometry, coarse } = haircut();
   const m = new MeshStandardMaterial({ vertexColors: true, roughness: .76, side: DoubleSide });

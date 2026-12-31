@@ -19,7 +19,7 @@ TAU = 2 * pi
 # X and Y here are the UV axes on the unrolled pattern. X runs to increasing
 # U on the original model. Y points down the length toward the bottom seam.
 # For the 96-station neckline see src/character/cord.js.
-EXITS = (44, 50, 56, 62, 68, 74, 81, 88, 95, 102, 109, 116, 123, 130, 136)
+EXITS = range(44, 135, 6)
 
 
 class Bolt:
@@ -159,11 +159,13 @@ def body():
         d = np.minimum(d, np.minimum(dx, 208 - dx))
     depth = yn - 13.31
     r = sqrt((d * .91) ** 2 + depth * depth)
-    ring = ridge(r - 1.09, .34)
+    ring = ridge(r - 1.21, .322)
     wick = .5 + .5 * cos(np.arctan2(d, depth) * 14)
-    canvas.heightmap[:386] += (.135 + .073 * wick) * ring - .29 * ridge(r, .81)
+    canvas.heightmap[:386] += (.046 + .13 * wick) * ring - .12 * ridge(r, .76)
     canvas.heightmap[:386] += .22 * sin(d * 1.4) * ridge(depth - 1.15, 6.25) * ridge(d, 3.8)
-    canvas.color[:386] *= (1 - .72 * ridge(r, 1.15) + (.44 + .17 * wick) * ring)[..., None]
+    canvas.color[:386] *= (1 - .86 * ridge(r, 1.32) + (.23 + .61 * wick) * ring)[..., None]
+    wool = (.44 + .36 * wick) * ring
+    canvas.color[:386] += (np.array([179, 124, 74], 'f') - canvas.color[:386]) * wool[..., None]
     canvas.rough[:386] -= .21 * ring
     # Hand-felled seams fold to one side. The whipstitches grow less evenly
     # spaced towards the bottom where the canvas has stretched.

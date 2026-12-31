@@ -5,10 +5,11 @@ import { MeshStandardMaterial, Sphere, Vector3, DoubleSide } from "three";
 import model from "../../assets/figure/figure.glb.gz";
 import { hide, turnshoes } from "../character/turnshoes.js";
 import { asset } from "../render/load.js";
-import { groomCap, locks } from "../character/locks.js";
+import { locks } from "../character/locks.js";
 import { lightSkin } from "../character/skin.js";
 import { portrait } from "../character/portrait.js";
-import { closeArmholes, dyeShirt, fitShoulders } from "../character/workshirt.js";
+import { wardrobe } from "../character/wardrobe.js";
+import { fitShoulders } from "../character/workshirt.js";
 import { BOXES } from "../layout.js";
 import { createGround } from "./ground.js";
 import { NAMES, createPose, nod as normalNod } from "./pose.js";
@@ -29,26 +30,7 @@ export async function loadFigure(hands) {
     }
     return out;
   }
-  const coat = object.getObjectByName("cloth").geometry;
-  dyeShirt(coat);
-  closeArmholes(coat);
-  const linen = of("shirt").material;
-  // Every piece has its own colour and its own shade in the points; the linen gives the threads.
-  const cloth = new MeshStandardMaterial({ map: linen.map, normalMap: linen.normalMap, vertexColors: true, roughness: 0.96, metalness: 0, side: DoubleSide });
-  cloth.normalScale.set(0.55, -0.55);
-  cloth.onBeforeCompile = (s) => {
-    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vLies;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvLies = position;");
-    s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>
-      varying vec3 vLies;
-      float h3(vec3 p) { p = fract(p * vec3(.3183099, .3678794, .2716) + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z) * 3.7); }
-      float n3(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f); return mix(mix(mix(h3(i), h3(i + vec3(1, 0, 0)), f.x), mix(h3(i + vec3(0, 1, 0)), h3(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(h3(i + vec3(0, 0, 1)), h3(i + vec3(1, 0, 1)), f.x), mix(h3(i + vec3(0, 1, 1)), h3(i + vec3(1, 1, 1)), f.x), f.y), f.z); }`)
-      .replace("#include <map_fragment>", `
-      vec3 woven = texture2D(map, vMapUv).rgb / max(textureLod(map, vMapUv, 7.).rgb, .02);
-      float hair = n3(vLies * vec3(2400., 700., 2400.)) * .5 + n3(vLies * 900.) * .5;
-      diffuseColor.rgb = diffuse * mix(vec3(1.), woven, .8) * (.62 + .76 * hair);`)
-      .replace("#include <lights_fragment_end>", "#include <lights_fragment_end>\nif (!gl_FrontFacing) { reflectedLight.directDiffuse *= .3; reflectedLight.indirectDiffuse *= .25; }\nreflectedLight.indirectDiffuse *= vec3(1.05, 1.3, 1.6);");
-  };
-  cloth.customProgramCacheKey = () => "thief-wool";
+  const cloth = await wardrobe(object);
   // The face inherits the wrap light of the hands and gets its own bake.
   const skin = new MeshStandardMaterial({ vertexColors: true, roughness: .62, metalness: 0 });
   skin.normalScale.set(0.7, 0.7);
@@ -68,7 +50,6 @@ export async function loadFigure(hands) {
   feet.geometry = turnshoes(feet.skeleton);
   feet.material = leather;
   fitShoulders(of("sleeves"), bones.chest);
-  groomCap(object.getObjectByName("headcloth").geometry);
   const hair = locks(bones.head);
   hidden.push(hair.mesh);
   const glance = await portrait(object.getObjectByName("headskin"));
