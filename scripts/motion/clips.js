@@ -1,6 +1,7 @@
 // Studio cues drive the real rig inputs. Times in seconds, positions in metres,
 // yaw in radians. A missing field inherits the previous cue. Controls can set
 // a field to null to release a target.
+import { thiefClips } from "./thief-clips.js";
 import { sleeperClips } from "./sleeper-clips.js";
 import { frontDoor, crossHisPath, underGlass } from "./fixtures.js";
 import { createGame } from "../../src/rules.js";
@@ -96,6 +97,7 @@ export const clips = {
     rules: true, crossing: true, dodge: true, seed: 18, cues: [],
   },
   ...sleeperClips,
+  ...thiefClips,
   house: {
     name: "House • seed 18", actor: "walker", duration: 64,
     rules: true, seed: 18, cues: [],

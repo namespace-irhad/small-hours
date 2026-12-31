@@ -4,8 +4,9 @@ import { parseArgs } from "node:util";
 import { clips } from "./clips.js";
 import { walkCheck } from "./walk-check.mjs";
 import { sleepCheck } from "./sleep-check.mjs";
+import { thiefCheck } from "./thief-check.mjs";
 
-const checks = { walker: walkCheck, sleeper: sleepCheck };
+const checks = { walker: walkCheck, sleeper: sleepCheck, thief: thiefCheck };
 
 const { values } = parseArgs({
   options: {
@@ -45,6 +46,7 @@ for (const name of names) {
       const rounded = Object.entries(result.steady).map(([k, v]) => [k, v == null ? v : pretty(v)]);
       console.log("Steady interval", Object.fromEntries(rounded));
     }
+    if (actor === "thief") console.log(result.noiseSteps, "audible steps ·", result.instanceSteps, "plant records");
     if (values.quick) console.log("Skin checks skipped");
     if (values.all || failed.length) {
       const table = (values.all ? rows : failed).map(([channel, c]) => ({

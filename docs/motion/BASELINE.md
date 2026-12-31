@@ -53,3 +53,40 @@ The wider sweep samples 63,938 frames in 56 takes at the seven schedules above. 
 ![Original hall patrol at 16.125 seconds through the game's test camera](stills/hall-before.jpg)
 
 ![Original listener at the pantry door at 45.492 seconds](stills/pantry-before.jpg)
+
+## Thief before the movement pass
+
+These measurements use d12b0b2's original hands, full figure and body. They come from 28 takes, 8,796 frames at 60 Hz. The [controls](../../scripts/motion/thief-clips.js) update the real game. The pair below swaps the apparent load after each tick. Every simulation event, position, input and speed stays the same. The separate `packed` take fills all 21 spaces through the bag setter, so that one **does** include slowing and extra noise.
+
+![Original empty walk at 2.54 seconds](stills/prowl-before.jpg)
+![Original full walk at 2.54 seconds](stills/full-before.jpg)
+
+The feet and trunk are identical. The left hand closes in front of the shirt when loaded. From the side, the larger bag swings away from the body. The physical model and clothing are separate work on the character branch.
+
+One leg length L is 80.3 mm. For the table use the lowest vertices in a spatial grid over the feet. Slip is the maximum horizontal travel of the same skinned point during continuous support, in a band 0.2% L above the lowest point. The bearing patch uses 0.04% L. The unskinned planner pins themselves showed **zero** slip in all of these takes. Extrema include transitions. Steady values use the take's marked interval.
+
+| Take | Speed m/s | Hz | Step / stride mm | Lean | Flight | Slip / bearing % L | Penetration % L | Largest stance gap % L |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Walk | 0.210 | 2.46 | 85.5 / 171 | −1.58° | 0 | 0.903 / 0.339 | 2.03 | 4.40 |
+| Same speed full | 0.210 | 2.46 | 85.5 / 171 | −1.58° | 0 | 0.903 / 0.339 | 2.03 | 4.40 |
+| 21 spaces | 0.130 | 1.52 | 85.6 / 171 | −1.6° | 0 | 0.870 / 0.773 | 3.58 | 4.23 |
+| Low | 0.1155 | 2.07 | 55.8 / 112 | 50.5° | 0 | 0.846 / 0.344 | 3.62 | 0.148 |
+| Run | 0.620 | 4.00 | 155 / 310 | 1.59° | 39.2% | 0.672 / 0.609 | 2.48 | 4.64 |
+| Run low | 0.360 | 2.34 | 153 / 306 | 49.4° | 35.0% | 21.7 / 21.7 | 3.67 | 3.37 |
+
+Baseline failures include hip extension of 38.7° at a walk, hip flexion of 158° in a stationary crouch, knees bending past 165° in the low walk, a 3,590°/s heel turn at the stop and 6.8 mm of overlap on the sidestep foot capsules. A steep climb needs a separate vertical-face check. The height probe at the log reports 1.13 L **below its top**, which does not give the depth into the front face.
+
+The same coin in the study and in the unmodified game. At 1.36 s his shoulders detach from the shirt. In first person during the lift the fingers poke through the face of the coin.
+
+![Original shoulder stretch on the floor grab](stills/coin-before.jpg)
+![Original lift of the hall coin in the built game](stills/lift-coin-before.jpg)
+
+In the HTML, E first reaches the rules one update after keydown. At action fraction 0.333 the arm midpoint is 55.94 mm from the corresponding point on the torso. The hands alone are solving a displacement comparable to one whole arm length. Over the complete studio take this reaches 61.3 mm, or 89.9 mm with the coin 115 mm from the feet. The two-hand bowl take reaches 51.6 mm. The ham reaches 157 mm. [Original action times and input test](../../scripts/motion/coin.cjs)
+
+Use Node 24 for the geometry adapter. It reads the same compressed model and sack data on disk. The browser receives actual texture maps, the numeric runner creates inert texture objects. The original quiet balance used random sway, so small differences are possible in crouched baseline runs.
+
+```sh
+node scripts/motion/inspect.mjs --clips prowl,loaded,sneak,scramble,coin --rates 60 --all
+node scripts/motion/inspect.mjs --clips thief --rates 60 --json > /tmp/thief.ndjson
+CHROMIUM=/usr/bin/chromium SWIFTSHADER=1 node scripts/motion/coin.cjs Small-Hours.html /tmp/coin
+```
