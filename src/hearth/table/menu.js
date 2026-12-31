@@ -1,10 +1,11 @@
 import { FINDS, GEAR, POCKETS } from "../catalog.js";
-import { dimensions, move, occupied } from "../grid.js";
+import { dimensions, matches, move, occupied } from "../grid.js";
 import { bar, currentStock, page, pick, selection } from "./cloth.js";
 import { mark } from "./marks.js";
 import { style, weave } from "./fabric.js";
 
 const other = (from) => from === "drawer" ? "lining" : "drawer";
+const slot = (from, at) => '[data-from="' + from + '"][data-slot="' + at + '"]';
 const one = (stock) => {
   for (const name of ["lining", "drawer"]) {
     const grid = stock[name];
@@ -16,7 +17,7 @@ const one = (stock) => {
 
 // One modal work surface. Escape goes back to the room, not to the title.
 // The sealed drawer remains inaccessible from an expedition.
-export function table({ state, model, clear, apply, withdraw, lining, speak, cue = () => {} }) {
+export function table({ state, model, clear, apply, withdraw, lining, speak, retry, cue = () => {} }) {
   const host = document.createElement("div");
   host.id = "hearth-table";
   host.hidden = true;
@@ -34,9 +35,24 @@ export function table({ state, model, clear, apply, withdraw, lining, speak, cue
   const atLine = () => view.station === "line";
   const atHatch = () => view.station === "hatch";
   const canvas = state.renderer.domElement;
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+
+  // Only move the piece between its own two stitches. The panels under it
+  // remain steady, so a second click can land even during the last transfer.
+  function glide(node, before) {
+    if (!node || !before || reduced.matches) return;
+    const rect = node.getBoundingClientRect();
+    const dx = before.x + before.width / 2 - rect.x - rect.width / 2;
+    const dy = before.y + before.height / 2 - rect.y - rect.height / 2;
+    node.querySelector(".item")?.animate([
+      { transform: `translate(${dx}px,${dy}px) scale(1.06)` },
+      { transform: "none" },
+    ], { duration: 205, easing: "cubic-bezier(.18,.76,.26,1)" });
+  }
 
   function cancelDrag() {
-    for (const cell of preview) cell.classList.remove("hit", "refused");
+    for (const cell of preview) cell.classList.remove("hit", "refused", "exchange");
+    drag?.cell.classList.remove("lifted");
     preview = [];
     drag = over = null;
     ghost.hidden = true;
@@ -48,12 +64,14 @@ export function table({ state, model, clear, apply, withdraw, lining, speak, cue
       num.textContent = message;
       footer.replaceChildren(num);
     } else if (atLine()) footer.textContent = speak.hint();
+    else if (model.waiting) footer.textContent = "Your return is still unsaved. Retry before leaving.";
+    else if (model.profile.parcel?.length) footer.textContent = "A parcel is tied to the drawer. Clear space and open it before the next night.";
     else if (view.panel === "book") footer.textContent = "The last twelve entries";
     else if (view.panel === "gear") footer.textContent = "Two fittings can go with you each night.";
     else if (out()) footer.textContent = "I · Close the lining";
     else if (view.sel?.turn) footer.textContent = "Choose a stitch for the turned piece. R to straighten.";
     else if (view.sel && view.sel.quantity !== selection(stock, view.sel)?.quantity) footer.textContent = "Choose a free stitch for the split stack.";
-    else footer.textContent = "Drag or pick a stitch · Shift-click to transfer · R to turn · + / − to split";
+    else footer.textContent = "Drag to move or swap · Shift-click to transfer · R to turn · + / − to split";
   }
 
   function draw(message = "", target) {
@@ -108,18 +126,29 @@ export function table({ state, model, clear, apply, withdraw, lining, speak, cue
     if (out()) return;
     const result = apply({ ...details, revision });
     cue(result.ok ? details.type : "refused");
-    if (result.ok) follow?.(result.profile.stock);
-    draw(result.ok ? message : result.why);
+    const target = result.ok ? follow?.(result.profile.stock) : undefined;
+    const ready = details.type === "unpack" && result.profile?.parcel?.length;
+    draw(result.ok ? (ready ? "A few finds are still tied up. Make space for the rest." : message) : result.why, target);
+    return result.ok;
   }
 
-  function transfer(to, target) {
+  function transfer(to, target, carried) {
     if (out() || !selection(stock, view.sel)) return;
     const { from, at, itemId, quantity, turn } = view.sel;
-    change({ type: "move", from, at, quantity, to, target, turn }, "", (next) => {
+    const other = stock[to][target];
+    const swap = other && !matches(other, stock[from][at]);
+    const source = carried ?? $(slot(from, at))?.getBoundingClientRect();
+    const back = swap && $(slot(to, target))?.getBoundingClientRect();
+    const moved = change({ type: "move", from, at, quantity, to, target, turn }, swap ? "Places exchanged." : "", (next) => {
       const i = target === undefined ? next[to].findIndex((s, index) =>
         s?.itemId === itemId && s.quantity > (stock[to][index]?.quantity ?? 0)) : occupied(to, next[to])[target];
       view.sel = pick(next, to, i);
+      return slot(to, i);
     });
+    if (moved && view.sel) {
+      glide($(slot(to, view.sel.at)), source);
+      if (back) glide($(slot(from, at)), back);
+    }
   }
 
   function act(action, id, element) {
@@ -164,18 +193,21 @@ export function table({ state, model, clear, apply, withdraw, lining, speak, cue
       return;
     }
     if (view.panel !== "piles") return;
+    if (action === "retry" && model.waiting) return draw(retry() || "Return counted.");
+    if (action === "unpack") return change({ type: "unpack" }, "Parcel untied. Finds put away.", () => { view.sel = null; });
     if (action === "stow") return change({ type: "stow" }, "Lining emptied into the drawer.", () => { view.sel = null; });
+    if (action === "fold") return change({ type: "fold" }, "Drawer packed. Pins kept apart.", () => { view.sel = null; });
     if (!part) return;
     const { from, at, quantity, itemId } = view.sel;
     if (action === "turn") {
       if (dimensions(part)[0] === dimensions(part)[1]) return hint("This piece is square.");
       cue("turn");
       view.sel.turn = !view.sel.turn;
-      return draw("", "[data-action=turn]");
+      return draw("", element ? "[data-action=turn]" : slot(from, at));
     }
     if (action === "more" || action === "less") {
       view.sel.quantity = Math.max(1, Math.min(part.quantity, quantity + (action === "more" ? 1 : -1)));
-      return draw("", "[data-action=" + action + "]:enabled");
+      return draw("", element ? "[data-action=" + action + "]:enabled" : slot(from, at));
     }
     if (action === "transfer") return transfer(other(from));
     if (action === "pin") return change({ type: "pin", from, at }, part.kept ? "Unpinned." : "Pinned. Wind the paper ferry over the cracked cup.");
@@ -196,7 +228,7 @@ export function table({ state, model, clear, apply, withdraw, lining, speak, cue
     view.sel = pick(stock, from, at);
     if (shift && !out()) return transfer(other(from));
     cue("inspect");
-    draw("", '[data-from="' + from + '"][data-slot="' + at + '"]');
+    draw("", slot(from, at));
   }
 
   root.addEventListener("mousedown", (event) => event.stopPropagation());
@@ -214,8 +246,8 @@ export function table({ state, model, clear, apply, withdraw, lining, speak, cue
     const grid = root.elementFromPoint(x, y)?.closest("[data-grid]");
     if (!grid) return;
     const to = grid.dataset.grid, { width, height } = POCKETS[to], rect = grid.getBoundingClientRect();
-    const col = Math.floor((x - rect.left) * width / rect.width);
-    const row = Math.floor((y - rect.top) * height / rect.height);
+    const col = Math.floor((x - rect.left) * width / rect.width) - drag.gripX;
+    const row = Math.floor((y - rect.top) * height / rect.height) - drag.gripY;
     if (col >= 0 && col < width && row >= 0 && row < height) return { to, target: col + row * width };
   }
 
@@ -223,20 +255,51 @@ export function table({ state, model, clear, apply, withdraw, lining, speak, cue
     const { to, target } = dest ?? {};
     if (over?.to === to && over?.target === target) return;
     over = dest;
-    for (const cell of preview) cell.classList.remove("hit", "refused");
+    for (const cell of preview) cell.classList.remove("hit", "refused", "exchange");
     preview = [];
-    if (!dest) return;
+    if (!dest) return hint("Keep the whole piece on the cloth.");
     const problem = move(structuredClone(stock), { ...view.sel, ...dest });
     const item = selection(stock, view.sel);
+    const into = stock[to][target];
+    const swap = into && !matches(into, item);
     const [w, h] = dimensions({ ...item, turned: item.turned !== view.sel.turn });
     const width = POCKETS[to].width, cover = occupied(to, stock[to]);
     for (let y = 0; y < h; y++) for (let x = 0; x < w && target % width + x < width; x++) {
       const at = target + y * width + x;
       const origin = cover[at];
-      const c = $('[data-from="' + to + '"][data-slot="' + (origin >= 0 ? origin : at) + '"]');
-      if (c) c.classList.add(problem ? "refused" : "hit"), preview.push(c);
+      const c = $(slot(to, origin >= 0 ? origin : at));
+      if (c) c.classList.add(problem ? "refused" : swap ? "exchange" : "hit"), preview.push(c);
     }
-    hint(problem || "Release here");
+    hint(problem || (swap ? "Trade places with " + FINDS[into.itemId].title.toLowerCase() :
+      into && (view.sel.from !== to || view.sel.at !== target) ? "Combine these pieces" : "Release here"));
+  }
+
+  function liftImage() {
+    const { itemId, quantity, turn } = view.sel;
+    const item = selection(stock, view.sel);
+    const [w, h] = dimensions({ ...item, turned: item.turned !== turn });
+    const box = drag.cell.getBoundingClientRect();
+    const [cols, rows] = dimensions(item);
+    const i = Math.min(cols - 1, Math.max(0, Math.floor((drag.x - box.left) * cols / box.width)));
+    const j = Math.min(rows - 1, Math.max(0, Math.floor((drag.y - box.top) * rows / box.height)));
+    drag.gripX = turn ? j : i;
+    drag.gripY = turn ? i : j;
+    drag.dx = ((w - 1) / 2 - drag.gripX) * box.width / cols;
+    drag.dy = ((h - 1) / 2 - drag.gripY) * box.height / rows;
+    drag.cell.classList.add("lifted");
+    ghost.style.width = .9 * Math.max(w, h) * box.width / cols + "px";
+    ghost.style.height = .9 * Math.min(w, h) * box.height / rows + "px";
+    ghost.classList.toggle("upright", h > w);
+    ghost.innerHTML = mark(itemId) + (quantity > 1 ? "<b>×" + quantity + "</b>" : "");
+    ghost.hidden = false;
+  }
+
+  function point(x, y) {
+    drag.left = x;
+    drag.top = y;
+    ghost.style.left = x + drag.dx + "px";
+    ghost.style.top = y + drag.dy + "px";
+    showPlace(destination(x, y));
   }
 
   root.addEventListener("pointerdown", (e) => {
@@ -251,19 +314,17 @@ export function table({ state, model, clear, apply, withdraw, lining, speak, cue
     if (ghost.hidden) {
       if (Math.hypot(drag.x - e.clientX, drag.y - e.clientY) < 5) return;
       if (view.sel?.from !== drag.from || view.sel.at !== drag.at) view.sel = pick(stock, drag.from, drag.at);
-      ghost.innerHTML = mark(view.sel.itemId);
-      ghost.hidden = false;
+      liftImage();
     }
-    ghost.style.left = e.clientX + "px";
-    ghost.style.top = e.clientY + "px";
-    showPlace(destination(e.clientX, e.clientY));
+    point(e.clientX, e.clientY);
   });
   root.addEventListener("pointerup", (e) => {
     if (!drag) return;
     const dest = ghost.hidden ? null : destination(e.clientX, e.clientY);
     const dropped = !ghost.hidden;
+    const rect = dropped && ghost.getBoundingClientRect();
     cancelDrag();
-    if (dest) transfer(dest.to, dest.target);
+    if (dest) transfer(dest.to, dest.target, rect);
     else if (dropped) draw();
   });
   root.addEventListener("pointercancel", cancelDrag);
@@ -284,6 +345,7 @@ export function table({ state, model, clear, apply, withdraw, lining, speak, cue
     cell.tabIndex = -1;
     next.tabIndex = 0;
     next.focus();
+    if (!out()) hint("Enter to pick · M to place or swap · X to transfer · R to turn");
   }
 
   function keys(e) {
@@ -309,11 +371,25 @@ export function table({ state, model, clear, apply, withdraw, lining, speak, cue
       e.preventDefault();
       list[(index + (e.shiftKey ? -1 : 1) + list.length) % list.length]?.focus();
     } else if (!text && !atLine() && view.panel === "piles") {
-      if (e.code.startsWith("Arrow") && root.activeElement?.matches(".cell")) {
+      if (drag && !ghost.hidden && e.code === "KeyR" && !e.repeat) {
+        e.preventDefault();
+        const [w, h] = dimensions(selection(stock, view.sel));
+        if (w === h) return;
+        view.sel.turn = !view.sel.turn;
+        cue("turn");
+        over = undefined;
+        liftImage();
+        point(drag.left, drag.top);
+      } else if (!drag && e.code.startsWith("Arrow") && root.activeElement?.matches(".cell")) {
         e.preventDefault();
         arrow(root.activeElement, e.code);
       } else if (!drag && !e.repeat && !e.ctrlKey && !e.metaKey) {
-        const action = { KeyR: "turn", Equal: "more", NumpadAdd: "more", Minus: "less", NumpadSubtract: "less" }[e.code];
+        if (e.code === "KeyM" && root.activeElement?.matches(".cell")) {
+          e.preventDefault();
+          const { from, slot } = root.activeElement.dataset;
+          return transfer(from, +slot);
+        }
+        const action = { KeyX: "transfer", KeyR: "turn", Equal: "more", NumpadAdd: "more", Minus: "less", NumpadSubtract: "less" }[e.code];
         if (action) e.preventDefault(), act(action);
       }
     }

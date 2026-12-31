@@ -1,6 +1,7 @@
-import { newProfile, transact, validProfile } from "./ledger.js";
+import { newProfile, transact, validProfile, validSlip } from "./ledger.js";
 
 export const KEY = "thief-hearth", BACKUP = KEY + "-previous";
+const RETURN = KEY + "-return";
 const decode = (raw) => { try { return JSON.parse(raw); } catch { return null; } };
 
 // localStorage writes one complete record atomically. Keep the last readable
@@ -53,6 +54,45 @@ export function openJournal(record, getStorage = () => globalThis.localStorage) 
       }
       profile = result.profile;
       return result;
+    },
+  };
+}
+
+// If an existing save cannot be updated (quota, a simultaneous write), keep
+// the original slip for this tab. A normal settlement leaves nothing in
+// sessionStorage. The durable ledger's stamp always wins over a stale retry.
+export function returnSlips(book, session = () => globalThis.sessionStorage) {
+  let waiting;
+  try {
+    const saved = decode(session().getItem(RETURN));
+    if (typeof saved?.shared === "boolean" && validSlip(saved.receipt)) waiting = saved;
+  } catch { /* Keep a failed write in memory when the session is blocked. */ }
+  function remember(value) {
+    waiting = value;
+    try {
+      if (value) session().setItem(RETURN, JSON.stringify(value));
+      else session().removeItem(RETURN);
+    } catch { /* The live tab can still retry. */ }
+  }
+  return {
+    get waiting() { return waiting; },
+    accept(receipt, shared = false) {
+      if (!validSlip(receipt)) return { ok: false, why: "This slip is damaged." };
+      if (waiting && waiting.receipt.token !== receipt.token) return { ok: false, why: "Save the previous return first." };
+      let result;
+      if (!book.profile.settled.includes(receipt.token)) {
+        const before = book.profile;
+        result = book.apply({ type: "settle", owner: !shared, receipt });
+        // A new stock revision can safely accept an immutable return. Never
+        // replay a position-based transaction such as a sale on a newer grid.
+        if (!result.ok && before !== book.profile) {
+          result = book.profile.settled.includes(receipt.token) ? null :
+            book.apply({ type: "settle", owner: !shared, receipt });
+        }
+      }
+      if (result && !result.ok) remember({ receipt, shared });
+      else if (waiting) remember(null);
+      return result ?? { ok: true, repeated: true, profile: book.profile };
     },
   };
 }

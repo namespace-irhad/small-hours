@@ -111,7 +111,8 @@ export function hints(state) {
     put(message, model.note);
     const line = company(model);
     const near = model.line.other?.online && model.line.self?.away === model.line.other.away;
-    put(fine, [atHome && "I   Drawer", (atHome || model.online) && line, near && (atHome ? "Q   Tap" : "Q   Tap (audible)"),
+    const drawer = model.waiting ? "I   Retry return" : model.profile.parcel?.length ? "I   Open parcel" : "I   Drawer";
+    put(fine, [atHome && drawer, (atHome || model.online) && line, near && (atHome ? "Q   Tap" : "Q   Tap (audible)"),
       !atHome && model.cargo.length && "I   Lining   ·   " + model.cargo.length].filter(Boolean).join("     ·     "));
     point.hidden = !text;
     say.style.visibility = text || model.mode === "home" ? "hidden" : "";

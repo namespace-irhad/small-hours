@@ -81,13 +81,28 @@ function fittings(b, coat) {
   };
 }
 
+// If a return would overfill the worktop, the last pieces are tied up on
+// the right pull. A single paper packet belongs to this thief alone.
+function parcel(b, coat) {
+  const a = workshop(coat, 1396);
+  a.box([0, 0, 0], [.078, .044, .024], 0xcd9457, "sack", .004);
+  a.box([-.004, .003, 0], [.007, .044, .026], 0xeab775, "sack", .001);
+  a.box([0, 0, 0], [.004, .046, .027], cord, "paint", .0005);
+  a.box([0, -.002, 0], [.08, .003, .027], cord, "paint", .0005);
+  a.wire([[0, .021, -.004], [-.008, .039, -.009], [0, .044, -.011],
+    [.009, .039, -.01], [0, .021, .004]], .0016, cord, "paint", 10, 4);
+  a.disc([.001, -.001, .014], .008, .003, 0xc6351d, "wax", [HALF], 12);
+  a.ring([.001, -.001, .016], .005, .00095, 0x7b2717, "paint", [], 10);
+  return b.add(a.assemble("Still tied"), [.073, .039, .343], [0, -.04, -.09]);
+}
+
 export function cabinet(shop, coat) {
   const b = shop.sub([1.69, 0, 4.217], [0, -HALF]);
   b.box([0, .052, .112], [.325, .104, .056], 0xc39269, "plank", .005);
   b.box([0, .011, .202], [.326, .021, .236], 0xd09964, "wood");
   for (const x of [-.16, -.004, .154]) b.box([x, .058, .207], [.011, .091, .239], 0xcb9a6d, "plank");
   b.box([0, .113, .177], [.348, .017, .306], 0xf6ce99, "wood", .004);
-  const sliding = slide(b, coat), kit = fittings(b, coat);
+  const sliding = slide(b, coat), kit = fittings(b, coat), packet = parcel(b, coat);
   const d = b.sub([.073, .062, .276]);
   d.box([0, .008, 0], [.142, .056, .062], 0xcb975d);
   d.box([0, 0, .028], [.15, .078, .016], linen, "wood");
@@ -118,6 +133,7 @@ export function cabinet(shop, coat) {
   let last;
   return (model, clock) => {
     sliding(model, clock);
+    packet.visible = model.waiting || !!model.profile.parcel?.length;
     if (last === model.profile) return;
     last = model.profile;
     kit(last);

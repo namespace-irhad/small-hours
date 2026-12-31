@@ -2,7 +2,8 @@
 // wick, hunger, pursuit and jar are Blood's. Finds go in a separate sewn lining.
 import { FOOD, HOME } from "../layout.js";
 import { FINDS, small } from "./catalog.js";
-import { empty, fit, stackOf } from "./grid.js";
+import { stackOf } from "./grid.js";
+import { pack } from "./packing.js";
 import { reward } from "./ledger.js";
 
 export const WICK = { x: 0.6142, z: 2.5 };
@@ -47,15 +48,7 @@ export function nearFind(game, finds, yaw) {
 }
 
 export function packFinds(finds) {
-  const arrange = (items) => {
-    const lining = empty("lining");
-    for (const f of items) if (fit("lining", lining, stackOf(f.itemId))) return null;
-    return lining;
-  };
-  // Never lose space to the order in which the pieces were picked up.
-  // Try long and wide pieces first if the simple sewn rows didn't work.
-  const area = (f) => FINDS[f.itemId].size[0] * FINDS[f.itemId].size[1];
-  return arrange(finds) ?? arrange([...finds].sort((a, b) => area(b) - area(a)));
+  return pack("lining", finds.map(f => stackOf(f.itemId)));
 }
 
 export function traveller(ticket, game) {

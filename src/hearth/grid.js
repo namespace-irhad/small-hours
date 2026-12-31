@@ -12,7 +12,7 @@ export function dimensions(stack) {
   return stack.turned ? [h, w] : [w, h];
 }
 
-function cells(name, at, stack) {
+export function cells(name, at, stack) {
   const { width, height } = POCKETS[name], [w, h] = dimensions(stack);
   if (!Number.isInteger(at) || at < 0 || at % width + w > width || Math.floor(at / width) + h > height) return null;
   const out = [];
@@ -45,12 +45,13 @@ export function validGrid(name, grid) {
   return Array.isArray(grid) && grid.length === width * height && !!occupied(name, grid) && weight(grid) <= grams;
 }
 
-const matches = (a, b) => a?.itemId === b.itemId && a.kept === b.kept;
+export const matches = (a, b) => a?.itemId === b.itemId && a.kept === b.kept;
 
 // Operate on a draft. Any unplaced part means the whole transaction rolls back.
 export function fit(name, grid, stack, target) {
   const item = FINDS[stack.itemId], cover = occupied(name, grid);
-  if (weight(grid) + stack.quantity * item.grams > POCKETS[name].grams) return "Too heavy for the " + POCKETS[name].title.toLowerCase() + ".";
+  const excess = weight(grid) + stack.quantity * item.grams - POCKETS[name].grams;
+  if (excess > 0) return "Too heavy for the " + POCKETS[name].title.toLowerCase() + " by " + excess + " g.";
   let left = stack.quantity;
   const add = (at) => {
     const into = grid[at], put = Math.min(item.stack - into.quantity, left);
@@ -101,5 +102,14 @@ export function move(grids, { from, at, quantity, to, target, turn }) {
   const part = lift(grids[from], at, quantity);
   if (!part) return "That stack has changed.";
   if (turn) part.turned = !part.turned;
+  // A whole stack can trade places with another at its anchor. Dropping on
+  // the tail of a long piece is too easy to do accidentally. Never rearrange
+  // the rest of the cloth or turn the returning piece without being asked.
+  const other = Number.isInteger(target) && grids[to][target];
+  if (other && !matches(other, part)) {
+    if (grids[from][at]) return "Swap the whole stack or choose an empty stitch.";
+    grids[to][target] = null;
+    return fit(to, grids[to], part, target) || fit(from, grids[from], other, at);
+  }
   return fit(to, grids[to], part, target);
 }

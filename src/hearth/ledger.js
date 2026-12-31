@@ -2,6 +2,7 @@
 // credit coins directly. Only a sale of a real, unpinned stack does that.
 import { FINDS, GEAR, KIT_LIMIT, MEMORY, POCKETS, ROUTES, clue, gear, good, route, small } from "./catalog.js";
 import { count, empty, fit, lift, move, stackOf, validGrid } from "./grid.js";
+import { pack } from "./packing.js";
 
 const MAX = 1e9, ARCHIVE = 12, STAMP_BOOK = 40;
 const units = (n, max = MAX) => Number.isInteger(n) && n >= 0 && n <= max;
@@ -48,6 +49,7 @@ export function validProfile(p) {
     validHome(p.home) && counts(p.wins) && (p.chalk === undefined || validChalk(p.chalk)) &&
     names(p.gear, gear, Object.keys(GEAR).length) && names(p.equippedIds, (id) => p.gear.includes(id), KIT_LIMIT) &&
     names(p.soldIds, good, Object.keys(FINDS).length) && names(p.settled, token, STAMP_BOOK) &&
+    (p.parcel === undefined || Array.isArray(p.parcel) && p.parcel.length <= 64 && p.parcel.every(good)) &&
     Array.isArray(p.receipts) && p.receipts.length <= ARCHIVE && p.receipts.every((r) =>
       good(r?.itemId) && units(r.number, p.sales) && !!r.quantity && units(r.quantity, FINDS[r.itemId].stack) &&
       r.paid === r.quantity * FINDS[r.itemId].price) &&
@@ -93,11 +95,8 @@ function buy(p, { itemId, parts, meal }) {
 }
 
 function stow(p) {
-  const pieces = [...p.stock.drawer, ...p.stock.lining].filter(Boolean);
-  const area = (s) => FINDS[s.itemId].size[0] * FINDS[s.itemId].size[1];
-  pieces.sort((a, b) => area(b) - area(a));
-  const drawer = empty("drawer");
-  for (const piece of pieces) if (fit("drawer", drawer, piece)) return "Drawer full. Take a sale to the brass hatch.";
+  const drawer = pack("drawer", p.stock.lining.filter(Boolean), p.stock.drawer);
+  if (!drawer) return "Drawer full. Take a sale or spare parts to the brass hatch.";
   p.stock = { drawer, lining: empty("lining") };
 }
 
@@ -137,18 +136,35 @@ export function seat(home) {
   return next;
 }
 
-function settle(p, receipt, owner) {
-  const { token: stamp, ...entry } = receipt;
-  if (!token(stamp) || p.settled.includes(stamp)) return "That trip is already counted.";
-  if (!route(entry.id) || !results.includes(entry.result) || !units(entry.food, 512) ||
-      !Array.isArray(entry.goods) || entry.goods.length > 64 || !entry.goods.every(good) ||
-      !names(entry.clues, (c) => c === MEMORY[entry.id], 1)) return "This slip is damaged.";
-  if (entry.result !== "home" && (entry.food || entry.clues.length ||
-      entry.goods.length && !(entry.result === "caught" && entry.goods.length === 1 && small(entry.goods[0])))) return "This slip is damaged.";
-  const sorted = [...entry.goods].sort((a, b) => FINDS[b].size[0] - FINDS[a].size[0]);
-  for (const id of sorted) {
-    if (fit("lining", p.stock.lining, stackOf(id)) && fit("drawer", p.stock.drawer, stackOf(id))) return "No room. Keep the parcel sealed.";
+export function validSlip(s) {
+  return token(s?.token) && route(s.id) && results.includes(s.result) && units(s.food, 512) &&
+    Array.isArray(s.goods) && s.goods.length <= 64 && s.goods.every(good) &&
+    names(s.clues, c => c === MEMORY[s.id], 1) &&
+    (s.result === "home" || !s.food && !s.clues.length &&
+      (!s.goods.length || s.result === "caught" && s.goods.length === 1 && small(s.goods[0])));
+}
+
+// A trip usually has the exact lining it left with. After a second window
+// or a reconnect another transaction may have used that space. Bank the
+// trip once. Only the unplaced items go into the tied parcel, with no option
+// to add to it by hand, sell it unopened or carry it on a new expedition.
+function unpack(p, goods) {
+  const sorted = [...goods].sort((a, b) => FINDS[b].size[0] - FINDS[a].size[0]);
+  const lining = pack("lining", sorted.map(id => stackOf(id)), p.stock.lining);
+  const waiting = [];
+  if (lining) p.stock.lining = lining;
+  else for (const id of sorted) {
+    if (fit("lining", p.stock.lining, stackOf(id)) && fit("drawer", p.stock.drawer, stackOf(id))) waiting.push(id);
   }
+  if (waiting.length) p.parcel = waiting;
+  else delete p.parcel;
+}
+
+function settle(p, receipt, owner) {
+  if (!validSlip(receipt)) return "This slip is damaged.";
+  const { token: stamp, ...entry } = receipt;
+  if (p.settled.includes(stamp)) return "That trip is already counted.";
+  unpack(p, [...(p.parcel ?? []), ...entry.goods]);
   if (entry.result === "home") {
     p.wins[entry.id]++;
     p.meals += entry.food;
@@ -170,7 +186,25 @@ function change(p, action) {
   const s = Number.isInteger(at) && grid && grid[at];
   switch (action.type) {
     case "move": return move(p.stock, action);
+    case "unpack": {
+      const count = p.parcel?.length;
+      if (!count) return "The parcel is empty.";
+      unpack(p, p.parcel);
+      if (p.parcel?.length === count) return "Parcel still tied. Clear a few stitches first.";
+      return;
+    }
     case "stow": return stow(p);
+    case "fold": {
+      const pieces = p.stock.drawer.filter(Boolean);
+      pieces.sort((a, b) => {
+        const [w, h] = FINDS[a.itemId].size, [x, y] = FINDS[b.itemId].size;
+        return x * y - w * h || Number(b.kept) - Number(a.kept);
+      });
+      const drawer = pack("drawer", pieces);
+      if (!drawer) return "These pieces need more space.";
+      p.stock.drawer = drawer;
+      return;
+    }
     case "pin":
       if (!s) return "That stitch is empty.";
       s.kept = !s.kept;

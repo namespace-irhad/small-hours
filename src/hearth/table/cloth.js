@@ -32,6 +32,7 @@ export function pick(stock, from, at) {
 
 function cloth(from, grid, sel) {
   const { title, width, height, grams } = POCKETS[from];
+  const mass = weight(grid), focus = sel?.from === from ? sel.at : 0;
   const cover = occupied(from, grid);
   const stacks = grid.map((s, at) => {
     if (!s && cover[at] >= 0) return "";
@@ -39,14 +40,15 @@ function cloth(from, grid, sel) {
     const x = at % width + 1, y = Math.floor(at / width) + 1;
     const long = w !== h;
     const label = s ? FINDS[s.itemId].title + " ×" + s.quantity + (s.kept ? ", pinned" : "") : "Empty stitch";
-    return `<button type="button" data-slot="${at}" data-from="${from}" tabindex="${at === 0 ? 0 : -1}"
+    return `<button type="button" data-slot="${at}" data-from="${from}" tabindex="${at === focus ? 0 : -1}"
       aria-label="${label}, ${title}, column ${x}, row ${y}" aria-pressed="${selected}"
       class="cell${s ? " stack" : ""}${s?.kept ? " kept" : ""}"
       style="grid-area:${y}/${x}/span ${h}/span ${w};--length:${Math.max(w, h)}">
       ${s ? `<span class="item${h > w && long ? " tall" : ""}">${mark(s.itemId)}</span>` : ""}
       ${s?.quantity > 1 ? '<b>×' + s.quantity + "</b>" : ""}</button>`;
   });
-  return `<section class="pocket"><h3>${title}<small>${weight(grid)} / ${grams} g</small></h3>
+  return `<section class="pocket"><h3>${title}<small class="scale${mass > .8 * grams ? " heavy" : ""}"
+      style="--mass:${100 * mass / grams}%">${mass} / ${grams} g</small></h3>
     <div class="seam"><div class="grid ${from}" data-grid="${from}" style="--cols:${width};--rows:${height}" role="group"
     aria-label="${title}">${stacks.join("")}</div></div></section>`;
 }
@@ -138,11 +140,15 @@ function loops(p) {
 
 function piles(model, view, stock) {
   const out = model.mode !== "home";
+  const waiting = model.profile.parcel?.length;
+  const tidy = out ? "" : model.waiting ? btn("retry", "Retry return") :
+    waiting ? btn("unpack", "Open parcel · " + waiting) : btn("fold", "Pack tight", !stock.drawer.some(Boolean));
   return `<div class="tray">
     <div>${cloth("lining", stock.lining, view.sel)}${out ? "" : loops(model.profile)}</div>
     ${out ? atRisk(model, stock) : `<div>${cloth("drawer", stock.drawer, view.sel)}
       <div class="quick">${btn("stow", "Stow all", !stock.lining.some(Boolean))}
-      <small>${pieces(tally(stock.drawer))} stored</small></div></div>`}
+      ${tidy}
+      <small>${pieces(tally(stock.drawer))}</small></div></div>`}
     ${details(model, view, stock)}</div>`;
 }
 

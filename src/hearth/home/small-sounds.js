@@ -19,6 +19,7 @@ const swatches = {
   move: [["stow", 0.24, 1.23]],
   pin: [["crust", 0.25, 2.21]],
   stow: [["rummage", 0.25, 1.18], ["knockWood", 0.12, 1.3, 0.22]],
+  unpack: [["rustle", 0.28, 1.12], ["stow", 0.19, 1.25, 0.2]],
   sell: [["grabWood", 0.21, 1.11], ["ringWood", 0.26, 1.77, 0.09], ["clink", 0.2, 1.3, 0.19]],
   buy: [["latch", 0.23, 1.3], ["rattle", 0.18, 1.14, 0.11], ["stow", 0.27, 0.9, 0.28]],
   equip: [["lampSet", 0.14, 1.49], ["sleeve", 0.19, 1.08, 0.051]],

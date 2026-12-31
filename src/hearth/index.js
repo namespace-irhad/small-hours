@@ -1,6 +1,6 @@
 import { CHANGES } from "../rules.js";
 import { addedMark, departure, publicHome } from "./ledger.js";
-import { openJournal } from "./journal.js";
+import { openJournal, returnSlips } from "./journal.js";
 import { focus, renderBody, spawn, walkDen } from "./den.js";
 import { handleFind, houseFinds, houseReceipt, stepThief, traveller } from "./house-run.js";
 import { displays } from "./home/display.js";
@@ -23,9 +23,10 @@ const seed = () => crypto.getRandomValues(new Uint32Array(1))[0];
 export function createHearth(state, ask, clear) {
   const { game, input, night, picture, figure, body } = state;
   const book = openJournal(night.record), display = displays(state), updateHints = hints(state), away = passage(state);
+  const slips = returnSlips(book);
   const partner = guest(state, note), invitation = invite(location);
   const accents = smallSounds(state.sound);
-  let first = true, initial = true, pose = spawn(), active, message = "", left = 0, parcel;
+  let first = true, initial = true, pose = spawn(), active, message = "", left = 0;
   let room = publicHome(book.profile), pictures, pending, previousClock = 0;
 
   const line = createLine({
@@ -38,6 +39,7 @@ export function createHearth(state, ask, clear) {
     mode: "title", menu: false, projection: 0, focus: null, routes: ["house"],
     line, online: false, votes: {}, countdown: 0, finds: [], cargo: [],
     get profile() { return book.profile; },
+    get waiting() { return !!slips.waiting; },
     get eye() { return game.player; },
     get station() { return desk.station; },
     get equipped() { return active?.ticket.progression.equippedIds ?? book.profile.equippedIds; },
@@ -47,7 +49,7 @@ export function createHearth(state, ask, clear) {
     get home() { return room; },
   };
   const speak = speakingLine(model, prepare, invitation);
-  const desk = table({ state, model, clear, apply, withdraw, lining, speak, cue: accents.cue });
+  const desk = table({ state, model, clear, apply, withdraw, lining, speak, retry, cue: accents.cue });
   const call = thimble(state, model, accents);
 
   function note(text, time = 2.8) { message = text; left = time; }
@@ -87,6 +89,7 @@ export function createHearth(state, ask, clear) {
     if (book.note) note(book.note, 6);
     if (initial) {
       initial = false;
+      if (slips.waiting) retry();
       if (!line.resume() && invitation) desk.open("line");
     }
   }
@@ -108,28 +111,41 @@ export function createHearth(state, ask, clear) {
   }
 
   function settle(receipt, shared = false) {
-    const done = book.profile.settled.includes(receipt.token);
-    if (!done) {
-      parcel = { receipt, shared };
-      const result = apply({ type: "settle", owner: !shared, receipt });
-      if (!result.ok) return result.why;
+    const result = slips.accept(receipt, shared);
+    if (!model.online) room = publicHome(book.profile);
+    if (!result.ok) {
+      note(result.why + (slips.waiting ? "   I · Retry return" : ""), 6);
+      return result.why;
     }
-    parcel = null;
     if (shared) line.acknowledge(receipt.token);
-    if (done) return;
+    if (result.repeated) return;
     accents.cue(receipt.result === "home" ? "safe" : "caught");
     const n = receipt.goods.length;
+    if (book.profile.parcel?.length) return note("Some finds are still tied up.   I · Open parcel", 5);
+    if (book.note && !book.durable) return note(book.note, 6);
     note(receipt.result === "home" ? (n ? "Home · " + n + (n === 1 ? " find" : " finds") + " in the lining" : "Home again") :
       receipt.result === "caught" ? (n ? "Caught · one small find saved" : "Caught · the lining is empty") :
       receipt.result === "dawn" ? "Daylight · the sack is lost" : "Back empty-handed", 4);
   }
 
+  function retry() {
+    const waiting = slips.waiting;
+    if (waiting) return settle(waiting.receipt, waiting.shared);
+  }
+
   // Only one parcel may be open. Never start with the last trip's goods
   // still in the lining, even when joining someone already outside.
   function prepare() {
-    if (parcel) {
-      const problem = settle(parcel.receipt, parcel.shared);
-      if (problem) return problem;
+    const problem = retry();
+    if (problem) return problem;
+    if (book.profile.parcel?.length) {
+      const result = apply({ type: "unpack" });
+      if (!result.ok) return result.why;
+      if (book.profile.parcel?.length) {
+        const text = "More finds in the parcel. Free a few stitches first.";
+        note(text);
+        return text;
+      }
     }
     if (book.profile.stock.lining.some(Boolean)) return apply({ type: "stow" }).why;
   }
