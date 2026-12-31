@@ -117,7 +117,13 @@ function instruments({ ctx, ears, play }) {
       return pan;
     };
   }
-  const remote = point(), wire = point();
+  const remote = point(), wire = point(), signal = point();
+  function ring(e, eye) {
+    const out = signal(e.x, e.z, eye);
+    const hz = e.from === "a" ? 988 : 1318;
+    brass(hz, .034, .007, .47, out);
+    brass(hz * 1.49, .021, .066, .62, out);
+  }
   let ownFoot, otherFoot, hooked, pins, seats;
   function heel(p, last, out) {
     if (last === undefined || p.foot === last || p.speed < 0.04) return p.foot;
@@ -147,7 +153,7 @@ function instruments({ ctx, ears, play }) {
     seats = model.home.seated.length;
     surfAt(model.projection);
   }
-  return { sound, frame, quiet: () => surfAt(0) };
+  return { sound, frame, ring, quiet: () => surfAt(0) };
 }
 
 export function smallSounds(sound) {
@@ -159,6 +165,7 @@ export function smallSounds(sound) {
   return {
     cue: (name) => ready()?.sound(name),
     frame: (model, p, other) => ready()?.frame(model, p, other),
+    ring: (e, eye) => ready()?.ring(e, eye),
     quiet: () => mix?.quiet(),
   };
 }

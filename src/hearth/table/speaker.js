@@ -56,8 +56,9 @@ export function speakingLine(model, prepare, invitation) {
       const state = other?.online ? companion + " · " + place : other ? "The line went quiet." : "One spare thimble";
       const label = model.mode !== "home" ? "Leaving costs the finds you carry." :
         "Look at a model and press E. Matching pins start a crossing. E again lifts your pin.";
+      const brass = other?.online ? "<p>Q rings your thimble. A companion can follow the note. So can anything listening.</p>" : "";
       content = `<article><h3 class="${guest ? "visitor" : "pin"}">${role} · ${guest ? "blue" : "red"} pin</h3>
-        <p>${state}</p><p>${label}</p>${button("leave", "Play alone…")}</article>
+        <p>${state}</p><p>${label}</p>${brass}${button("leave", "Play alone…")}</article>
         <section class="paper"><i class="topseal"></i><h2>Room code</h2>
           <output data-room>${line.code}</output><p class="guide">Share the code or send the invitation.</p>
           ${button("copy", "Copy invitation", "trade")}<input type="url" data-link aria-label="Invitation link" readonly></section>`;

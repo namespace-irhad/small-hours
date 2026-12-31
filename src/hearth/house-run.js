@@ -119,6 +119,26 @@ function handle(actor, finds, { op, f }) {
     weight: FINDS[f.itemId].grams / 100, laid: op === "lay" ? f.itemId : undefined });
 }
 
+// In the original rules the light after the Walker blows out the table
+// candle is keyed to the grab counter. Borrow that light for the companion
+// without using up their own first chance. If their hand closes this tick,
+// replay only that contact with the actual counter and keep Blood's result.
+function inDimKitchen(actor, dt, wish, weight) {
+  const g = actor.game;
+  if (!actor.candleOut || g.night.grabs || g.mode !== "play") return g.update(dt, wish, weight);
+  const bytes = g.bytes();
+  actor.before ??= new Uint8Array(bytes.length);
+  actor.before.set(bytes);
+  g.night.grabs = 1;
+  const waiting = g.update(dt, wish, weight);
+  if (g.mode === "caught") {
+    g.restore(actor.before);
+    return g.update(dt, wish, weight);
+  }
+  g.night.grabs = 0;
+  return waiting;
+}
+
 function equipment(actor, dt, wish) {
   const { game: g, ticket, carried } = actor, { keep: k, player: p } = g;
   const kit = ticket.progression.equippedIds;
@@ -140,7 +160,7 @@ function equipment(actor, dt, wish) {
     k.foot = 0;
   }
   const stashed = g.stash.length;
-  const waiting = g.update(dt, wish, weight);
+  const waiting = inDimKitchen(actor, dt, wish, weight);
   // Keep the original order bonus and consumption rules shared. Each
   // delivered mouthful can be used at the hatch only by its own carrier.
   for (const name of g.stash.slice(stashed)) actor.meals += g.items.find((it) => it.name === name).feeds;

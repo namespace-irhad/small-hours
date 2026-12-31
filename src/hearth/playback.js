@@ -88,7 +88,7 @@ export function playback(model, input, local, self, mode = "home", ticket) {
       else { theirs.update(data, step); seen = true; }
     }
     for (const e of frame.events) {
-      if (e.type === "world") continue; // Already reflected in the authoritative body.
+      if (e.type === "world" || e.type === "thimble") continue; // Handled once, outside either pose.
       mine.sound(e);
       if (e.from && e.from !== self) theirs.sound(e);
     }
@@ -97,6 +97,7 @@ export function playback(model, input, local, self, mode = "home", ticket) {
       model.projection = frame.projection;
     } else if (mode === "house") {
       const finds = model.finds;
+      model.help = frame.help ?? 0;
       for (let i = 0; i < finds.length; i++) finds[i].owner = frame.claims[i];
       for (const [i, version, x, y, z, turn] of frame.laid ?? []) {
         if (finds[i]?.version < version) Object.assign(finds[i], { version, x, y, z, turn });

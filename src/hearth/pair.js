@@ -4,6 +4,7 @@
 import { FOOD } from "../layout.js";
 import { fields, joinTrails, markCount } from "./state.js";
 import { atHome, stepThief } from "./house-run.js";
+import { helpPush, lowerTogether, togetherUnder } from "./glass.js";
 
 const time = fields("fire crack cover rest clock crackIn hissed night.clock night.day night.fuel");
 const pantry = fields("stash stashed night.orders night.safe night.haul night.lost night.trips night.eaten night.wrapped night.last night.bite");
@@ -17,7 +18,7 @@ const goods = {
   pie: fields("goods.lid goods.lidOff"),
   egg: fields("goods.mess goods.broken"),
 };
-const shared = fields("night.seen night.broke night.spotted");
+const shared = fields("night.seen night.broke night.spotted night.escaped");
 
 export function arrive(existing, fresh) {
   if (!existing) return;
@@ -105,6 +106,7 @@ function giants(a, b) {
   lampB ? lamp(b, a) : lamp(a, b);
   for (const name of ["seen", "broke"]) a.night[name] = Math.max(a.night[name], b.night[name]);
   a.night.spotted ||= b.night.spotted;
+  a.night.escaped ||= b.night.escaped;
   shared(a, b);
 }
 
@@ -123,6 +125,7 @@ function reconcileFood(a, b, locks) {
 
 export function stepPair(first, second, finds, dt, left, right) {
   const a = first.game, b = second.game;
+  first.help = second.help = 0;
   if (b.mode === "caught" && a.mode !== "caught") return stepPair(second, first, finds, dt, right, left);
   if (a.mode === "caught") {
     // While a giant is holding someone the fist only has one target. Its
@@ -132,9 +135,14 @@ export function stepPair(first, second, finds, dt, left, right) {
     stepThief(first, finds, dt, left, false);
     for (const i of locks) individual[i](b, a);
     for (const transfer of [time, fire, lamp, items, trace, shared]) transfer(a, b);
+    lowerTogether(a, b);
     b.events.length = 0;
     return;
   }
+  const under = a.mode === "jar" && b.mode === "jar";
+  if (under) [left, right] = togetherUnder(first, second, left, right);
+  else if (a.mode === "jar") left = helpPush(second, first, right, left);
+  else if (b.mode === "jar") right = helpPush(first, second, left, right);
   const together = atHome(a.player) && atHome(b.player);
   const marks = markCount(a), ours = reserved(a), theirs = reserved(b);
   hideOwned(a, theirs);
@@ -158,6 +166,12 @@ export function stepPair(first, second, finds, dt, left, right) {
   stepThief(second, finds, dt, right, together);
   reconcileFood(a, b, theirs);
   giants(a, b);
+  if (under) {
+    // One contact with the rim, one break. Both listeners hear the original.
+    for (let i = b.events.length - 1; i >= 0; --i) {
+      if (b.events[i].type === "clink" || b.events[i].type === "shatter") b.events.splice(i, 1);
+    }
+  }
   joinTrails(a, b, marks);
   time(a, b);
 }

@@ -11,12 +11,13 @@ const secret = () => randomBytes(24).toString("base64url");
 const IDLE_BODY = 60; // Keep a spot while a partner's page reloads.
 const RESUME = 180;   // Keep the key, sealed receipt and home for this long.
 const READY = 1.25;
+const RING = 1.3; // A thimble must stop vibrating before it can sound again.
 
 function newMember(id, hello) {
   return {
     id, secret: secret(), channel: null, gone: 0, quit: false,
     routes: routes(hello.routes), kit: kit(hello.equippedIds),
-    pose: spawn(id), vote: "", actor: null, ticket: null, pending: null,
+    pose: spawn(id), vote: "", actor: null, ticket: null, pending: null, tap: false, nextTap: 0,
     keys: controls(spawn(id)), baselines: new Map(), events: [],
     send(message) { this.channel?.send(message); },
     note(text) { this.send({ type: "note", text }); },
@@ -62,6 +63,7 @@ export class Room {
     }
 
     s.channel = channel;
+    s.tap = false;
     s.gone = 0;
     s.keys = controls(s.actor?.game.player ?? s.pose);
     s.baselines.clear();
@@ -93,6 +95,7 @@ export class Room {
 
   detach(s, quit) {
     this.count = 0;
+    s.tap = false;
     s.vote = "";
     s.quit = quit;
     s.keys = controls(s.actor?.game.player ?? s.pose);
@@ -131,6 +134,10 @@ export class Room {
     if (!m || typeof m !== "object") return;
     if (m.type === "input") {
       if (m.token === (s.ticket?.token ?? "")) s.keys.receive(m.seq, m.wish, this.time);
+      return;
+    }
+    if (m.type === "tap") {
+      if (m.token === (s.ticket?.token ?? "") && this.time >= s.nextTap) s.tap = true;
       return;
     }
     if (m.type === "leave") {
@@ -213,6 +220,7 @@ export class Room {
     this.run.joined.add(s.id);
     s.ticket = { token, id, seed, change, actorId: s.id, progression: departure(home, s.kit) };
     s.actor = this.night.enter(s.ticket);
+    s.tap = false;
     s.keys = controls(s.actor.game.player);
     s.vote = "";
     s.baselines.clear();
@@ -232,6 +240,7 @@ export class Room {
       this.home.meals = Math.min(1e9, this.home.meals + s.pending.food);
     }
     s.actor = s.ticket = null;
+    s.tap = false;
     s.pose = spawn(id);
     s.keys = controls(s.pose);
     s.baselines.clear();
@@ -250,6 +259,20 @@ export class Room {
     if (s.events.length < 48 && s.channel) s.events.push(event);
   }
 
+  // Sound comes from the body at the end of this tick. A client can't
+  // choose its origin, intensity or recipient, or send arbitrary text.
+  ring(s) {
+    s.tap = false;
+    const peer = this.members.get(s.id === "a" ? "b" : "a");
+    if (!s.channel || !peer?.channel || !!s.actor !== !!peer.actor || this.count || this.projection) return;
+    const g = s.actor?.game, p = g?.player ?? s.pose;
+    if (g && (g.mode !== "play" || !p.grounded || p.act || p.climbing || p.purse.looking || g.pinned > 0)) return;
+    s.nextTap = this.time + RING;
+    const at = { x: p.x, y: p.y, z: p.z };
+    if (g) this.night.hear(s.actor, at, .24);
+    for (const t of [s, peer]) this.tell(t.id, { type: "thimble", from: s.id, ...at });
+  }
+
   tick() {
     if (this.closed) return;
     this.step++;
@@ -265,6 +288,7 @@ export class Room {
     }
     if (this.closed || !this.present.length) return;
     if (this.night) this.night.update(inputs, (id, result) => this.finish(id, result), (id, e) => this.tell(id, e));
+    for (const s of this.members.values()) if (s.tap) this.ring(s);
     if (this.projection > 0) this.projection = Math.max(0, this.projection - STEP);
     if (this.count > 0) {
       this.count = Math.max(0, this.count - STEP);

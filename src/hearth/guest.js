@@ -7,6 +7,7 @@ import { loadFigure } from "../figure/figure.js";
 import { createBody } from "../body.js";
 import { THIEF } from "../layout.js";
 import { inspection } from "./inspection.js";
+import { witness } from "./glass.js";
 import { LAYER } from "./home/workshop.js";
 
 async function actor(state, source) {
@@ -18,6 +19,7 @@ async function actor(state, source) {
   root.name = "The other thief";
   root.add(hands.object);
   const receiver = await inspection(state, source, hands, root);
+  const glass = witness(state.night);
   const air = state.house.traveller(hands.object, 1.7);
   let current;
   function draw(mode, g, dt, clock) {
@@ -34,6 +36,7 @@ async function actor(state, source) {
       figure.forget();
     }
     const p = g.player;
+    if (house) glass(g, dt);
     root.visible = Math.hypot(p.x - state.camera.position.x, p.z - state.camera.position.z) > .063 ||
       Math.abs(p.y + THIEF.eye - state.camera.position.y) > .22;
     if (!root.visible) return;
@@ -46,12 +49,16 @@ async function actor(state, source) {
     camera.position.add(motion.offset).add(lean.offset);
     camera.rotation.set(p.pitch + motion.pitch + lean.pitch, p.yaw + motion.yaw + lean.yaw, motion.roll);
     const standing = receiver.draw(dt, camera, g, clock);
+    if (house && g.mode === "jar") {
+      figure.want.kneel = 1;
+      figure.place({ x: p.x, y: p.y, z: p.z, foot: 1 });
+    }
     figure.update(dt, camera, g, look, standing);
   }
   return {
     root, draw, restore: receiver.restore,
     hide() {
-      if (current) receiver.hide();
+      if (current) { receiver.hide(); glass(null); }
       current = null;
       root.removeFromParent();
     },

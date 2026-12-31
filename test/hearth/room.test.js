@@ -45,6 +45,43 @@ function session(home = publicHome(newProfile())) {
   return { room, add, advance };
 }
 
+test("the thimble has a real position and cooldown, and wakes the same listener on both pages", () => {
+  const { room, add, advance } = session();
+  const a = add("host"), b = add("join");
+  const tap = { type: "tap", token: "", x: 99, z: -99, loud: 0 };
+  const heard = (c) => c.frame.events.filter((e) => e.type === "thimble");
+  a.receive(tap);
+  a.receive(tap);
+  advance(6);
+  assert.deepEqual(heard(a), [{ type: "thimble", x: .79, y: 0, z: 3.965, from: "a" }]);
+  assert.deepEqual(heard(a), heard(b));
+  a.receive(tap);
+  advance(6);
+  assert.deepEqual(heard(b), []);
+  a.touch();
+  b.touch("house", .357);
+  advance(168);
+  Object.assign(a.seat().actor.game.player, { x: .08, y: 0, z: .15 });
+  a.receive(tap);
+  advance(6);
+  assert.deepEqual(heard(b), []);
+  a.receive({ ...tap, token: room.run.token });
+  advance(6);
+  assert.deepEqual(heard(a), heard(b));
+  assert.equal(heard(a).length, 1);
+  const site = heard(b)[0];
+  for (const c of [a, b]) for (const game of c.games.values()) {
+    const m = game.monster;
+    assert.ok(m.arousal > 0);
+    assert.deepEqual([m.heard.x, m.heard.z], [site.x, site.z]);
+  }
+  b.detach();
+  advance(162);
+  a.receive({ ...tap, token: room.run.token });
+  advance(6);
+  assert.deepEqual(heard(a), []);
+});
+
 test("the pin at the desk needs both votes and can be unpinned until launch", () => {
   const { room, add, advance } = session();
   const a = add("host"), b = add("join");

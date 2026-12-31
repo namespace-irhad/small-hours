@@ -162,6 +162,9 @@ function crossing(run, createAdventure, makeHollow) {
   }
   return {
     actors, enter, update, leave, frame,
+    // The native metal contact publishes noise, reaches both traces and
+    // enters the one shared Hollow through its existing listener.
+    hear(actor, at, loud) { actor.game.sound("bounce", at, loud, "metal", "thimble"); },
     joinData: (s) => ({ world: s.actor.sim.snapshot() }),
     dispose() { for (const actor of actors.values()) actor.sim.dispose(); actors.clear(); },
   };

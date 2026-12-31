@@ -97,6 +97,28 @@ function group(home = newProfile(), guest = newProfile()) {
   return { a, b, room, steps, go };
 }
 
+test("a thimble at either arch is one native sound from the signalling thief", () => {
+  for (const id of ["cellar", "attic"]) {
+    const { a, b, go, steps } = group();
+    go(id);
+    const p = b.run.game.player;
+    b.receive({ type: "tap", token: b.ticket.token, x: -20 });
+    steps(6);
+    const tapped = c => c.frame.events.filter(e => e.type === "thimble");
+    assert.deepEqual(tapped(a), [{ type: "thimble", from: "b", x: p.x, y: p.y, z: p.z }]);
+    assert.deepEqual(tapped(b), tapped(a));
+    const heard = a.frame.events.filter(e => e.type === "world" && e.event.type === "noise");
+    assert.equal(heard.length, 1);
+    const [noise] = heard.map(e => e.event);
+    assert.equal(noise.actorId, "b");
+    assert.equal(noise.surface, "metal");
+    assert.equal(noise.loud, .24);
+    assert.ok(Math.abs(noise.x - p.x) < .0001);
+    assert.equal(a.frame.events.filter(e => e.type === "other" && e.loud === .24).length, 1);
+    assert.equal(b.frame.events.some(e => e.type === "other"), false);
+  }
+});
+
 function takeKey(who) {
   const { go, press } = who.travel();
   go(0, 0.72); go(0.475, 0.48); go(0.477, -0.228); press("brass_key");

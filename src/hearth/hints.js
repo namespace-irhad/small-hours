@@ -1,5 +1,6 @@
 import { FINDS, ROUTES } from "./catalog.js";
 import { atHome, atWick, nearFind } from "./house-run.js";
+import { brace } from "./glass.js";
 
 const stations = { hatch: "Brass hatch", line: "Speaking line", drawer: "Open the drawer", bed: "Pack for the night", chart: "Read the notches" };
 
@@ -12,6 +13,7 @@ export function company(model) {
   if (!other.online) return "H   Companion disconnected";
   if (other.vote) return "Other pin · " + ROUTES[other.vote].title;
   if (model.mode === "home") return other.away ? "H   Companion still out" : "H   Two at home";
+  if (model.other?.mode === "jar") return "H   Companion under glass";
   return other.away ? "H   Out together" : "H   Companion back home";
 }
 
@@ -39,13 +41,22 @@ export function prompt(model, state) {
   }
   if (model.mode === "house") {
     const { game: g, input } = state, p = g.player;
+    if (g.mode === "jar" && model.other?.mode === "jar") return ["W · S", "Under the same glass",
+      "Trade pushes as the rim knocks on the table."];
+    if (g.mode === "jar" && model.help) return [model.help > 0 ? "S" : "W", "Push with the swing",
+      "Let go on the way back. Your companion has that side."];
     if (g.mode !== "play" || p.purse.looking || p.act) return [];
+    if (brace(g, model.other, input)) return ["hold E", "Push on the glass", "Let your companion take the other swing."];
     const near = nearFind(g, model.finds, input.yaw);
     if (near) {
       const item = FINDS[near.itemId];
       return ["E", item.title, item.grams + " g   ·   " + item.price + (item.price === 1 ? " coin" : " coins") + " at the hatch"];
     }
-    if (atHome(p) && atWick(p, input.yaw)) return ["hold E", "Pinch the wick", "Go home with the sack"];
+    if (atHome(p) && atWick(p, input.yaw)) {
+      if (model.other?.player && !atHome(model.other.player))
+        return ["", "The wick stays lit for your companion.", model.line.other?.online ? "Q · Tap to guide them back" : "Waiting for the speaking line."];
+      return ["hold E", "Pinch the wick", "Go home with the sack"];
+    }
     if (atHome(p) && model.cargo.length) return ["", "Take your finds to the wick"];
   }
   return [];
@@ -89,8 +100,9 @@ export function hints(state) {
     put(key, k); put(title, text); put(sub, detail);
     put(message, model.note);
     const line = company(model);
-    put(fine, atHome ? "I   Drawer     ·     " + line :
-      [model.online && line, model.cargo.length && "I   Lining   ·   " + model.cargo.length].filter(Boolean).join("     ·     "));
+    const near = model.line.other?.online && model.line.self?.away === model.line.other.away;
+    put(fine, [atHome && "I   Drawer", (atHome || model.online) && line, near && (atHome ? "Q   Tap" : "Q   Tap (audible)"),
+      !atHome && model.cargo.length && "I   Lining   ·   " + model.cargo.length].filter(Boolean).join("     ·     "));
     point.hidden = !text;
     say.style.visibility = text || model.mode === "home" ? "hidden" : "";
   };

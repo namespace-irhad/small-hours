@@ -77,3 +77,5 @@ node scripts/hearth-checkout.mjs origin/feat/small-hours-adventures origin/feat/
 ```
 
 Keep Hearth's I key for the lining. The original Tab gesture still inspects food on a trip. The traveller uses a second instance of the game's own figure and hand modules.
+
+The pairing published at Hearth `614fe467dda722f4fb8c2ab079a6ec6dcf9b5450` used Adventures `f5d3e562bb57e100b23d066b958bf9f694db5ed0`, Motion `2daa65f486ee47e9bd671bb14eb9f630316f370f` and Character `8a0e155f6461fad1da7e7dfadc81271433190c1d`. The last ref had only guidance. The receiver split its shader materials before adding local room light. The two-browser House and two-destination runs passed, including the remote Tab bag, a contested find, handing a find to the visitor, the sale control, survival, fitting both settings and replay.

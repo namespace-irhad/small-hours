@@ -12,6 +12,10 @@ together(async (t) => {
   await b.aim(1.25);
   await a.aim(-1.92, -.37);
   await advance(18);
+  await b.key("q");
+  await advance(12);
+  assert.equal(await a.page.locator("#thimble").isVisible(), true);
+  assert.equal(await b.page.locator("#thimble").isVisible(), false);
   console.log("In the same burrow", await a.draw("company", 2));
   await pin(a, "house");
   await advance(36);
@@ -22,6 +26,7 @@ together(async (t) => {
   await advance(12);
   assert.equal((await b.status()).votes.a, "");
   await leaveFor("house");
+  assert.equal(await a.page.locator("#thimble").isVisible(), false);
   const token = t.room.run.token;
   const clock = async () => {
     const [av, bv] = await both((p) => p.read(() => {

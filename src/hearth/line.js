@@ -179,6 +179,7 @@ export function createLine({ profile, hear, location = globalThis.location,
     leave() { send({ type: "leave" }); stop("Line put away."); },
     refresh() { if (id) send({ type: "profile", ...profile(id === "a") }); },
     acknowledge(token) { send({ type: "ack", token }); },
+    tap() { if (status === "online") send({ type: "tap", token: ticket?.token ?? "" }); },
     touch(object, { yaw, pitch }) { send({ type: "touch", object, aim: { yaw, pitch } }); },
     lining({ op, id, version }) {
       return status === "online" && ticket?.id === "house" &&

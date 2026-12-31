@@ -57,6 +57,10 @@ Start the [local relay](RELAY.md). Open the same game address on both devices. P
 4. Both can pick things up, draw danger and retreat. A find belongs to one carrier. In the House, the wick works once both active thieves have returned to shelter. Elsewhere, each must reach the way out. The clock keeps running online while you consult the lining or the slats.
 5. **H** shows the state of the other hook. Choose **Play alone…** to leave voluntarily. Leaving while out forfeits your current finds. An interrupted line tries to resume automatically for the same tab. See [what survives a disconnect](RELAY.md).
 
+**Q** taps your thimble. A little needle points to the spot for your companion, even if you move. The high and low notes come from different thieves. Use it to lead someone home, or take a risk and draw attention away from them. Anyone listening can hear it.
+
+On the first grab, look for the jar on the kitchen table. A companion standing on the table can face its left or right side and hold **E** to push. The captive presses the opposite key when the glass comes their way and lets go on the return. Under the same jar, alternate **W** and **S** between you. Watch for the giant's finger.
+
 ### The other two models
 
 In a [combined checkout](INTEGRATION.md), the blue watch leads to The Standing Sea. The melting sun leads to The Noon Foundry. Look for two missing settings in the round brass case below the drawing. Bring the impressions through the arch alive. Look at the case and use **E** once for each recovered piece. When both are fitted, the shutter can be lifted again. The keeper saves the room for future nights. The same journey works solo.

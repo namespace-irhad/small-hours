@@ -20,6 +20,8 @@ For reconnection, retain the actor, the run token, frozen progression and author
 
 ## Shared danger on the relay
 
+The optional brass call uses the existing metal bounce at the caller's feet with loudness 0.24. This publishes one v1 `noise` event. Do not forward the partner's received sound back to the Hollow. The bearing in the HUD is a brief impression of that fixed source.
+
 The relay runs one instance of the pure factory per active body with a common seed, frozen owner progression, 120 Hz timebase and live exchange. It feeds the world events directly to the partner's instance. It has no incoming outcome, position or buy message. Trade claims are exclusive. Bread has one physical owner. A memory leaves an imprint per carrier, with the recovery committed once at home. A protected piece stays gone, a lost one can be recovered by a surviving partner.
 
 Each actor in the salt has a separate timed Trace. Both frames include both sets of marks and the state of the same sluice. For the foundry the relay uses the sibling's exported `makeHollow` on a shared view of the connected graph. It advances once per tick with the nearest reachable actor and keeps that target during a strike. Both bodies can draw attention, move a shutter, or distract it. A disconnect retains this exact simulation, including pressure history, controls, reach, carried objects and breath. A new socket uses the matching baseline for the scenery and a read-only frame to restore the personal, transient state.

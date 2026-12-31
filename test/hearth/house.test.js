@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { CHANGES, createGame } from "../../src/rules.js";
 import { atHome, atWick, handleFind, houseFinds, houseReceipt, nearFind, packFinds, stepThief, traveller } from "../../src/hearth/house-run.js";
 import { arrive, releaseBody, reserved, stepPair } from "../../src/hearth/pair.js";
+import { brace, witness } from "../../src/hearth/glass.js";
 
 const idle = { x: 0, z: 0, yaw: 0, pitch: 0 };
 function thief(id = "a", kit = [], change = 0, seed = 17) {
@@ -216,11 +217,76 @@ test("a grab belongs to one body. The other thief gets a first chance too", () =
   assert.equal(a.game.night.grabs, 1);
   assert.equal(b.game.mode, "play");
   assert.equal(b.game.night.grabs, 0);
+  b.candleOut = true;
   b.game.walker.grabbed = true;
   pair(a, b, [], 365);
   assert.equal(b.game.mode, "jar");
   assert.equal(b.game.night.grabs, 1);
   assert.equal(a.game.night.how, null);
+  // They are under a single glass prop. Equal contrary pushes cancel
+  // at rest, but taking turns can free both on the very same tick.
+  assert.equal(a.game.since, b.game.since);
+  pair(a, b, [], 288, { z: -1 }, { z: 1 });
+  assert.equal(a.game.night.swing, 0);
+  for (let i = 0; i < 1650 && a.game.mode === "jar"; ++i) {
+    const back = a.game.night.rate < 0;
+    pair(a, b, [], 1, { z: back ? 1 : 0 }, { z: back ? 0 : -1 });
+    assert.equal(a.game.night.swing, b.game.night.swing);
+  }
+  assert.equal(a.game.mode, "play");
+  assert.equal(b.game.mode, "play");
+  assert.equal([...a.game.events, ...b.game.events].filter(e => e.type === "shatter").length, 1);
+  assert.equal(b.game.night.broke, 1);
+});
+
+test("the other thief gets the same firelight after the Walker blows the candle out", () => {
+  const former = thief("a"), partner = thief("b");
+  former.game.night.grabs = 1;
+  partner.candleOut = true;
+  for (const actor of [former, partner]) position(actor, -.63, .82, -.10);
+  for (let i = 0; i < 60; ++i) {
+    for (const actor of [former, partner]) stepThief(actor, [], 1 / 120, idle);
+    assert.equal(partner.game.player.light, former.game.player.light);
+    assert.equal(partner.game.night.grabs, 0);
+    assert.equal(partner.game.night.clock, former.game.night.clock);
+  }
+});
+
+test("a return push at the table uses the real glass, without an extra hand or a second clock", () => {
+  const a = thief("a"), b = thief("b"), g = a.game, free = b.game;
+  g.walker.grabbed = true;
+  pair(a, b, [], 685);
+  assert.equal(g.mode, "jar");
+  const push = { hold: true, yaw: -Math.PI / 2, pitch: -.28 };
+  assert.equal(brace(free, g, push), 0);
+  position(b, -1.075, .82, -.2);
+  assert.equal(brace(free, g, { ...push, pitch: -1.1 }), 0);
+  assert.equal(brace(free, g, { ...push, yaw: 0 }), 0);
+  assert.equal(brace(free, g, push), 1);
+  const glass = [], shards = [];
+  const see = witness({ things: { jar: (...v) => glass.push(v), shards: (v) => shards.push(v) } });
+  let knocks = 0;
+  for (let i = 0; i < 1550 && g.mode === "jar"; i++) {
+    // The helper holds E. The captive pushes in the opposite direction
+    // when the jar leans back. They still have to wait for the finger.
+    pair(a, b, [], 1, { z: g.night.rate < -.005 ? 1 : 0 }, { ...push, take: i === 0, drop: i === 48 });
+    if (g.events.some((e) => e.type === "clink")) ++knocks;
+    if (!(i % 6)) see(g, 1 / 20);
+    if (i === 150) {
+      assert.equal(a.help, 1);
+      assert.ok(Math.abs(g.night.swing) < .03);
+    }
+  }
+  assert.equal(g.mode, "play");
+  assert.ok(knocks > 2 && free.body.hasSack);
+  assert.ok(g.events.some((e) => e.type === "shatter"));
+  assert.ok(free.night.escaped);
+  assert.equal(g.night.clock, free.night.clock);
+  for (let i = 0; i < 14; ++i) see(g, 1 / 20);
+  assert.ok(glass.some(([visible, , tip]) => visible && Math.abs(tip) > .26));
+  assert.ok(glass.some(([, , , fell]) => fell < .56));
+  assert.ok(shards.at(-1));
+  assert.equal(brace(free, g, push), 0);
 });
 
 test("a final grab cannot take an innocent survivor or hold their supper hostage", () => {

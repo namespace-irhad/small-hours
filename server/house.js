@@ -21,9 +21,11 @@ function patch(baselines, id, game) {
 export function houseNight(run) {
   const finds = houseFinds(run.seed);
   const actors = new Map();
+  let candleOut = false;
   function enter(ticket) {
     const game = createGame(ticket.seed, ticket.change);
     const actor = traveller(ticket, game);
+    actor.candleOut = candleOut;
     arrive(actors.values().next().value?.game, game);
     actors.set(actor.id, actor);
     return actor;
@@ -36,6 +38,10 @@ export function houseNight(run) {
     else {
       const single = a ?? b;
       stepThief(single, finds, STEP, inputs[single.id]);
+    }
+    if (!candleOut && (a?.game.night.grabs || b?.game.night.grabs)) {
+      candleOut = true;
+      for (const actor of actors.values()) actor.candleOut = true;
     }
     for (const actor of actors.values()) {
       if (actor.message) tell(actor.id, actor.message), actor.message = "";
@@ -66,7 +72,10 @@ export function houseNight(run) {
     const actor = actors.get(id);
     const receipt = houseReceipt(actor, result);
     actors.delete(id);
-    for (const other of actors.values()) releaseBody(other.game, actor.game);
+    for (const other of actors.values()) {
+      other.help = 0;
+      releaseBody(other.game, actor.game);
+    }
     if (result !== "home") {
       // Re-open abandoned finds. A false bottom actually consumes its piece.
       let safe = receipt.goods[0];
@@ -87,8 +96,15 @@ export function houseNight(run) {
     finds.forEach(({ version, x, y, z, turn }, i) => {
       if (version) laid.push([i, version, x, y, z, turn]);
     });
-    return { bodies, claims: finds.map((item) => item.owner), cargo, laid: laid.length ? laid : undefined };
+    return { bodies, claims: finds.map((item) => item.owner), cargo, laid: laid.length ? laid : undefined,
+      help: seat.actor.help || undefined, candleOut: candleOut || undefined };
   }
 
-  return { actors, enter, update, leave, frame, dispose() { actors.clear(); } };
+  return {
+    actors, enter, update, leave, frame,
+    hear(_actor, at, loud) {
+      for (const { game } of actors.values()) game.monster.hear(loud, at);
+    },
+    dispose() { actors.clear(); },
+  };
 }

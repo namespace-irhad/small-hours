@@ -12,6 +12,7 @@ import { passage } from "./passage.js";
 import { createLine, invite } from "./line.js";
 import { playback } from "./playback.js";
 import { guest } from "./guest.js";
+import { thimble } from "./thimble.js";
 import { IDLE } from "./input.js";
 import { MEMORY_SECONDS, readDecor, readStory } from "./wire.js";
 
@@ -38,11 +39,13 @@ export function createHearth(state, ask, clear) {
     get profile() { return book.profile; },
     get equipped() { return active?.ticket.progression.equippedIds ?? book.profile.equippedIds; },
     get haveSack() { return (active?.run?.game ?? game).body.hasSack; },
+    get other() { return pictures?.guest; },
     get note() { return left > 0 ? message : ""; },
     get home() { return room; },
   };
   const speak = speakingLine(model, prepare, invitation);
   const desk = table({ state, model, clear, apply, withdraw, lining, speak, cue: accents.cue });
+  const call = thimble(state, model, accents);
 
   function note(text, time = 2.8) { message = text; left = time; }
 
@@ -64,13 +67,14 @@ export function createHearth(state, ask, clear) {
   }
 
   function home() {
+    call.clear();
     desk.close(false);
     away.leave(true);
     partner.hide();
     if (model.mode !== "title") game.begin(game.seed, game.change);
     pose = spawn(line.id || "a");
     pending = active = null;
-    Object.assign(model, { mode: "home", focus: "house", finds: [], cargo: [], projection: 0, countdown: 0,
+    Object.assign(model, { mode: "home", focus: "house", finds: [], cargo: [], projection: 0, countdown: 0, help: 0,
       routes: line.room?.routes ?? away.routes(), votes: {} });
     game.events.length = 0;
     game.body.hasSack = true;
@@ -87,6 +91,7 @@ export function createHearth(state, ask, clear) {
   // NEW NIGHT on the original pause slats leaves an unfinished expedition.
   // Don't carry its active claims into the next click on the title.
   function reset() {
+    call.clear();
     desk.close(false);
     away.leave(true);
     accents.quiet();
@@ -142,6 +147,7 @@ export function createHearth(state, ask, clear) {
   }
 
   function start(ticket, world) {
+    call.clear();
     first = false;
     desk.close(false);
     partner.hide();
@@ -240,7 +246,11 @@ export function createHearth(state, ask, clear) {
         // Crossings send complete views. A paused title can wait for the
         // latest one. Blood deltas must instead be consumed in order.
         if (pending) pending.frame = m;
-        else pictures?.push(m);
+        else {
+          if (m.candleOut && model.mode === "house" && m.token === active?.ticket.token) night.candle = 0;
+          pictures?.push(m);
+          for (const e of m.events) if (e.type === "thimble") call.hear(e);
+        }
         break;
       case "slip":
         if (active || pending) home();
@@ -254,6 +264,7 @@ export function createHearth(state, ask, clear) {
   // inventory are open, the active relay continues to run both thieves.
   function drive({ run, dt, input: controls, paused }) {
     left -= dt;
+    call.update(dt);
     if (model.menu) Object.assign(controls, IDLE, { yaw: input.yaw, pitch: input.pitch });
     if (pictures?.position) line.input(controls);
     pictures?.paint(dt);
@@ -274,6 +285,7 @@ export function createHearth(state, ask, clear) {
     left -= dt;
     if (model.menu) Object.assign(w, IDLE, { yaw: input.yaw, pitch: input.pitch });
     if (model.online) {
+      call.update(dt);
       if (pictures?.position) line.input(w);
       pictures?.paint(dt);
       if (model.mode === "home") {
