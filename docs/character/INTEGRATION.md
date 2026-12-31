@@ -1,0 +1,16 @@
+# The thief and the physical sack
+
+Character starts from `d12b0b2`. The original House stays playable with this branch alone. All distances are world metres. Y is up. A thief at yaw zero faces −Z, with +X to their right.
+
+## Where the work fits
+
+- Character owns `src/sack.js`, the inspection presentation in `src/stash.js`, the hand and figure surfaces and small attachment hooks. New art and fit code belongs in `src/character/`. The physical bag should stay in the actor's own scene tree throughout Tab. The existing packing grid and the rules still decide which item comes out.
+- Motion owns body, gait, arm transport, finger curl and the support solvers. Preserve the bind pose, skin weights on contact pads, existing names and update order. Keep `bag.update(options)`, `bag.hem(angle, out)` and `hands.bagHem`. Hem returns the current world position along the original cut, with the same winding, seam and −2.3 rad sample. The shoulder strap uses world points and a null endpoint at the neck. Optional `options.load` is normalized burden. `full` remains volume. No artist correction should drive the gameplay camera through a body solver.
+- Hearth owns the inventory, controls, server, saves and relay. Its guest already calls `loadHands()`, `loadFigure(hands)` and `figure.faceless(false)`. Use fresh transforms and independent inspection state per actor. At `b102cdc` guest draws with a folded receiver. A peer should never use the local pointer or camera. Keep all guest integration optional.
+- Adventures owns the levels. Keep travel and environment effects local to their worlds. No change here to level IDs, collision, events, night length, pickup authority or gear. Tests of other branches use detached snapshots only.
+
+## Inspection timing
+
+On the original page `look` calls `stash.lean` **before** `place` calls `stash.update`. Hands and then figure run after that. Read the current rules clock once per pose and avoid writing player yaw. Retain `stash.room`, `ready`, `pick`, `put` and the existing pointer space. A rim target is a point on visible cloth. Measure the skinned fingers as well as their targets.
+
+The [log](LOG.md) records exact checkpoints and combined builds.
