@@ -63,10 +63,11 @@ export class Room {
     if (this.closed) return "That line is quiet.";
     if (hello.op === "resume") {
       s = this.guests.find((member) => member.secret === hello.secret && !member.quit);
-      if (!s) return "The return thread has come loose.";
+      if (!s) return "That room key no longer fits.";
       // A reload can open the new socket before the old close frame arrives.
       const old = s.channel;
       s.channel = null;
+      if (s.vote) { s.vote = ""; this.count = 0; }
       old?.close("The line was picked up in another window.");
     } else {
       const id = hello.op === "host" ? "a" : "b";
@@ -150,7 +151,8 @@ export class Room {
   receive(s, m) {
     if (!m || typeof m !== "object") return;
     if (m.type === "input") {
-      if (m.token === (s.ticket?.token ?? "")) s.keys.receive(m.seq, m.wish, this.time);
+      if (m.token === (s.ticket?.token ?? "") && s.keys.receive(m.seq, m.wish, this.time))
+        s.received = this.step;
       return;
     }
     if (m.type === "tap") {
@@ -373,6 +375,7 @@ export class Room {
     };
     s.send({
       type: "frame", step: this.step, ack: s.keys.sequence, token: s.ticket?.token ?? "",
+      walked: s.keys.sequence ? this.step - s.received : 0,
       events: s.events.splice(0), ...body,
     });
   }

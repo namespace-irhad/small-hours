@@ -36,6 +36,9 @@ export function createLine({ profile, hear, location = globalThis.location,
     status = next;
     hear({ type: "line", status, text });
   }
+  function refresh() {
+    if (id && status === "online") send({ type: "profile", ...profile(id === "a") });
+  }
   function stop(text) {
     clearTimeout(timer);
     clearTimeout(deadline);
@@ -55,7 +58,7 @@ export function createLine({ profile, hear, location = globalThis.location,
     old?.close();
     if (!lease) return stop("No answer. Use the local relay to share a burrow.");
     if (retries >= DELAYS.length) return announce("stalled", "The line is quiet. Try once more or play alone.");
-    announce("retry", "Thread slipped. Picking it back up…");
+    announce("retry", "Speaking line slipped. Picking it back up…");
     timer = setTimeout(() => connect("resume", lease.code), DELAYS[retries++]);
   }
 
@@ -64,12 +67,17 @@ export function createLine({ profile, hear, location = globalThis.location,
     if (m?.type === "welcome") {
       if (m.v !== VERSION || !INVITE.test(m.code) || !["a", "b"].includes(m.id)) return stop("Different copies of the map.");
       clearTimeout(deadline);
+      const resuming = !!lease;
       remember({ code: m.code, secret: m.secret });
       id = m.id;
       retries = 0;
       reset();
       room = ticket = null;
       announce("online", "");
+      // A private fitting or sale can complete while the line reconnects.
+      // Only the authenticated owner sends the updated hatch. A frozen
+      // departure remains frozen because the relay ignores updates away.
+      if (resuming) refresh();
       return;
     }
     if (status !== "online") return;
@@ -163,6 +171,7 @@ export function createLine({ profile, hear, location = globalThis.location,
     get code() { return lease?.code ?? ""; },
     get id() { return id; },
     get status() { return status; },
+    get sequence() { return seq; },
     get room() { return room; },
     get ticket() { return ticket; },
     get latency() { return [...latency]; },
@@ -177,7 +186,7 @@ export function createLine({ profile, hear, location = globalThis.location,
       connect("resume", lease.code);
     },
     leave() { send({ type: "leave" }); stop("Line put away."); },
-    refresh() { if (id) send({ type: "profile", ...profile(id === "a") }); },
+    refresh,
     acknowledge(token) { send({ type: "ack", token }); },
     tap() { if (status === "online") send({ type: "tap", token: ticket?.token ?? "" }); },
     answer(step, { yaw, pitch }) {

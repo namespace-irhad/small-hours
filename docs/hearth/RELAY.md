@@ -77,3 +77,20 @@ CHROMIUM=/usr/bin/chromium node test/hearth/glass.cjs
 ```
 
 ![The visitor braces the glass over the other player](preview/under-glass.jpg)
+
+### How the first step feels
+
+The relay marks each frame with `ack` (last accepted control sequence) and `walked` (number of 120 Hz ticks it has run since receiving that input). The burrow can replay just the remaining walk with its own floor and solids. The House uses the original Blood `walk` export on a separate copy of the most recent confirmed state. Only the local horizontal position on level ground comes back from it. Contact, climbing, posture, reach, hands, noise, equipment, the night and both monsters stay on the relay. On the far voyages the camera uses the latest look and movement uses ordinary interpolation. A return thread records confirmed knots.
+
+The preview can lead the last packet by up to 240 ms. That is less than 15 cm of full-speed running. It stops extending if frames stop arriving. A reconnect starts from a new baseline. The list is bounded at 40 unsatisfied control changes and an older relay without `walked` can still use interpolation. An interrupted connection at the hatch resends one's fittings and, for the keeper only, the latest sold IDs. Replacing a socket lifts its old vote. A departure already in progress keeps its original kit and story.
+
+For a repeatable check run `node scripts/hearth-steps.mjs`. The script feeds the actual room and both display paths the same inputs at 60 display steps per second through two queues with ordered delays. It also walks the same keys on an immediate local floor. These are simulated transport delays, not measured Internet times or GPU frame rates. The 95th percentile below is the horizontal distance between each display and that immediate walk, including starts, stops and corners. The first movement threshold is 0.2 mm.
+
+| Floor and simulated round trip | First motion, interpolated | First motion, previewed | Distance, interpolated | Distance, previewed |
+|---|---:|---:|---:|---:|
+| Burrow, 100 ms steady | 167 ms | 17 ms | 89.8 mm | < 0.01 mm |
+| Burrow, 100 ms with ±17 ms each way | 150 ms | 17 ms | 93.8 mm | 15.6 mm |
+| House, 100 ms with ±17 ms each way | 150 ms | 17 ms | 32.3 mm | 7.3 mm |
+| House, 200 ms with ±25 ms each way | 217 ms | 17 ms | 54.7 mm | 17.0 mm |
+
+The test also checks settling against the final relay position. A variable delay can make the server walk a little farther or shorter than the same local keys. At the end of each of the measured routes, both display paths agreed with the relay to within 0.01 mm.

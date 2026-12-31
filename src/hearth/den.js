@@ -44,7 +44,7 @@ export function shoeDust(slip, step) {
 }
 
 export const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-const inside = (x, z) => x >= FLOOR.left + radius && x <= FLOOR.right - radius &&
+export const inside = (x, z) => x >= FLOOR.left + radius && x <= FLOOR.right - radius &&
   z >= FLOOR.front + radius && z <= FLOOR.back - radius && !solids.some(([l, r, f, b]) =>
     x > l - radius && x < r + radius && z > f - radius && z < b + radius);
 

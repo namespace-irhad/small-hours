@@ -4,12 +4,12 @@ import { twine } from "./twine.js";
 // No guide inside a save. One deliberate use can spend a wound cord. Its
 // ticket survives a reload and its private knots live only in the tab.
 export function returnThread(state, model, apply, note, cue) {
-  let trail, string, token, game;
+  let trail, string, token, game, last;
   const prepared = ticket => model.profile.cord === true || model.profile.cord === ticket.token;
   function clear() {
     string?.dispose();
     trail?.forget();
-    trail = string = token = game = undefined;
+    trail = string = token = game = last = undefined;
     model.cord = "";
   }
   function begin(ticket) {
@@ -19,10 +19,11 @@ export function returnThread(state, model, apply, note, cue) {
     trail = twine(ticket, model.online);
     model.cord = model.profile.cord === token ? "lit" : "wound";
   }
-  function step(g, dt) {
+  function step(g, dt, confirmed) {
     if (!trail) return;
     game = g;
-    trail.follow(g);
+    last = confirmed;
+    trail.follow(g, confirmed);
     const house = model.mode === "house";
     if (!string && model.cord === "lit") {
       const scene = house ? state.scene : state.adventures?.root;
@@ -46,7 +47,7 @@ export function returnThread(state, model, apply, note, cue) {
       cue("unwind");
     }
     model.cord = model.cord === "lit" ? "dark" : "lit";
-    step(game, 0);
+    step(game, 0, last);
   }, true);
   return { begin, clear, step, prepared };
 }

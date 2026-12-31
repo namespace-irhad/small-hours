@@ -14,11 +14,11 @@ const cache = () => {
   };
 };
 
-function page(location, store = cache()) {
+function page(location, store = cache(), book = newProfile()) {
   const received = new EventEmitter(), log = [];
   const line = createLine({
     location, storage: () => store,
-    profile: (owner) => ({ home: owner ? publicHome(newProfile()) : undefined, routes: ["house"], equippedIds: [] }),
+    profile: (owner) => ({ home: owner ? publicHome(book) : undefined, routes: ["house"], equippedIds: book.equippedIds }),
     hear(m) { if (m.type !== "frame") log.push(m); received.emit("message", m); },
   });
   function wait(type, check = () => true) {
@@ -47,6 +47,33 @@ test("a file or unavailable socket has no implicit connection and a safe fallbac
   assert.match(p.log.at(-1).text, /solo/);
   assert.equal(invite(new URL("http://localhost:4343/#join=abc234")), "ABC234");
   assert.equal(invite(new URL("http://localhost:4343/#join=not-a-code")), "");
+});
+
+test("a replacement line picks up private changes made at the hatch during an interruption", async (t) => {
+  const relay = createRelay();
+  relay.http.listen(0, "127.0.0.1");
+  await once(relay.http, "listening");
+  t.after(() => relay.close());
+  const here = new URL("http://127.0.0.1:" + relay.http.address().port + "/");
+  const store = cache(), book = newProfile();
+  const keeper = page(here, store), visitor = page(here);
+  keeper.line.host();
+  await keeper.wait("room");
+  visitor.line.join(keeper.line.code);
+  await visitor.wait("room");
+  keeper.line.touch("house", { yaw: 0, pitch: 0 });
+  await visitor.wait("room", room => room.members[0].vote === "house");
+  book.soldIds = ["brass_key"];
+  book.equippedIds = ["felt_wraps"];
+  const replacement = page(here, store, book);
+  const synced = visitor.wait("room", room => room.home.soldIds.includes("brass_key"));
+  assert.ok(replacement.line.resume());
+  assert.equal((await synced).members[0].vote, "");
+  const room = relay.rooms.get(replacement.line.code);
+  assert.deepEqual(room.members.get("a").kit, ["felt_wraps"]);
+  assert.deepEqual(room.members.get("b").kit, []);
+  visitor.line.leave();
+  replacement.line.leave();
 });
 
 test("the actual browser transport connects lazily by invitation, moves and resumes in a new instance", async (t) => {

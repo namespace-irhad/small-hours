@@ -324,7 +324,7 @@ export function createHearth(state, ask, clear) {
     if (model.menu) Object.assign(controls, IDLE, { yaw: input.yaw, pitch: input.pitch });
     if (pictures?.position) line.input(controls);
     pictures?.paint(dt);
-    if (pictures?.position) cord.step(run.game, dt);
+    if (pictures?.position) cord.step(run.game, dt, pictures.position);
     partner.draw(model.mode, pictures?.guest, dt, run.game.night.clock);
     updateHints(model);
   }
@@ -349,12 +349,12 @@ export function createHearth(state, ask, clear) {
     if (model.menu) Object.assign(w, IDLE, { yaw: input.yaw, pitch: input.pitch });
     if (model.online) {
       call.update(dt);
-      if (pictures?.position) line.input(w);
-      pictures?.paint(dt);
+      const sent = pictures?.position && line.input(w);
+      pictures?.paint(dt, sent && w, line.sequence);
       if (model.mode === "home") {
         const { x, z } = game.player;
         lookAt({ x, z, low: game.body.low }, w);
-      } else if (model.mode === "house" && pictures?.position) cord.step(game, dt);
+      } else if (model.mode === "house" && pictures?.position) cord.step(game, dt, pictures.position);
       return false;
     }
     if (model.mode === "home") {

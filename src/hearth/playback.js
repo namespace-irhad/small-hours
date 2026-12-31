@@ -7,6 +7,7 @@ import { clamp, renderBody } from "./den.js";
 import { showCrossing } from "./crossing-view.js";
 import { STEP } from "./wire.js";
 import { clearGround } from "./scatter.js";
+import { footsteps } from "./footsteps.js";
 
 export function decodePatch(s) {
   return Uint8Array.fromBase64 ? Uint8Array.fromBase64(s) : Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
@@ -80,14 +81,17 @@ export function playback(model, input, local, self, mode = "home", ticket) {
   const other = native ? createGame(ticket?.seed, ticket?.change) : visitor(local);
   if (mode === "house") clearGround(other.player, model.finds);
   const mine = observer(local, mode, input), theirs = observer(other, mode);
+  const movement = native ? footsteps(mode === "house" ? ticket : null) : null;
   let seen = false, step = -1;
   function push(frame) {
     if (frame.token !== (ticket?.token ?? "") || frame.step < step) return;
     step = frame.step;
     seen = false;
     for (const data of frame.bodies) {
-      if (data.id === self) mine.update(data, step);
-      else { theirs.update(data, step); seen = true; }
+      if (data.id === self) {
+        mine.update(data, step);
+        if (mode === "home") movement.arrive(data.pose, frame);
+      } else { theirs.update(data, step); seen = true; }
     }
     for (const e of frame.events) {
       if (e.type === "world" || e.type === "thimble") continue; // Handled once, outside either pose.
@@ -107,6 +111,7 @@ export function playback(model, input, local, self, mode = "home", ticket) {
         if (finds[i]?.version < version) Object.assign(finds[i], { version, x, y, z, turn, padded: !!padded, rest });
       }
       model.cargo = frame.cargo ? frame.cargo.map((i) => finds[i]) : finds.filter((f) => f.owner === self);
+      movement.arrive(local, frame, model.cargo);
       model.otherPocket = frame.otherPocket?.map((i) => finds[i]);
     } else {
       model.cargo = [...local.player.bag, ...local.body.left].filter((i) => i.trade)
@@ -115,7 +120,18 @@ export function playback(model, input, local, self, mode = "home", ticket) {
   }
   return {
     push,
-    paint(dt) { mine.paint(dt); if (seen) theirs.paint(dt); },
+    paint(dt, wish, seq) {
+      mine.paint(dt);
+      const preview = movement?.step(dt, wish, seq);
+      if (preview) {
+        if (mode === "home") renderBody(local, preview);
+        else {
+          local.player.x = preview.x;
+          local.player.z = preview.z;
+        }
+      }
+      if (seen) theirs.paint(dt);
+    },
     get guest() { return seen ? other : null; },
     get position() { return mine.latest; },
     get step() { return step; },

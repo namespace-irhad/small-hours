@@ -172,6 +172,21 @@ function inDimKitchen(actor, dt, wish, weight) {
   return waiting;
 }
 
+function wrapSlot(g, kit) {
+  if (!kit.includes("felt_wraps") || atHome(g.player) || g.night.clock >= 599.8) return;
+  const belt = g.keep.belt;
+  if (belt.some((b) => b.value === CORK)) return;
+  return belt.find((b) => (b.value | 0) < 0) ?? belt.find((b) => g.items[b.value]?.name !== "needle");
+}
+
+// Used only on a disposable copy restored from a confirmed House frame.
+// The unobserved walk export reads the same load and belt as move_player.
+export function dressCopy(copy, kit, grams) {
+  const slot = wrapSlot(copy, kit);
+  if (slot) slot.value = CORK;
+  copy.player.load += grams / 500;
+}
+
 function equipment(actor, dt, wish) {
   const { game: g, ticket, carried } = actor, { keep: k, player: p } = g;
   const kit = ticket.progression.equippedIds;
@@ -179,12 +194,9 @@ function equipment(actor, dt, wish) {
   const weight = walk && g.body.hasSack ? carried / 500 : 0;
   // Reuse Blood's lining-underfoot rule for the movement step only. Neither a
   // physical cork nor a spare belt loop is granted. Never replace a needle.
-  const belt = k.belt, slot = belt.find((b) => (b.value | 0) < 0) ??
-    belt.find((b) => g.items[b.value]?.name !== "needle");
-  const wraps = walk && kit.includes("felt_wraps") && !atHome(p) && g.night.clock < 599.8 &&
-    slot && !belt.some((b) => b.value === CORK);
+  const belt = k.belt, slot = walk && wrapSlot(g, kit);
   const old = slot?.value;
-  if (wraps) slot.value = CORK;
+  if (slot) slot.value = CORK;
   // A pre-rigged line at the east edge of the table uses on_the_line in Blood.
   // The player's own manually thrown line can replace this one.
   if (kit.includes("spool") && !k.lineOn && !g.night.how) {
@@ -197,7 +209,7 @@ function equipment(actor, dt, wish) {
   // Keep the original order bonus and consumption rules shared. Each
   // delivered mouthful can be used at the hatch only by its own carrier.
   for (const name of g.stash.slice(stashed)) actor.meals += g.items.find((it) => it.name === name).feeds;
-  if (wraps && slot.value === CORK) slot.value = old;
+  if (slot && slot.value === CORK) slot.value = old;
   if (g.night.how && k.lineOn && k.line.x === LINE.x && k.line.z === LINE.z && kit.includes("spool")) {
     k.lineOn = false;
     if (!g.items[THREAD].home && !belt.some((b) => b.value === THREAD)) k.kept[THREAD].value = 0;

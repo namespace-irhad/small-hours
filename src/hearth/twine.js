@@ -55,8 +55,7 @@ export function twine(ticket, online = false, storage = () => globalThis.session
       dirty = 0;
     } catch { dirty = 0; } // The path in this running page still works.
   }
-  function follow(game) {
-    const p = game.player;
+  function follow(game, p = game.player) {
     if (game.mode !== "play") { loose = true; return; }
     if (!Number.isFinite(p.x) || !Number.isFinite(p.y) || !Number.isFinite(p.z)) return;
     const last = path.at(-1), d = last ? close(p, last) : Infinity;
