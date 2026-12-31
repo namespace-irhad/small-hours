@@ -4,7 +4,7 @@ import { Box3, Group, Object3D, Quaternion, Vector3 } from "three";
 import { createPile, SMALL } from "../pile.js";
 import { inspection, PACK_SCALE, RIM } from "../sack-open.js";
 import { ease } from "./pattern.js";
-import { purchase } from "./purchase.js";
+import { purchase, packedBounds } from "./purchase.js";
 import { parcel } from "./parcel.js";
 import { clearance, space } from "./space.js";
 
@@ -87,8 +87,8 @@ export function contents(food, input, locate) {
     contacts.push(c);
   }
 
-  function begin(g, dt) {
-    if (!g.keep.open || g.mode !== "play") return false;
+  function begin(g, dt, carrying = false) {
+    if ((!g.keep.open && !carrying) || g.mode !== "play") return false;
     if (state.on) {
       // An already-held movement key is still legal during inspection.
       // Keep the load within reach even as a foot crosses a step. This also
@@ -138,15 +138,24 @@ export function contents(food, input, locate) {
       .applyMatrix4(nest.matrixWorld);
     const end = new Quaternion().setFromAxisAngle(up, a.turn ?? a.from.turn ?? a.item.turn ?? 0);
     const finish = mid.clone().applyQuaternion(end).add(v.set(a.from.x, a.from.y, a.from.z));
-    const wide = max(size.x, size.z) / 2;
+    const { both, wide, half } = packedBounds(size);
+    const little = !both && (1 - ease(half, .008, .025));
+    const long = ease(wide, .097, .124);
+    const direction = Math.sign(v.subVectors(finish, start).dot(right)) || -1;
     const grip = state.reach > .23 ? state.hand.clone().sub(start) : V().setY(size.y * small * .37);
     state.out = {
-      act: name, m, mid, size, turn, start, finish, end, wide, grip, half: size.y * .5,
-      purchase: purchase(name, r, size, small), both: wide > .05, touch: {}, close: 0,
+      act: name, m, mid, size, turn, start, finish, end, wide, grip, half, both, little, long, direction,
+      spreadAtTouch: state.unfolded,
+      purchase: purchase(name, r, size, small), touch: {}, close: 0,
       pose: { p: V(), q: new Quaternion(), s: small }, caught: state.reach,
       bearing: { p: V(), q: new Quaternion(), s: small },
       preview: state.hand.clone(), axis: right.clone(),
     };
+    // Once the rules choose a drop site, reserve the space needed to
+    // return the sling around it. No extra volume in the rules or save.
+    const angle = a.turn ?? a.from.turn ?? a.item.turn ?? 0;
+    state.beside = { name, centre: finish, size, c: cos(angle), s: sin(angle),
+      site: v.set(a.from.x, a.from.y, a.from.z).clone(), weight: 0 };
   }
 
   // Aim at the moving hull. One hand can cup a small piece from above.
@@ -175,18 +184,28 @@ export function contents(food, input, locate) {
     const t = a.t, leave = ease(t, .431, .853), clear = ease(t, .203, .47);
     const lower = ease(t, .669, .851), scale = small + (1 - small) * ease(t, .636, .85);
     const height = max(o.start.y, state.at.y + RIM - frame.drop + .008 + half * small);
+    // The elbow brings a pinched edge in as he straightens up. With
+    // a heavy two-handed piece his own weight is already over the item.
+    const inward = .0108 * o.little * ease(t, .204, .417);
     // His hands stay in the packed frame until the load clears the binding.
     // It passes in front of his arms, then turns as it falls to the table.
     point.lerpVectors(o.start, o.finish, leave);
     point.y = o.start.y + (height - o.start.y) * clear;
+    // A short free arc clears the far roll while the near forearm
+    // drops. Its rise is proportional to the projected breadth.
+    point.y += .046 * wide * sin(PI * ease(t, .422, .703));
     point.y += (o.finish.y - point.y) * lower;
-    point.addScaledVector(ahead, (.025 + wide * .59) * sin(PI * leave));
+    point.addScaledVector(ahead, (.024 + wide * .51) * sin(PI * leave) - inward * (1 - leave));
+    // The laid fish can be longer than its owner's reach. Its leading
+    // tip circles past the nearer wrist before the far end comes down.
+    const sweep = ease(t, .552, .684) * (1 - ease(t, .71, .851));
+    point.addScaledVector(right, .114 * o.long * sweep * o.direction);
     // Tip the far side with the wrists. When he lets the food slide,
     // the hands must keep braking at the point of release, not chase it
     // through a much larger turn. Keep that point in the same world frame.
     const still = o.bearing;
-    still.q.setFromAxisAngle(o.axis, .215 * ease(t, .26, .438)).multiply(o.turn);
-    still.p.copy(o.start);
+    still.q.setFromAxisAngle(o.axis, .106 * ease(t, .26, .438)).multiply(o.turn);
+    still.p.copy(o.start).addScaledVector(ahead, -inward);
     still.p.y += (height - o.start.y) * clear;
     still.p.sub(v.copy(o.mid).multiplyScalar(small).applyQuaternion(still.q));
     pose.q.copy(still.q).slerp(o.end, ease(t, .482, .811));
@@ -202,7 +221,7 @@ export function contents(food, input, locate) {
     // As it passes out of arm's reach it drops the last distance to the rule
     // position. No rule point or effect is advanced to that earlier release.
     o.phase = t;
-    o.close = ease(t, .109, .198) * (1 - ease(t, .389, .484));
+    o.close = ease(t, .109, .198) * (1 - ease(t, .399, .488));
     state.reach = (o.caught + (1 - o.caught) * ease(t, 0, .182)) * (1 - ease(t, .41, .648));
     state.both = o.both ? ease(t, .021, .198) * (1 - ease(t, .394, .642)) : 0;
     bear(state.hand, o, 1);
@@ -218,10 +237,30 @@ export function contents(food, input, locate) {
     const p = g.player, t = g.keep.open;
     const a = g.mode === "play" && p.act?.kind === "out" && food.has(p.act.item.name) ? p.act : null;
     if (!a) state.out = null;
-    state.on = begin(g, dt);
+    const drop = state.beside;
+    if (drop) {
+      if (a && a.item.name === drop.name) drop.weight = ease(a.t, .203, .46);
+      else {
+        const item = g.items.find(i => i.name === drop.name);
+        if (!item || item.bagged || item.home || item.inHand || item.away ||
+            v.copy(item).distanceToSquared(drop.site) > .0004 ||
+            v.copy(p).distanceToSquared(drop.centre) > .0841) state.beside = null;
+      }
+    }
+    // The camera follows the original Tab clock. If his hands are full
+    // the cloth can still be resting on the floor as he looks away.
+    const leaving = a && state.out?.act === a.item.name;
+    // The cloth weights are already eased in place(). Keep an almost
+    // constant rate in the middle so the nested curves do not hurry the
+    // return past his thigh or snap the grip onto the shoulder tape.
+    const back = leaving ? min(1, max(0, (a.t - .419) / .346)) : 1;
+    const free = leaving ? state.out.spreadAtTouch * (1 - back) : 0;
+    const cloth = state.unfolded = max(t, free);
+    state.on = begin(g, dt, cloth > 0);
     nest.visible = state.on;
     state.open = state.on ? t * t * (3 - 2 * t) : 0;
     if (!state.on) {
+      state.unfolded = 0;
       state.pick = -1;
       state.over = null;
       state.lies = {};
@@ -229,7 +268,7 @@ export function contents(food, input, locate) {
       if (a && state.out?.act === a.item.name) lift(a);
       return;
     }
-    frame.place(t, g);
+    frame.place(t, g, cloth);
     nest.position.copy(frame.centre);
     nest.rotation.y = frame.yaw;
     nest.updateMatrixWorld();
@@ -245,8 +284,12 @@ export function contents(food, input, locate) {
     // the wrist inside. Take up that slack without stacking heavy hauls
     // above the roll. Keep the original item coordinates relative to it.
     const high = heap.high * PACK_SCALE;
-    const gathered = !names.length ? 0 : min(.055 - .9 * frame.drop,
-      .064 - .86 * frame.drop - .5 * high, RIM - .91 * frame.drop - high);
+    // Gather the loose near lining over his forearm for a lone button,
+    // thin coin or key. That final fold lets him pinch it between thumb
+    // and forefinger while the elbow is still bent.
+    const thin = 1 - ease(high, .002, .025);
+    const gathered = !names.length ? 0 : min(.055 + .0125 * thin - .9 * frame.drop,
+      .064 + .0056 * thin - .86 * frame.drop - .5 * high, RIM - .91 * frame.drop - high);
     const goal = max(gathered, .018 - .44 * frame.drop,
       low + (RIM - low - frame.drop) * frame.filled - high);
     if (first) frame.bed = goal;

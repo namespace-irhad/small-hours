@@ -50,9 +50,10 @@ export async function loadFigure(hands) {
   feet.geometry = turnshoes(feet.skeleton);
   feet.material = leather;
   fitShoulders(of("sleeves"), bones.chest);
-  const hair = locks(bones.head);
+  const head = object.getObjectByName("headskin");
+  const { glance, mood } = await portrait(head);
+  const hair = locks(bones.head, head.geometry, mood);
   hidden.push(hair.mesh);
-  const glance = await portrait(object.getObjectByName("headskin"));
   hands.object.add(object);
   // What hangs on him beside arms and clothes (sack, stick): not with him under the glass.
   const gear = hands.object.children.filter((c) => { let own = c === object; c.traverse((o) => (own ||= ["arms", "sleeves"].includes(o.name))); return !own; });

@@ -4,10 +4,19 @@ import { DoubleSide, Matrix4, MeshStandardMaterial, Quaternion, Skeleton, Vector
 import { ease } from "./pattern.js";
 
 const { sin, cos, PI } = Math;
-export function workshirt(map, normalMap) {
+export function workshirt(map, normalMap, brass = false) {
   const cloth = new MeshStandardMaterial({ map, normalMap, side: DoubleSide, roughness: .96 });
   cloth.normalScale.setScalar(.84);
   cloth.onBeforeCompile = (shader) => {
+    if (brass) {
+      shader.fragmentShader = shader.fragmentShader.replace("#include <metalnessmap_fragment>", `#include <metalnessmap_fragment>
+        // The keeper occupies a reserved patch of the coat atlas.
+        vec2 offset = abs(vMapUv * vec2(192., 160.) - vec2(157., 153.));
+        if (offset.x < 5.3 && offset.y < 4.6) {
+          metalnessFactor = clamp(1.47 - 1.43 * twill.b, .25, .9);
+          roughnessFactor = clamp(twill.b, .346, .88);
+        }`);
+    }
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <roughnessmap_fragment>", `
         vec3 twill = texture2D(normalMap, vNormalMapUv).rgb;
@@ -20,12 +29,12 @@ export function workshirt(map, normalMap) {
         reflectedLight.indirectDiffuse *= vec3(1.05, 1.38, 1.8);
         if (!gl_FrontFacing) reflectedLight.indirectDiffuse *= .33;`);
   };
-  cloth.customProgramCacheKey = () => "thief-rolled-linen";
+  cloth.customProgramCacheKey = () => brass ? "thief-coat-brass" : "thief-rolled-linen";
   return cloth;
 }
 
-export function turnCuffs(g) {
-  const { position, uv } = g.attributes, rings = new Map(), p = new Vector3();
+export function turnCuffs(g, bind) {
+  const { position, uv, normal } = g.attributes, rings = new Map(), p = new Vector3(), side = new Vector3();
   // Each half has a UV seam and an inner layer at the wrist. Use the same
   // radial shift on both faces. Never use the reversed normal to inflate it.
   for (let i = 0; i < position.count; i++) {
@@ -37,6 +46,10 @@ export function turnCuffs(g) {
   }
   for (const { right, centre, indices } of rings.values()) {
     centre.divideScalar(indices.length);
+    const name = right ? "R" : "L", wrist = bind["hand_" + name];
+    const axis = bind["fore1_" + name].clone().sub(wrist).normalize();
+    const aligned = axis.clone().multiplyScalar(p.subVectors(centre, wrist).dot(axis)).add(wrist);
+    const radial = new Vector3();
     for (const i of indices) {
       const u = (uv.getX(i) - (right ? 5.2 : .39)) / 1.2;
       const v = (uv.getY(i) + .719332) / 1.719332;
@@ -46,7 +59,21 @@ export function turnCuffs(g) {
       const roll = .27 * cos(1.57 * line + .67 * sin(3 * a)) * (1 - ease(line, 3, 14));
       const shift = .001 * (welt + roll - .4 * ease(line, 7, 16) * (1 - ease(line, 37, 52)));
       p.fromBufferAttribute(position, i).sub(centre);
-      p.setLength(p.length() + shift).add(centre);
+      // At 9.6 mm above the wrist the skinned arm measures 3.4–4.5
+      // mm from the axis. Turn a half-mm lip over a gathered inner
+      // layer with room for twist. Ease back into the full sleeve.
+      const returnFace = side.fromBufferAttribute(normal, i).dot(p) < 0;
+      // The old plane of the cuff cuts the forearm on the bias. Its
+      // shallowest radius can be nearly 30% short even after the roll.
+      // Gather around the forearm axis, keeping the original twist
+      // blend and the UV cut. Let the slack come back above bare skin.
+      const tuck = 1 - ease(line, 7.9, 17.5);
+      const crease = .12 * cos(3 * a + v * 8) + .066 * sin(5 * a - .53 * line);
+      const gathered = .001 * (4.997 + .164 * line + .43 * roll + crease
+        + .186 * welt + (returnFace ? -.208 : .208));
+      radial.copy(p).addScaledVector(axis, -p.dot(axis)).setLength(gathered).add(aligned);
+      radial.addScaledVector(axis, .00017 * sin(2 * a + .41 * line));
+      p.setLength(p.length() + shift).add(centre).lerp(radial, tuck);
       position.setXYZ(i, p.x, p.y, p.z);
       uv.setXY(i, .5 * ((right ? 1 : 0) + .0016 + .9968 * u), v);
     }

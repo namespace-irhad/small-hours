@@ -75,7 +75,8 @@ export function takeTape(hand, rest, grip, pose, V, toBody, fingers, between) {
   const bearing = takeRoll(hand, grip.at, grip.along, grip.down, pose, V, toBody, fingers);
   // A wall may push the knot behind his elbow. Let it go before the wrist
   // turns back on itself. The opposite shoulder still supports the load.
-  const hold = grip.hold * (1 - ease(bearing.p.z, .011, .031));
+  const forward = 1 - ease(-bearing.p.z, .023, .044);
+  const hold = grip.hold * forward * (1 - ease(bearing.p.z, .011, .031));
   return hold === 1 ? bearing : between(rest, bearing, hold);
 }
 
@@ -101,8 +102,17 @@ function towards(pack, hand, { pose, V, toBody, fingers, shaped, onFood, bodyTur
   if (grip) {
     const p = toBody(o.bearing.p.clone());
     const q = bodyTurnBack.clone().multiply(o.bearing.q);
-    const at = onFood(hand, grip, { p, q, s: o.bearing.s }, .00016 + .007 * (1 - o.close));
-    return shaped(at, fingers.open, 1 - o.close);
+    const giving = ease(o.phase, .34, .47);
+    // Draw the thumb and index clear of a case before opening them.
+    // With a pinch, the forefinger has to unroll past the near edge.
+    const part = 1 - o.close;
+    const slip = .42 * o.little * (1 - o.close ** 3 - part);
+    const peel = (part + slip) * (.007 + (o.both ? .0034 : 0) * giving);
+    const at = onFood(hand, grip, { p, q, s: o.bearing.s }, .00016 + peel);
+    // Keep a little curl in the returning fingertips. The unloaded hand
+    // has only to open far enough to miss the top of the crust.
+    const loose = shaped(at, fingers.open, 1 - o.close);
+    return shaped(loose, fingers.near, giving * .58 * (1 - o.close));
   }
   const broad = pack.out?.both ? 1 : 0;
   const close = pack.out?.close || 0;
@@ -132,16 +142,23 @@ export function reachAcross(pack, hand, rim, tools) {
   }
   const t = ease(u);
   const arc = between(rim, aim, t, ease(u, 0, .54));
-  arc.p.y += (.014 + .37 * max(0, rim.p.y - aim.p.y)) * sin(PI * u);
+  const height = max(0, aim.p.y - rim.p.y);
+  const clearance = .014 - .0115 * ease(height, .004, .021);
+  arc.p.y += (clearance + .37 * max(0, rim.p.y - aim.p.y)) * sin(PI * u);
   if (pack.out?.phase > .38) {
     // Draw back before coming down over the near edge. Leave the crease
     // open until the roll is once again between the thumb and forefinger.
     const retract = sin(PI * u);
     // Let the fingers lead the returning wrist in the forearm plane.
-    const rotate = (k > 0 ? -.132 : .33) * ease(u, .27, .78) * (1 - ease(u, .82, 1));
+    const broad = pack.out.both;
+    const away = ease(pack.out.phase, .411, .461) * (1 - ease(pack.out.phase, .49, .537));
+    const rotate = broad ? k * (.115 * ease(u, .006, .105) * (1 - ease(u, .27, .49))
+      - .157 * away)
+      : (k > 0 ? -.132 : .33) * ease(u, .27, .78) * (1 - ease(u, .82, 1));
     arc.q.multiply(new Quaternion().setFromAxisAngle(hand.down, rotate));
-    arc.p.z += .012 * retract;
-    arc.p.x -= k * .002 * retract;
+    arc.p.z += (broad ? .0178 : .012) * retract;
+    if (broad) arc.p.y += .0025 * retract;
+    arc.p.x += k * (broad ? .003 : -.002) * retract;
   }
   // A long reach must leave a little bend in the elbow. If the object
   // moves beyond him he lets it go, rather than dragging his sleeve off.

@@ -244,6 +244,16 @@ def trimmings():
     f.dye_to((138, 132, 119), smooth(f.x, -9, -5))
     f.dye_to((58, 74, 81), smooth(f.y, 36, 38))
     f.dye_to((50, 28, 21), smooth(f.x, 16, 18) * smooth(f.y, 42, 48))
+    # Reserve the unused square x 150–164 y 146–160 for a brass pin.
+    # Long scratches over the polish, dark oxide inside punched dots.
+    metal = smooth(abs(f.x - 3), 7.4, 5.4) * smooth(f.y, 41.8, 43.85)
+    file = f.noise(.53, .074)
+    age = smooth(f.bias + .48 * f.scuff + .16 * f.fig, -.07, .96)
+    brass = mix(np.asarray((207, 156, 81), 'f'), np.asarray((112, 79, 48), 'f'), age[..., None])
+    strokes = (1 + .053 * file + .035 * f.fig)[..., None]
+    f.rgb = mix(f.rgb, brass * strokes, metal[..., None])
+    f.rough = mix(f.rough, .44 + .12 * age + .055 * file, metal)
+    f.z = mix(f.z, .0037 * file + .011 * age, metal)
     return f
 
 

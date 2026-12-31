@@ -58,6 +58,10 @@ function start(actor) {
     side: [-Math.PI / 2, .097, .422, .04],
     rear: [Math.PI, .097, .422, .035],
     face: [-.28, .162, .105, .02],
+    identity: [0, .168, .084, .04],
+    pin: [.384, .148, .051, -.076],
+    profile: [.93, .17, .092, .043],
+    blink: [-.07, .17, .052, 0],
     boots: [-.4, .018, .157, .33],
     hands: [-.54, .086, .176, .31],
     heel: [2.4, .035, .156, .53],
@@ -70,6 +74,9 @@ function start(actor) {
     sideGrip: [-1.46, .097, .198, .23],
     throat: [3.03, .079, .045, .34],
     lacing: [.18, .079, .072, .17],
+    pinch: [-.88, .092, .064, .92],
+    working: [1.86, .092, .096, 1.02],
+    rightCuff: [-2.91, .086, .082, .22],
     eye: [0, 0, 0, 0],
   };
   let view = "front", lift = 0, orbit = 0, zoom = 1;
@@ -88,10 +95,21 @@ function start(actor) {
       focus.z += .012 * Math.sin(hands.yaw());
     }
     if (view === "face") focus.copy(figure.at.head).add(new T.Vector3(0, -.003, -.004));
+    if (view === "pin") {
+      focus.copy(figure.at.chest).add(new T.Vector3(.005, .041, -.016).applyQuaternion(figure.q.chest));
+    }
+    if (["identity", "profile", "blink"].includes(view)) {
+      focus.copy(figure.at.head).add(new T.Vector3(0, .0036, -.009).applyQuaternion(figure.q.head));
+    }
     if (view === "boots") focus.lerpVectors(figure.at.foot_L, figure.at.foot_R, .5);
     if (view === "grip" || view === "thumb" || view === "fingers") focus.copy(hands.stash.right);
     if (view === "dorsum") focus.copy(hands.hands.right.palm)
       .applyQuaternion(hands.turns.hand_R).add(hands.bones.hand_R);
+    if (view === "rightCuff") focus.copy(hands.bones.hand_R);
+    if ((view === "pinch" || view === "working") && actor.stash.out) {
+      const { pose, mid } = actor.stash.out;
+      focus.copy(mid).multiplyScalar(pose.s).applyQuaternion(pose.q).add(pose.p);
+    }
     if (view === "knot") hands.bagHem(-2.3, focus);
     if (view === "lacing" || view === "throat") {
       const wall = section(hands.object.getObjectByName("sack"), "sack");

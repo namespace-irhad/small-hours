@@ -1,12 +1,17 @@
-// Pre-fit the original game hand to packed objects. The charged search is
+// Pre-fit the original game hand to packed objects. The expensive search is
 // done here. Only the selected hand poses are used at runtime. Node 24.
 // Run from the project root. Optional names after the output limit a fit.
 import { writeFileSync } from "node:fs";
 import { Matrix4, Vector3 } from "three";
 import { nodeAssets } from "../../scripts/character/node-assets.mjs";
-import { grip } from "../../src/hands/grip.js";
+import { grip, shapeOf } from "../../src/hands/grip.js";
 import { createPile, SMALL } from "../../src/pile.js";
 import { PACK_SCALE } from "../../src/sack-open.js";
+import { packedBounds } from "../../src/character/purchase.js";
+import { loads, dress } from "../../scripts/character/hauls.js";
+import { precision } from "./precision.mjs";
+import { fingerShell } from "./skin-points.mjs";
+import { stock } from "./stock.mjs";
 nodeAssets();
 const { rig } = await import("../../scripts/character/rig.js");
 
@@ -31,8 +36,8 @@ function rank(hand, shape, q, g, broad) {
   let cost = 0;
   // Estimate the forearm from the measured reach and a dropped elbow.
   // This is only for the cost of a candidate at authoring time.
-  for (const [dy, dz] of [[-.096, -.0495], [-.080, -.056], [-.064, -.061]]) {
-    const d = V(-.0033, dy, dz).add(wrist).sub(joint), l = d.length();
+  for (const [dy, dz] of [[-.090, -.0495], [-.079, -.054], [-.061, -.0635]]) {
+    const d = V(-.0044, dy, dz).add(wrist).sub(joint), l = d.length();
     const pole = V(k * .75, -.75, .5).addScaledVector(f, -.75);
     d.normalize();
     pole.addScaledVector(d, -pole.dot(d)).normalize();
@@ -46,10 +51,15 @@ function rank(hand, shape, q, g, broad) {
     cost += (max(0, abs(flex) - .36) * 5.7) ** 2 + (side * 5.7) ** 2;
   }
   if (broad) {
-    cost += (210 * max(0, .012 - k * spot.x)) ** 2;
-    cost += (160 * max(0, .015 - k * wrist.x)) ** 2;
-    cost += (5 * max(0, .35 + k * down.x)) ** 2;
-    cost += (150 * max(0, .012 - spot.z)) ** 2;
+    // The near slopes need a force across the mass. Don't take it
+    // entirely on the tips or settle for two little pinches on top.
+    cost += (330 * max(0, .014 - k * spot.x)) ** 2;
+    cost += (310 * max(0, .020 - k * wrist.x)) ** 2;
+    cost += (11 * max(0, .78 + k * down.x)) ** 2;
+    cost += (390 * max(0, wrist.y - .009)) ** 2;
+    cost += (240 * max(0, .013 - wrist.z)) ** 2;
+    cost += (7 * max(0, f.y + .08)) ** 2;
+    cost += (1.4 * max(0, 1.48 - g.curl[0][0] - g.curl[0][1])) ** 2;
   } else {
     cost += (100 * max(0, -spot.y)) ** 2;
   }
@@ -62,30 +72,51 @@ function rank(hand, shape, q, g, broad) {
   return cost;
 }
 
-function solve(hand, shape, q, broad) {
-  const frame = new Matrix4().makeRotationFromQuaternion(q);
-  frame.setPosition(shape.mid.clone().multiplyScalar(-scale).applyQuaternion(q));
-  const k = hand.k, size = shape.size;
-  let best, cost = Infinity;
-  const radius = scale * max(size.x, size.z) / 2;
-  const width = min(.022, radius * .62);
+// Approach from the near shoulder of a broad shape to its flank.
+// Leave the stems and other small hard surfaces to the dedicated pinch.
+function* samples(k, size, wide, broad, other) {
+  const rod = size.x > .20;
+  const width = min(.022, scale * wide * .62);
   const rise = min(.014, size.y * scale * .3);
   const depth = min(.018, scale * (size.z + size.x) * .18);
-  // A palm crosses from the near shoulder of the shape to its flank.
-  // Twenty-seven combinations of thumb pressure, finger direction and palm
-  // tilt at each of five stations along that crossing.
-  const stations = broad ? [[.58, .74], [.72, 1.09], [.87, .86], [.98, .65], [.46, 1.18]]
-    : [[0, 0], [.24, .33], [.54, 0], [.13, .75]];
-  for (const [x, z] of stations) {
-    const t = V(k * width * x, rise * .87, depth * z);
-    for (const pitch of [-.19, .13, .51]) for (const flat of [.4, .77, .995]) for (const turn of [-.13, .1, .31]) {
-      const out = V(k * (broad ? .78 : .26), broad ? .68 : .96, turn).normalize();
-      const f = V(-k * (broad ? .45 : .35), -pitch, -.92).normalize();
-      const g = grip(hand, shape, frame, -9, t, out, f, {
-        tries: false, size: scale, spread: .055, thumb: broad ? .48 : .73,
-        flat, ease: broad ? [.24, .37] : [.47, .66], palm: turn < 0 ? .0026 : .0013,
-      });
-      const value = rank(hand, shape, q, g, broad);
+  const stations = rod ? [[.81, .19, .12], [1.02, .42, .17], [.65, .24, .11], [.74, .09, .31]]
+    : broad ? [[.51, .76, 0], [.64, .58, .13], [.38, .92, .07],
+      [.57, 1.03, .28], [.71, .87, .36], [.41, 1.15, .04], [.38, .46, .06]]
+    : [[0, 0], [.24, .33], [.54, 0], [.13, .75], [.27, .31, .19]];
+  const pitches = broad ? [.04, .31, .62] : [-.19, .13, .51];
+  const flats = broad ? [.62, .98] : [.4, .77, .995];
+  const slopes = broad ? [.17, .44, .66] : [.96];
+  const turns = broad ? [-.15, .09, .29] : [-.13, .1, .31];
+  for (const [x, z, y = .87] of stations) {
+    const at = V(k * width * x, rise * y, depth * z);
+    for (const pitch of pitches) for (const h of slopes) {
+      for (const turn of turns) for (const flat of flats) {
+        if (other && !broad && flat === .4) continue;
+        const out = V(k * (broad ? .95 : .26), h, turn).normalize();
+        const f = V(-k * (broad ? .34 : .35), -pitch, -.92).normalize();
+        const options = {
+          tries: false, size: scale, spread: .055, thumb: broad ? .62 : .73,
+          flat, ease: broad ? [.20, .32] : [.47, .66],
+          palm: broad ? (turn < 0 ? .0016 : .00065) : (turn < 0 ? .0026 : .0013),
+        };
+        yield { at, out, f, options };
+      }
+    }
+  }
+}
+
+function solve(hand, shape, q, other) {
+  const frame = new Matrix4().makeRotationFromQuaternion(q);
+  frame.setPosition(shape.mid.clone().multiplyScalar(-scale).applyQuaternion(q));
+  const { wide, both } = packedBounds(shape.size);
+  let best, cost = Infinity;
+  if (shape.size.y < .019) {
+    best = precision(hand, shape, q, scale, shell);
+    cost = best.cost;
+  } else {
+    for (const { at, out, f, options } of samples(hand.k, shape.size, wide, both, other)) {
+      const g = grip(hand, shape, frame, -9, at, out, f, options);
+      const value = rank(hand, shape, q, g, both);
       if (value < cost) { best = g; cost = value; }
     }
   }
@@ -100,16 +131,28 @@ function solve(hand, shape, q, broad) {
 const [output, ...names] = process.argv.slice(2);
 if (!output) throw Error("Supply the destination JSON file");
 const actor = await rig(), pile = createPile(actor.food);
+// goods.js hangs the fish by the tail when it is in the kitchen. Tab
+// lays it on its side *inside* the prop. Measure that actual child pose.
+loads.fish = ["fish"];
+dress(actor.game, "fish");
 actor.step(1 / 60);
+actor.step(1 / 60, { look: true });
 const hands = actor.hands.hands, { shapes } = actor.hands.state();
-const result = { scale: digits(scale), grips: {} };
-for (const name of names.length ? names : ["loaf", "cheese", "wheel", "crust", "crust2", "egg", "apple"]) {
-  const shape = shapes[name], broad = max(shape.size.x, shape.size.z) > .1;
-  const q = pile([name]).list[0].q;
-  console.log(name, record(q).join());
-  const entry = { size: record(shape.size), q: record(q) };
-  result.grips[name] = entry;
-  if (broad) entry.L = solve(hands.left, shape, q, broad);
-  entry.R = solve(hands.right, shape, q, broad);
+const result = { scale: digits(scale), grips: {} }, catalogue = stock(pile);
+const shell = fingerShell(actor.hands.object.getObjectByName("arms"), hands.right);
+const flatFish = shapeOf(actor.food.get("fish"));
+for (const name of names.length ? names : catalogue.keys()) {
+  const shape = name === "fish" ? flatFish : shapes[name], poses = catalogue.get(name);
+  const { both } = packedBounds(shape.size);
+  const entries = [];
+  for (const { q, first } of poses) {
+    console.log(name, record(q).join(), first.join());
+    const entry = { q: record(q) };
+    if (both) entry.L = solve(hands.left, shape, q, entries.length > 0);
+    entry.R = solve(hands.right, shape, q, entries.length > 0);
+    entries.push(entry);
+  }
+  const [first, ...other] = entries;
+  result.grips[name] = { size: record(shape.size), ...first, other };
 }
 writeFileSync(output, JSON.stringify(result) + "\n");

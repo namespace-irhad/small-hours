@@ -141,7 +141,7 @@ export function sling(part) {
       const last = over.length - 1;
       on(80, 5, .0012, over[0], q);
       on(11, 5, .0012, over[last], q);
-      grip.hold = wearing ? (1 - ease(open, .01, .35)) * (1 - ease(frame?.lift ?? 0, .08, .48)) : 0;
+      grip.hold = wearing ? (1 - ease(open, .01, .35)) * (1 - ease(frame?.lift ?? 0, .027, .89)) : 0;
       if (grip.hold) {
         const front = .0062 + .011 * min(1, max(0, load));
         grip.at.copy(over[last]).add(p.set(.0107 * c - front * s, .0094, -front * c - .0107 * s));

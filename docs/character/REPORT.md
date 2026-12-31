@@ -114,7 +114,7 @@ At the first combined pass, 60 Hz and every ninth vertex, the standing table lif
 
 The shirt, waist facing, wool, neck cloth and cord use one original pattern on the existing weighted figure. The back yoke aligns to the shoulders. The cross-body tape polishes the right shoulder. The hem repeats the brick stripe on the rolled cuffs and the sack. The dyed patches and bar tacks around the knees remain separate parts of the same skinned draw. The belt sits behind the two old turns of rope and leaves both hook positions intact.
 
-`art/character/coat.py` bakes 17,694,720 samples across the seven pieces of the 1536 × 1280 atlas. It reduces tangent normals and folds the variance into the roughness channel. The two maps total 1,139,828 compressed bytes. The previous temporary shirt maps are unused. `src/character/wardrobe.js` keeps the cut, anatomical offsets and shading in bind millimetres. `trimmings.js` fits the leather behind the rope. `turnshoes.js` contains the shoe last, sole, shaft, tread edges, lace and stitches.
+`art/character/coat.py` bakes 17,694,720 samples across the seven pieces of the 1536 × 1280 atlas. It reduces tangent normals and folds the variance into the roughness channel. The two maps total 1,141,096 compressed bytes. The previous temporary shirt maps are unused. `src/character/wardrobe.js` keeps the cut, anatomical offsets and shading in bind millimetres. `trimmings.js` fits the leather behind the rope. `turnshoes.js` contains the shoe last, sole, shaft, tread edges, lace and stitches.
 
 The closing cord has sixteen small real openings in the canvas. The two faces of each eye meet in the dark throat. The outer edges follow the same vertices that the cuffs deform. View it under the stage light with the `lacing` and `throat` cameras. Regenerate the maps with the same Python environment as the sleeves.
 
@@ -125,3 +125,27 @@ node scripts/build.cjs scripts/character/stage.js scripts/character/stage.html .
 python3 scripts/character/stage.py ../fitting.html ../angles --views front side rear face boots heel
 python3 scripts/character/stage.py ../fitting.html ../lacing --open --views lacing throat
 ```
+
+### Taking a loaf, a needle or a watch
+
+The second fit uses the side of the bread under each palm. The thumb is above the slope and the fingertips curl underneath. The hands stay clear of the camera on release. For thinner pieces, `art/character/precision.mjs` searches oppositions of index and thumb using the game’s finger transforms and the skinned surface in `skin-points.mjs`. It checks the backs of curled fingers too. Touching the plane under an item cannot satisfy this grip. For each of the 21 House pieces `stock.mjs` samples the real packing grid alone and with company. The resulting 97 orientations and 103 hands occupy 33,276 bytes of JSON. These samples are authoring inputs. Other poses, sizes and food still use the ordinary reach.
+
+At 60 Hz, every third vertex, before the final narrowing of the cuffs, the revised standing lift had 0.45 mm peak overlap on the left and 0.18 mm on the right. The closest binding sample was 0.67 mm outside the loaf. Peak wrist deviations were 17.56° and 19.66°. The low lift reached the same peak skin depths. On the watch, refitting against the nail side reduced the largest sampled overlap from 2.02 to 0.26 mm. Earlier checks sampled every seventh vertex of the thin pieces. The needle's thumb and index were each within 0.07 mm.
+
+Closing early while taking something is harder. Separate the camera from the last part of the physical fold. Keep the end of the lift clear of the binding, then drop the tape. The original House also reserves the spot beside the dropped piece during the turn. The early-close binding clears the loaf, although the resting wrists still reach 34.66° and 31.24° sideways. The laid fish is a particularly long load. Its last test reached 1.28 mm peak skin overlap and 0.79 mm at the binding. These results are per-pose samples with skinned vertices and roll segments, not exhaustive clearance guarantees.
+
+### The face in profile
+
+Reusing the two 28-edge eye boundaries preserves the lids, weights and original texture budget. The irises are now on forward-facing curved surfaces. A near glance converges the gaze slightly. A startle lifts the brows, tightens the mouth and delays the return of his half-smile. The brow and the skin come up together. The combed tips follow the head with a small lag, leaving the brow roots fixed. The broken right brow follows the mark on the skin. Both cheek colour and relief are editable in `art/character/portrait.py`. The brass pin follows the actual rolled fabric between the chest and the neck. It shares the coat atlas and the scarf draw.
+
+```sh
+python3 art/character/portrait.py
+python3 scripts/character/stage.py ../fitting.html ../portrait --views face profile pin
+python3 scripts/character/stage.py ../fitting.html ../closure --views blink --advance 152
+```
+
+### Release pass
+
+[In the kitchen](frames/loaf-hold.jpg), after the three-piece trip and click. This frame precedes the final recut of the cuffs. The same 78,552,267-byte development page took the loaf out, returned to the original orientation, threw a crumb, set the bag down and recovered the two crusts. The packed frame submitted 176 calls and 2,115,224 triangles. Stow, packed, lift and set-down gave zero non-finite values in the two HDR targets. The extra clothing geometry is a cost, particularly on the nearest actor.
+
+At release both sleeve openings intersected skin. The recut aligns the layers with the elbow-to-wrist axis. In a later fitting-room view at 44% the openings were clean. The radial projection in `scripts/character/wrists.js` tests vertices 10.2–17.7 mm up the arm. In the standing and early-close table lifts at 60 Hz the outer cuff stayed at least 0.75 mm over the tested skin, with no missed rays. The left cuff still pushed just over 1 mm through the visible binding at the start of the lift. Added another 1.9 mm of fold on that side. Use `node scripts/character/exchange.mjs 60 table,table:close 13 --cuffs` to include that radial test. This metric excludes the bare wrist and does not measure inside contact.

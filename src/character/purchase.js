@@ -14,12 +14,23 @@ function grip(a) {
 const fitted = new Map();
 for (const [key, data] of Object.entries(grips.grips)) {
   fitted.set(key, {
-    q: new Quaternion().fromArray(data.q), size: new Vector3().fromArray(data.size),
-    L: data.L && grip(data.L), R: grip(data.R),
+    size: new Vector3().fromArray(data.size),
+    choices: [data, ...(data.other ?? [])].map(({ q, L, R }) => ({
+      q: new Quaternion().fromArray(q).normalize(), L: L && grip(L), R: grip(R),
+    })),
   });
 }
 export function purchase(name, q, size, scale) {
-  const pick = fitted.get(name);
-  if (!pick || Math.abs(grips.scale - scale) > .00001 || pick.size.distanceTo(size) > .0005) return;
-  if (Math.abs(q.dot(pick.q)) > .997) return pick;
+  const book = fitted.get(name);
+  if (!book || Math.abs(grips.scale - scale) > .00001 || book.size.distanceTo(size) > .0005) return;
+  return book.choices.find(p => Math.abs(q.dot(p.q)) > .99996);
+}
+
+// Tall items lie down. Thin tools can be picked up by their stem with
+// one hand. A broad piece or a long fish needs support on two sides.
+export function packedBounds(size) {
+  const laid = size.y > 1.3 * Math.max(size.x, size.z);
+  const wide = Math.max(size.x, laid ? size.y : size.z) / 2;
+  const both = wide > .052 && Math.max(size.y, size.z) > .036;
+  return { wide, both, half: (laid ? size.z : size.y) * .5 };
 }

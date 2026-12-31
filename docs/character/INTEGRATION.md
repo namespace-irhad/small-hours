@@ -52,3 +52,5 @@ pack = sack.travelling ? sack.travelling(travel, input, g, food)
 ```
 
 That fallback displays the physical sack and selected props without the optional workshop fittings. Keep its arguments in sync with the installed Adventures version if testing without Character. With Character there is no need to rewrite `createStash` using the previous text substitution.
+
+At Character `4a3fafc`, Motion `8fd8054`, Hearth `076562f` and Adventures `29c6802`, Hearth’s disposable assembly kept the new branch-local seam. All three arm tests passed. The 60 Hz `farCoin` clip with `--dense --all` had 216 frames and zero flagged channels. The closest arm-to-thigh sample in the 432 measurements was **0.277 mm clear**. This addresses the resting hand regression. The check did not include a render or an additional change to the guest.

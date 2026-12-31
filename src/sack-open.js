@@ -28,7 +28,7 @@ export function inspection(state) {
   return {
     centre, anchor, spread: 0, lift: 0, bed: 0, c: 1, s: 0, dip: 0,
     // The rule clock controls both directions, including an interrupted Tab.
-    place(t, g) {
+    place(t, g, cloth = t) {
       const p = g.player, low = this.low = g.body.low;
       const delta = state.yaw - p.yaw - this.angle;
       const turn = this.angle += atan2(sin(delta), cos(delta));
@@ -38,9 +38,9 @@ export function inspection(state) {
       this.yaw = p.yaw + turn * this.turn;
       this.c = cos(this.yaw);
       this.s = sin(this.yaw);
-      this.spread = ease(t, .21 + .06 * side, .97);
-      this.lift = ease(t, .037 + .08 * side, .574 + .06 * side);
-      this.cradle = ease(t, .14 + .19 * side, .435 + .185 * side);
+      this.spread = ease(cloth, .21 + .06 * side, .97);
+      this.lift = ease(cloth, .037 + .08 * side, .574 + .06 * side);
+      this.cradle = ease(cloth, .14 + .19 * side, .435 + .185 * side);
       // Over the piece, before the arms lift. Move from the hips. The
       // load remains on the quilt while the shoulders come over his hands.
       const out = p.act?.kind === "out" && p.act;
@@ -62,7 +62,11 @@ export function inspection(state) {
       this.clearance.slide(p, centre, .035 + .023 * max(this.spread, this.cradle));
       // The seam takes the load first. The forearms are still bent, with
       // the knot high and a little closer to the trunk than the seam.
-      const high = ease(t, .105, .418) * (1 - ease(t, .48, .81));
+      // If Tab closes while the grip is occupied, let the slack binding
+      // fall away from the parcel. Raising the tie early would draw the
+      // far edge straight through a broad piece while the hands let go.
+      const slack = ease(u, .07, .31) * (1 - ease(u, .626, .82));
+      const high = ease(cloth, .105, .418) * (1 - ease(cloth, .48, .81)) * (1 - slack);
       anchor.copy(centre);
       anchor.x += this.s * .012 * high;
       anchor.z += this.c * .012 * high;

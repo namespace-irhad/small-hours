@@ -4,6 +4,8 @@ import { strict as assert } from "node:assert";
 import { Vector3 } from "three";
 import { nodeAssets } from "./node-assets.mjs";
 import { dress, loads } from "./hauls.js";
+import { shapeOf } from "../../src/hands/grip.js";
+import { wrists } from "./wrists.js";
 import { contact } from "./contact.js";
 nodeAssets();
 const { rig } = await import("./rig.js");
@@ -17,6 +19,7 @@ async function lift(hz, label, stride, frames) {
   const [load, task] = label.split(":");
   const actor = await rig(), { game, stash, hands, camera, food, input } = actor;
   const p = game.player, scan = contact(hands);
+  const sleeve = process.argv.includes("--cuffs") && wrists(hands);
   if (!Object.hasOwn(loads, load)) loads[load] = [load];
   dress(game, load);
   Object.assign(p, { x: -1.179759, y: .82, z: .29383 });
@@ -27,7 +30,7 @@ async function lift(hz, label, stride, frames) {
   assert.equal(stash.open, 1);
   const name = stash.over;
   assert.ok(name, "The pointer cannot see anything in " + label);
-  const m = food.get(name), shape = hands.state().shapes[name];
+  const m = food.get(name), shape = shapeOf(m);
   const pos = new Vector3(), was = shape.mid.clone().multiplyScalar(m.scale.x).applyQuaternion(m.quaternion).add(m.position);
   const cameraPos = camera.position.clone(), eye = new Vector3(), joint = new Vector3();
   const start = p.bag.map(i => i.name);
@@ -64,6 +67,10 @@ async function lift(hz, label, stride, frames) {
     cameraPos.copy(camera.position);
     was.copy(pos);
     const row = { t: precise(t), scale: precise(m.scale.x), y: mm(pos.y - p.y) };
+    if (t >= .2 && t <= .87) {
+      row.roll = scan.binding(m, shape);
+      if (row.roll.at != null) high(run, "rollOverlap", -row.roll.mm, t);
+    }
     for (const [side, k] of [["L", -1], ["R", 1]]) {
       const hand = results[side], active = broad || k > 0;
       const { wrist, sideways, elbow } = scan(side, 35);
@@ -74,11 +81,19 @@ async function lift(hz, label, stride, frames) {
       high(hand, "side", abs(sideways), t);
       high(hand, "elbow", elbow, t);
       high(hand, "cuffOverlap", -cuff.mm, t);
+      if (sleeve) {
+        const edge = sleeve(side);
+        high(hand, "skinThroughSleeve", -edge.mm, t);
+        high(hand, "bare", edge.lost, t);
+        row["cuff" + side] = edge;
+      }
       // The released piece can pass close to the other wrist too.
       if (t >= .075 && t <= .86) {
         const { gap, deep, total } = scan.piece(side, m, shape, stride);
         const depth = max(0, -min(...gap));
-        row[side] = { wrist, sideways, elbow, cuff, gap };
+        const view = scan.frame(side, camera, stride);
+        row[side] = { wrist, sideways, elbow, cuff, gap, view };
+        if (active && t <= .63) high(hand, "screen", max(view.maxX, view.maxY, -view.minY), t);
         high(hand, "depthMM", depth, t);
         high(hand, "insidePct", precise(100 * deep / total), t);
         if (active && t >= .212 && t < .385) {

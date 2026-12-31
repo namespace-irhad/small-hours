@@ -32,20 +32,44 @@ export function carrier() {
   // Test both ends of each such interval. If he has to sidle between two
   // posts the least squeeze wins. Prefer the back of the thigh to the knee.
   let cost, chosen, radius, start;
+  // Relative to the turn of the item beside his left or right foot.
+  // Test the whole swing of the returning sling against its footprint.
+  let reserve = 0, dx, dz, rx, rz, angleC, angleS;
+  function standClear(drop, m, c, s, thickness) {
+    reserve = 0;
+    if (!drop?.weight || drop.size.y <= .016) return;
+    const x = m[12] - drop.centre.x, z = m[14] - drop.centre.z;
+    if (x * x + z * z > .0676) return;
+    reserve = drop.weight;
+    dx = drop.c * x - drop.s * z;
+    dz = drop.s * x + drop.c * z;
+    rx = .5 * drop.size.x + thickness + .003;
+    rz = .5 * drop.size.z + thickness + .003;
+    angleC = c * drop.c + s * drop.s;
+    angleS = s * drop.c - c * drop.s;
+  }
   function candidate(a) {
     a = atan2(sin(a), cos(a));
     const x = -radius * cos(a), z = radius * sin(a);
-    let penalty = .000012 * (a - start) ** 2 + .000036 * min(0, a) ** 2;
+    // A drop beside the left heel is approached from the front. A
+    // detour behind his back would pass straight through him on return.
+    let penalty = .000012 * (a - start) ** 2 + .000036 * (1 - reserve) * min(0, a) ** 2
+      + .000055 * reserve * max(0, a) ** 2;
     for (let i = 0; i < used; i++) {
       const h = planes[i];
       penalty += max(0, h.limit - h.rx * x - h.rz * z) ** 2;
+    }
+    if (reserve) {
+      const u = (dx + angleC * x + angleS * z) / rx;
+      const v = (dz + angleC * z - angleS * x) / rz;
+      penalty += reserve * (.135 * max(0, 1 - sqrt(u*u + v*v))) ** 2;
     }
     if (penalty < cost) {
       chosen = a;
       cost = penalty;
     }
   }
-  function fit(hip, body, p, boxes, volume, low) {
+  function fit(hip, body, p, boxes, volume, low, drop) {
     obstacles(p, boxes);
     // A null target leaves the suspension point to the attached arm
     // rig. Keep wall pressure on the loose portion of the cloth.
@@ -62,7 +86,14 @@ export function carrier() {
       h.rz = s * h.nx + c * h.nz;
       h.limit = thickness - (m[12] - h.x) * h.nx - (m[14] - h.z) * h.nz;
     }
+    standClear(drop, m, c, s, thickness);
     candidate(start);
+    if (reserve && cost > 1e-10) {
+      for (let i = 1; i <= 12; i++) {
+        candidate(start - i * .132);
+        candidate(start + i * .132);
+      }
+    }
     for (let i = 0; i < used && cost > 1e-10; i++) {
       const h = planes[i];
       if (h.limit <= -radius) continue;

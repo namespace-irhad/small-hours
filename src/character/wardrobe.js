@@ -5,6 +5,7 @@ import { SRGBColorSpace } from "three";
 import { loadAll } from "../render/load.js";
 import { ease } from "./pattern.js";
 import { workshirt, closeArmholes } from "./workshirt.js";
+import { keeper } from "./keeper.js";
 import { band } from "./trimmings.js";
 import albedo from "../../assets/character/coat-color.webp";
 import relief from "../../assets/character/coat-shape.webp";
@@ -155,10 +156,12 @@ export async function wardrobe(object) {
   const [color, normal] = await (maps ??= loadAll([albedo, relief], false));
   color.colorSpace = SRGBColorSpace;
   color.anisotropy = normal.anisotropy = 6;
-  const cloth = workshirt(color, normal);
+  const cloth = workshirt(color, normal, true);
   cloth.vertexColors = true;
   cloth.color.setScalar(2);
   tailor(object.getObjectByName("cloth"));
-  neckerchief(object.getObjectByName("headcloth").geometry);
+  const scarf = object.getObjectByName("headcloth");
+  neckerchief(scarf.geometry);
+  keeper(scarf, atlas);
   return cloth;
 }

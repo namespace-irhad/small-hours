@@ -117,14 +117,23 @@ def paint():
     z += .022 * lips * noise(.094, .37)
 
     # A few days' stubble. Leave rubbed bald spots and a clean lower lip.
-    edge = 162.45 + .164 * u * u - 1.24 * ridge(u - 3.1, 1.) + .11 * warm
-    beard = smooth(y, edge + .9, edge - .9) * smooth(y, 156.25, 158.38)
+    edge = 162.67 + .154 * u * u - 1.15 * ridge(u - 3.1, 1.) + .14 * warm
+    beard = smooth(y, edge + 1.03, edge - 1.23) * smooth(y, 156.85, 159.81)
     beard = clip(beard + .83 * ellipse(1.3, 165.16, 1.28, .49), 0., 1.) * (1. - lips)
     whisker = smooth(noise(.047, .098), .35, 1.46)
-    tint(beard * (.265 + .031 * blotch + .38 * whisker), (44, 31, 29))
+    tint(beard * (.19 + .035 * blotch + .43 * whisker), (54, 36, 30))
     z += .026 * whisker * beard
     rough += .12 * beard
-    tint(.44 * smooth(y, 177., 181.), (61, 41, 30))
+    # The temples are cropped close and the edge of the swept fringe
+    # casts an uneven shadow over the right side of the forehead.
+    hairline = 177.14 - .092 * (x + 1.1) ** 2 + .12 * warm
+    shade = smooth(y, hairline - .22, hairline + 2.03)
+    shade *= smooth(u, 9.46, 7.88) * smooth(y, 173.65, 175.33)
+    tint(.72 * shade, (62, 37, 26))
+    tint(.28 * smooth(y, 177., 181.), (61, 41, 30))
+    # A paler edge on the stretched lower lid and soft pink inside the ear.
+    tint(.34 * ridge(lid + .585 * bell, .084) * eye, (198, 116, 88))
+    tint(.47 * ellipse(9.45, 169.95, .91, 1.43), (126, 58, 44))
     return rgb, z, rough
 
 

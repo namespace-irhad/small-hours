@@ -51,7 +51,7 @@ export async function loadHands() {
   object.traverse((o) => { if (o.isBone) (bone[o.name] = o), (at[o.name] = o.getWorldPosition(new Vector3())), (q[o.name] = new Quaternion()), (pos[o.name] = at[o.name].clone()); });
   object.traverse((o) => {
     if (!o.isMesh) return;
-    if (o.name === "sleeves") turnCuffs(o.geometry);
+    if (o.name === "sleeves") turnCuffs(o.geometry, at);
     o.material = o.name === "arms" ? look.skin : o.name === "sleeves" ? look.sleeve : look.shirt;
     o.castShadow = o.receiveShadow = true;
     o.frustumCulled = false;
@@ -546,7 +546,7 @@ export async function loadHands() {
     hip.set(-0.064, feet + 0.09 - 0.006 * much - 0.042 * low + 0.001 * (1 + 2 * much) * cos(2 * pace), -0.036 - 0.012 * ease(0.45, 1, much));
     // Motion has already measured the bearing for this pose. In that
     // case collect the pressure planes without writing a new target.
-    bag.fit(api.attach ? null : hip, body, p, pack?.walls, much, low);
+    bag.fit(api.attach ? null : hip, body, p, pack?.walls, much, low, pack?.beside);
     // Lying full before him it stays thick, sags slowly and is dragged round, it does not snap shut.
     const slow = broken.left ? 0.045 : S ? 0.08 : 0.6;
     lays.go(S && kind !== "full" ? front : 0, slow, dt); wide.go(L ? L.wide * open : kind === "out" ? S.W.wide * open : 0, 0.07, dt); deepBy.go(L ? (L.long ? L.long / (0.093 * (1 + GROW * clamp(much))) - 1 : L.deep) : kind === "out" ? S.W.deep * open : 0, slow, dt); if (L || kind === "out") laid.slerp(q1.setFromUnitVectors(V(0, -1, 0), L?.way ?? S.W.way), lays.x < 0.03 ? 1 : 1 - exp(-dt / 0.045)); // from one thing to the next it turns, it does not flip
@@ -603,7 +603,7 @@ export async function loadHands() {
       const upper = onTopNow();
       if (upper) inside = upper;
       const w = (x, y, z) => cm(x, y, z).applyMatrix4(body), neck = bag.hem(-2.3, V()).lerp(sackAt.clone().add(V(0.006, -0.005, 0.006)).applyMatrix4(body), 1 - clamp(bagOpen.x));
-      bag.update({ inspection: packs ? pack.inspection : null, load: clamp(p.motionLoad ?? p.load),
+      bag.update({ inspection: packs || pack?.unfolded ? pack.inspection : null, load: clamp(p.motionLoad ?? p.load),
         open: clamp(bagOpen.x), full: clamp(bagFull.x), grow: 1 + GROW * clamp(bagFull.x), wide: wide.x, deep: deepBy.x, lay: lays.x > 0.001 ? bodyTurn.clone().multiply(q1.identity().slerp(laid, clamp(lays.x))).multiply(bodyTurnBack) : null, at: sackAt.clone().applyMatrix4(body), yaw: atan2(2 * (bodyTurn.w * bodyTurn.y), 1 - 2 * bodyTurn.y ** 2) + around, lean: sway, dt, floor: p.y, inside, strap: [w(2.2, -2.4, 2.4), w(1.45, -3.6, -0.55), w(-0.2, -5.7, -1.05), w(-1.9, -7.4, -0.75).lerp(neck, 0.35), null] });
     };
     if (kind === "loot") { const F = foodAt(plan, act.t); drawSack(F); out = stowing(plan, act.t, F, L ?? sackFor(plan, act.t, tableOf(plan), feet)); }

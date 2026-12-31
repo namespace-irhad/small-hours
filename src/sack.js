@@ -35,7 +35,10 @@ const tension = Float32Array.from({ length: U * V }, (_, k) => {
 const cuff = Float32Array.from({ length: U * 12 }, (_, k) => {
   const i = k % U, j = (k / U) | 0;
   const dx = i < 46 ? i - 35 : i - 57;
-  return .0069 * Math.exp(-((dx / 7.2) ** 2)) * (1 - ease(j, 0, 12));
+  // His left arm comes farther across the bread. Its rolled cuff
+  // presses nearly 2 mm deeper than the one on the reaching side.
+  const dent = i < 46 ? .0069 : .0088;
+  return dent * Math.exp(-((dx / 7.2) ** 2)) * (1 - ease(j, 0, 12));
 });
 const room = Float32Array.from({ length: U * V }, (_, i) => {
   const r = Math.hypot(spread[3*i], spread[3*i+2]);
@@ -169,7 +172,7 @@ export async function makeSack() {
           // A very broad wheel puts the wrists outside the two
           // supports. As the sleeves bear down, the roll gives sideways.
           const size = 1 + puff[j] * pressure * frame.support
-            + (under ? frame.outside * under * 18 : 0);
+            + (under ? frame.outside * under * 36 : 0);
           v.x += (centre.x + (c * u + s * w) * size - v.x) * openSide;
           v.y += (centre.y + height - under - v.y) * reach;
           v.z += (centre.z + (c * w - s * u) * size - v.z) * openSide;

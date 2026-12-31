@@ -5,6 +5,7 @@ export const loads = {
   table: ["crust", "loaf", "crust2"],
   snug: ["loaf", "watch", "egg", "coin", "marble"],
   light: ["egg"],
+  watch: ["watch"], coin: ["coin"], needle: ["needle"], wheel: ["wheel"], fish: ["fish"],
   full: ["loaf", "cheese", "crust", "coin"],
   market: ["crust", "crust2", "cheese", "apple", "egg", "ring", "coin", "key", "cork"],
   long: ["fish", "wheel", "thimble"],
