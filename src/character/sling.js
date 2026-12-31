@@ -3,6 +3,7 @@
 // The hanging and dropped paths already have both ends on the cloth.
 import { Vector3 } from "three";
 import { AT } from "../figure/rest.js";
+import { shuttle } from "./tape.js";
 
 const { max, min, sin, cos, PI } = Math;
 const V = () => new Vector3();
@@ -34,11 +35,11 @@ export function sling(part) {
     const k = i * M + j, l = i * M + (j + 1) % M;
     if (i < N) index.push(k, l, k + M, l, l + M, k + M);
     const selvedge = j === 2 || j === 6, edge = j === 0 || j === 8;
-    const twist = .96 + .09 * sin(1.91 * i);
-    if (selvedge) strap.c.setXYZ(k, 1.15 * twist, .65 * twist, .34 * twist);
-    else if (edge) strap.c.setXYZ(k, .21, .16, .14);
-    else strap.c.setXYZ(k, .51 * twist, .39 * twist, .28 * twist);
-    strap.uv.setXY(k, .251 + .247 * Math.abs((i / 4.5) % 2 - 1), .673 + .15 * (shape[j][0] + 2) / 4);
+    const twist = .97 + .08 * sin(1.91 * i);
+    if (selvedge) strap.c.setXYZ(k, 1.12 * twist, 1.08 * twist, .96 * twist);
+    else if (edge) strap.c.setXYZ(k, .46, .33, .25);
+    else strap.c.setXYZ(k, .91 * twist, .92 * twist, .95 * twist);
+    strap.uv.setXY(k, shuttle(i, 3), .752 + .079 * (shape[j][0] + 2) / 4);
   }
   strap.g.setIndex(index);
 

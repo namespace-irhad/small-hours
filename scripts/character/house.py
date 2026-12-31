@@ -14,12 +14,13 @@ from pathlib import Path
 import shutil
 import threading
 import time
+from urllib.parse import urlencode
 
 from playwright.sync_api import sync_playwright
 
 
 @contextmanager
-def page_for(path, width, height, seed):
+def page_for(path, width, height, seed, query=None):
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
             if self.path.split("?")[0] != "/Small-Hours.html":
@@ -54,7 +55,8 @@ def page_for(path, width, height, seed):
         page.set_default_timeout(180000)
         try:
             tick = time.monotonic()
-            page.goto(f"http://127.0.0.1:{server.server_port}/Small-Hours.html?test&manual&seed={seed}&change=0")
+            params = urlencode(dict(seed=seed, change=0, **(query or {})))
+            page.goto(f"http://127.0.0.1:{server.server_port}/Small-Hours.html?test&manual&{params}")
             page.wait_for_function("window.thief?.ready")
             page.context.set_offline(True)
             print(f"Chromium {browser.version}, {path.stat().st_size} bytes, ready in {time.monotonic()-tick:.2f} s")

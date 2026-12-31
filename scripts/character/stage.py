@@ -12,9 +12,10 @@ parser.add_argument("--width", type=int, default=600)
 parser.add_argument("--height", type=int, default=760)
 parser.add_argument("--seed", type=int, default=137)
 parser.add_argument("--open", action="store_true")
+parser.add_argument("--load", default="empty", choices=["empty", "light", "full", "market", "long", "fine"])
 args = parser.parse_args()
 args.directory.mkdir(exist_ok=True, parents=True)
-with page_for(args.page, args.width, args.height, args.seed) as page:
+with page_for(args.page, args.width, args.height, args.seed, {"load": args.load}) as page:
     if args.open:
         page.evaluate("thief.advance(49, {look:true})")
     for view in args.views:

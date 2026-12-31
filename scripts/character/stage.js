@@ -3,6 +3,7 @@
 // the renderer's AgX view. House performance must be checked in the House.
 import * as T from "three";
 import { rig } from "./rig.js";
+import { dress } from "./hauls.js";
 import { contact } from "./contact.js";
 
 const arg = new URLSearchParams(location.search);
@@ -18,6 +19,13 @@ rig(Number(arg.get("seed") || 137)).then(start);
 function start(actor) {
   const { game, scene, figure, hands, input, camera } = actor;
   const check = contact(hands);
+  dress(game, arg.get("load") || "empty");
+  // The tables and room light textures stay out of the fitting room.
+  // Use the original albedo and the same geometry under this stage key.
+  for (const piece of actor.food.values()) piece.traverse(m => {
+    if (!m.isMesh) return;
+    m.material = new T.MeshStandardMaterial({ map: m.material.map, roughness: .84 });
+  });
   const observer = new T.PerspectiveCamera(31, innerWidth / innerHeight, .002, 5);
   camera.aspect = observer.aspect;
   camera.updateProjectionMatrix();
@@ -50,6 +58,12 @@ function start(actor) {
     face: [-.28, .162, .105, .02],
     boots: [-.4, .018, .157, .33],
     hands: [-.54, .086, .176, .31],
+    heel: [2.4, .035, .156, .53],
+    grip: [2.02, .086, .088, .76],
+    fingers: [-.56, .086, .063, .04],
+    thumb: [1.35, .086, .061, -.04],
+    dorsum: [-.24, .09, .068, 1.39],
+    knot: [-.37, .086, .121, .5],
     eye: [0, 0, 0, 0],
   };
   let view = "front", lift = 0, orbit = 0, zoom = 1;
@@ -69,6 +83,10 @@ function start(actor) {
     }
     if (view === "face") focus.copy(figure.at.head).add(new T.Vector3(0, -.003, -.004));
     if (view === "boots") focus.lerpVectors(figure.at.foot_L, figure.at.foot_R, .5);
+    if (view === "grip" || view === "thumb" || view === "fingers") focus.copy(hands.stash.right);
+    if (view === "dorsum") focus.copy(hands.hands.right.palm)
+      .applyQuaternion(hands.turns.hand_R).add(hands.bones.hand_R);
+    if (view === "knot") hands.bagHem(-2.3, focus);
     if (view === "hands") focus.lerpVectors(hands.bones.hand_L, hands.bones.hand_R, .5);
     const tilt = T.MathUtils.clamp(pitch + lift, -1.48, 1.48);
     const depth = Math.cos(tilt);

@@ -47,3 +47,23 @@ test("inspection keeps the cut, plausible reach and contact with the floor", () 
   const floor = panel.filter((_, i) => i % 3 === 1);
   assert.ok(Math.min(...floor) >= 0 && Math.min(...floor) < .001);
 });
+
+test("the two sewn ends never send a zero normal to the HDR pass", async () => {
+  const { surface } = await import("../../src/character/surface.js");
+  const { BufferGeometry, BufferAttribute } = await import("three");
+  const layer = count => {
+    const attr = n => new BufferAttribute(new Float32Array(count * n), n);
+    return { g: new BufferGeometry(), p: attr(3), c: attr(3), n: attr(3), uv: attr(2), m: { userData: {} } };
+  };
+  const at = new Float32Array(U * V * 3);
+  const panel = surface(layer, at);
+  for (const cache of [0, 1, 2, 3, 4, 5, null]) {
+    at.set(cache == null ? spreadPattern() : shape(cache));
+    panel.publish();
+    const n = panel.normal;
+    for (let i = 0; i < at.length; i += 3) {
+      const length = Math.hypot(n[i], n[i + 1], n[i + 2]);
+      assert.ok(Math.abs(length - 1) < .0001, `cache ${cache}, vertex ${i / 3}, length ${length}`);
+    }
+  }
+});

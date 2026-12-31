@@ -1,7 +1,7 @@
 // Metres, Y up. The first ring of the six cloth caches is the uncut edge.
 // Looking down on the cutting table, +u runs from +X towards +Z.
 export const U = 96, V = 40, NECK = 5, CUT = 1.45;
-export const GRIPS = { L: 64, R: 29 };
+export const GRIPS = { L: 59, R: 33 };
 const { max, min, sin, cos, exp, PI } = Math;
 const tau = 2 * PI;
 export function ease(x, a = 0, b = 1) {
@@ -37,26 +37,30 @@ export function spreadPattern() {
     const distance = i - side, pin = exp(-((distance / 4.5) ** 2));
     const loose = 1 - pin;
     const front = max(0, z);
-    const sag = .086 - .008 * z - .013 * front * front;
+    const sag = .0847 - .0075 * z - .0103 * front * front - .0017 * x;
     const top = sag + pin * .0095
-      + loose * (.0029 * sin(4 * a + .3) + .0014 * sin(7 * a - .4)
-        + .00064 * sin(13 * a + .9) + .00027 * cos(21 * a - .2));
+      + loose * (.0019 * sin(3 * a + .3) + .0017 * sin(5 * a - 1)
+        + .00072 * sin(8 * a + .9) + .00029 * cos(13 * a - .2));
     for (let j = 0; j < V; j++) {
       const t = j / (V - 1), k = (j * U + i) * 3;
-      const flat = ease(t, .80, 1);
+      const flat = ease(t, .77, 1);
       const tension = 1 - pin * (1 - ease(t, .04, .36));
       const branch = a + .09 * sin(5 * t + 2 * a) * t;
       const fan = sin(13 * branch + .6 * cos(8 * a)) * .0012
         + cos(8 * a - 4 * t) * .002 + sin(23 * a + 5 * t) * .00045;
-      const wrinkle = tension * (.64 + .36 * cos(6 * t + a)) * fan;
+      const wrinkle = tension * (.33 + .87 * ease(t, 0, .27)) * (.72 + .28 * cos(6 * t + a)) * fan;
       const belly = .004 * sin(t * PI) - .005 * ease(t, .68, .93);
       const pull = pin * .003 * (1 - ease(t, 0, .5));
       const wide = .0475 + belly + wrinkle + pull + .001 * sin(3 * a + 2 * t);
-      const depth = .041 + belly + wrinkle - .0015 * cos(4 * a + 1);
+      const depth = .041 + belly + wrinkle - .0018 * cos(4 * a + 1)
+        + .00165 * sin(2 * a + .49) - .0013 * front;
       // Fold the final row to a single seam like the simulated bag.
-      result[k] = x * wide * (1 - flat) + .039 * x * flat;
-      result[k + 1] = .0009 + (top - .0009) * (1 - t) ** 1.15
+      result[k] = x * wide * (1 - flat) + .033 * x * flat;
+      // Roll the cloth onto its bottom gusset, then tuck the actual seam
+      // up off the floor. A single low row would leave it balanced on a tip.
+      const flank = (top - .00027) * (1 - t) ** 1.15
         + .0022 * sin(3 * a + 13 * t) * sin(t * PI);
+      result[k + 1] = .00027 + flank * (1 - ease(t, .711, .899)) + .00054 * ease(t, .935, 1);
       result[k + 2] = (z * depth + .0015 * x * sin(t * PI)) * (1 - flat);
     }
   }

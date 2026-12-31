@@ -1,6 +1,6 @@
 // Sample the actual deformed skin on the final matrices. Distances are signed
 // to the nearest segment of the rolled hem. Positive is air, negative overlap.
-import { Vector3 } from "three";
+import { Triangle, Vector3 } from "three";
 import { GRIPS, U } from "../../src/character/pattern.js";
 
 const round = n => Math.round(n * 100) / 100;
@@ -27,7 +27,7 @@ export function contact(hands) {
   }
   const ring = Array.from({ length: U }, () => new Vector3());
   const radii = new Float64Array(U);
-  return function measure(side, stride = 1) {
+  function measure(side, stride = 1) {
     const n = GRIPS[side], minima = Array(6).fill(Infinity), near = Array(6).fill(0);
     let deep = 0;
     for (let j = n - 10; j <= n + 10; j++) {
@@ -51,8 +51,70 @@ export function contact(hands) {
     const shoulder = hands.bones["arm1_" + side], elbow = hands.bones["fore1_" + side];
     const wrist = hands.bones["hand_" + side], finger = hand.f.clone().applyQuaternion(hands.turns["hand_" + side]);
     const upper = elbow.clone().sub(shoulder), fore = wrist.clone().sub(elbow);
+    const down = hand.down.clone().applyQuaternion(hands.turns["hand_" + side]);
+    const across = new Vector3().crossVectors(finger, down);
+    const component = axis => round(Math.atan2(fore.dot(axis), fore.dot(finger)) * 180 / Math.PI);
     return { min: minima.map(round), near, deep, palm: round(1000 * palm.distanceTo(ring[n])),
       wrist: round(fore.angleTo(finger) * 180 / Math.PI),
+      flexion: component(down), sideways: component(across),
       elbow: round(upper.angleTo(fore) * 180 / Math.PI) };
+  }
+
+  // The opposing thumb holds the panel below the binding. For a closed
+  // hand, test the actual panel triangles under the tip, not a plane put
+  // through the edge. Only count penetration within the contact patch.
+  // The curved free edge above it is covered by the segment check.
+  const patches = [];
+  const closest = new Vector3(), normal = new Vector3(), bary = new Vector3();
+  measure.wall = function wall(side, stride = 1) {
+    const n = GRIPS[side];
+    let count = 0;
+    function face(a, b, c, border) {
+      const f = patches[count++] ??= { tri: new Triangle(), mid: new Vector3(), r: 0 };
+      const t = f.tri;
+      t.a.fromBufferAttribute(points, a);
+      t.b.fromBufferAttribute(points, b);
+      t.c.fromBufferAttribute(points, c);
+      t.getMidpoint(f.mid);
+      f.r = Math.max(t.a.distanceTo(f.mid), t.b.distanceTo(f.mid), t.c.distanceTo(f.mid));
+      f.border = border;
+    }
+    for (let row = 0; row < 10; row++) {
+      for (let i = n - 8; i < n + 8; i++) {
+        const a = row * (U + 1) + i, c = a + U + 1;
+        const border = row === 0 || row === 9 || i === n - 8 || i === n + 7;
+        face(a, a + 1, c + 1, border);
+        face(a, c + 1, c, border);
+      }
+    }
+    const gap = Array(5).fill(Infinity), through = Array(5).fill(0);
+    const near = Array(5).fill(0), list = skin[side];
+    for (let k = 0; k < list.length; k += stride) {
+      const { i, digit } = list[k];
+      if (!digit) continue;
+      mesh.getVertexPosition(i, v).applyMatrix4(mesh.matrixWorld);
+      let best = Infinity, signed = Infinity;
+      for (let j = 0; j < count; j++) {
+        const f = patches[j], t = f.tri;
+        if (v.distanceToSquared(f.mid) > (best + f.r) ** 2) continue;
+        t.closestPointToPoint(v, closest);
+        const d = closest.distanceTo(v);
+        if (d >= best) continue;
+        best = d;
+        signed = Infinity;
+        if (f.border) {
+          t.getBarycoord(closest, bary);
+          if (Math.min(bary.x, bary.y, bary.z) < 1e-6) continue;
+        }
+        const sign = closest.sub(v).dot(t.getNormal(normal)) * (digit === 1 ? -1 : 1);
+        signed = (sign < 0 ? -1 : 1) * d * 1000;
+      }
+      const p = digit - 1;
+      gap[p] = Math.min(gap[p], best * 1000);
+      if (best < .00045) near[p]++;
+      if (signed < 0) through[p] = Math.max(through[p], -signed);
+    }
+    return { gap: gap.map(round), penetration: through.map(round), near };
   };
+  return measure;
 }

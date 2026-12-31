@@ -1,0 +1,308 @@
+// Presentation of the real packing grid. The hand and the floor own the
+// visible prop in turn. Only the rules change what is carried or taken.
+import { Box3, Group, Object3D, Quaternion, Vector3 } from "three";
+import { createPile, SMALL } from "../pile.js";
+import { inspection, PACK_SCALE, RIM } from "../sack-open.js";
+import { ease } from "./pattern.js";
+import { space } from "./space.js";
+
+const { min, max, sin, cos, hypot, exp, sqrt, PI } = Math;
+const small = SMALL * PACK_SCALE, up = new Vector3(0, 1, 0);
+const V = () => new Vector3();
+const follow = (a, b, dt, time) => a + (b - a) * (1 - exp(-dt / time));
+
+// Measure the unloaded model in the same local coordinates as the grid.
+// Keep its pivot, including the offset of items that lie on a side.
+function dimensions(food) {
+  const known = {}, box = new Box3(), child = new Box3();
+  function of(name, o = food.get(name)) {
+    if (known[name]) return known[name];
+    const p = o.position.clone(), q = o.quaternion.clone(), s = o.scale.clone();
+    o.position.setScalar(0);
+    o.quaternion.identity();
+    o.scale.setScalar(1);
+    o.updateMatrixWorld(true);
+    box.makeEmpty();
+    o.traverse(k => {
+      if (!k.geometry) return;
+      k.geometry.computeBoundingBox();
+      box.union(child.copy(k.geometry.boundingBox).applyMatrix4(k.matrixWorld));
+    });
+    o.position.copy(p);
+    o.quaternion.copy(q);
+    o.scale.copy(s);
+    o.updateMatrixWorld(true);
+    return (known[name] = { mid: box.getCenter(V()), size: box.getSize(V()) });
+  }
+  return { of, known };
+}
+
+// A single inspector for either an owner or an observer. It has no pointer
+// of its own and knows no house furniture. Its caller supplies both.
+export function contents(food, input, locate) {
+  const { of, known } = dimensions(food);
+  const pile = createPile(food), nest = new Group();
+  const lip = new Object3D(), base = new Object3D();
+  nest.name = "nest";
+  lip.name = "mouth-centre";
+  base.name = "bed";
+  nest.add(lip, base);
+  nest.visible = false;
+  nest.scale.setScalar(PACK_SCALE);
+  const state = {
+    on: false, open: 0, yaw: 0, reach: 0, both: 0, pick: -1, over: null, out: null,
+    at: V(), other: V(), hand: V(), left: V(), right: V(),
+    known, of, nest, near: [], lies: {}, ready(names) { pile(names); },
+  };
+  const frame = state.inspection = inspection(state);
+  const right = V(), ahead = V(), v = V(), point = V(), q = new Quaternion();
+  const contacts = frame.contacts = [];
+  frame.support = 0;
+  let found = null, prior = null, hover = false, first = false, clock = 0;
+
+  // Project each oriented bound onto the bottom of the bag. A short
+  // elliptical contact shadow travels with a piece as long as it bears
+  // down on the cloth. No projector, shadow map or per-actor render target.
+  const ex = V(), ey = V(), ez = V();
+  function press(c, at, size, rotation, scale) {
+    ex.set(.5 * size.x * scale, 0, 0).applyQuaternion(rotation);
+    ey.set(0, .5 * size.y * scale, 0).applyQuaternion(rotation);
+    ez.set(0, 0, .5 * size.z * scale).applyQuaternion(rotation);
+    const low = at.y - sqrt(ex.y ** 2 + ey.y ** 2 + ez.y ** 2);
+    c.weight = 1 - ease(low - frame.bed - frame.centre.y, .003, .016);
+    if (!c.weight) return;
+    const xx = ex.x ** 2 + ey.x ** 2 + ez.x ** 2 + .005 ** 2;
+    const zz = ex.z ** 2 + ey.z ** 2 + ez.z ** 2 + .005 ** 2;
+    const xz = ex.x * ex.z + ey.x * ey.z + ez.x * ez.z;
+    const r = .66 / (xx * zz - xz ** 2);
+    c.x = at.x;
+    c.z = at.z;
+    c.xx = zz * r;
+    c.zz = xx * r;
+    c.xz = -xz * r;
+    contacts.push(c);
+  }
+
+  function begin(g) {
+    if (!g.keep.open || g.mode !== "play") return false;
+    if (state.on) return true;
+    const r = found ?? locate(g.player, of);
+    found = null;
+    if (!r) return false;
+    state.yaw = r.yaw;
+    state.roof = r.roof;
+    state.at.set(r.x, r.y, r.z);
+    right.set(cos(r.yaw), 0, -sin(r.yaw));
+    ahead.set(-sin(r.yaw), 0, -cos(r.yaw));
+    prior = null;
+    hover = false;
+    first = true;
+    state.on = true;
+    return true;
+  }
+  function lean(camera, g, dt) {
+    if (!begin(g)) return;
+    frame.place(g.keep.open);
+    frame.lean(camera, clock + dt, g.keep.open);
+  }
+
+  function acquire(a) {
+    const name = a.item.name, at = state.lies[name];
+    const { mid, size } = of(name), m = food.get(name);
+    const local = at?.p ?? point.set(0, state.bed + .018, 0);
+    const r = at?.q ?? q.identity();
+    const turn = nest.quaternion.clone().multiply(r);
+    const start = local.clone().add(v.copy(mid).multiplyScalar(SMALL).applyQuaternion(r))
+      .applyMatrix4(nest.matrixWorld);
+    const end = new Quaternion().setFromAxisAngle(up, a.turn ?? a.from.turn ?? a.item.turn ?? 0);
+    const finish = mid.clone().applyQuaternion(end).add(v.set(a.from.x, a.from.y, a.from.z));
+    const wide = max(size.x, size.z) / 2;
+    const grip = state.reach > .23 ? state.hand.clone().sub(start) : V().setY(size.y * small * .37);
+    state.out = {
+      act: name, m, mid, size, turn, start, finish, end, wide, grip, half: size.y * .5,
+      both: wide > .05, touch: {}, close: 0,
+      pose: { p: V(), q: new Quaternion(), s: small }, caught: state.reach,
+    };
+  }
+
+  // Aim at the moving hull. One hand can cup a small piece from above.
+  // A broad one is cradled on its flanks. Changing scale or orientation
+  // should move the bearing points along with the food.
+  function bear(out, o, side) {
+    const { size, pose } = o;
+    out.copy(right).multiplyScalar(side * (o.both ? .92 : .29))
+      .setY(o.both ? .47 : 1).addScaledVector(ahead, o.both ? -.17 : -.08).normalize();
+    v.copy(out).applyQuaternion(q.copy(pose.q).invert());
+    const span = hypot(v.x / max(.001, size.x), v.y / max(.001, size.y), v.z / max(.001, size.z));
+    out.multiplyScalar(.5 * pose.s / span);
+  }
+
+  function put() {
+    if (!state.out?.show) return;
+    const { m, pose } = state.out;
+    m.position.copy(pose.p);
+    m.quaternion.copy(pose.q);
+    m.scale.setScalar(pose.s);
+    m.visible = true;
+  }
+
+  function lift(a) {
+    const o = state.out, { pose, half, wide } = o;
+    const t = a.t, leave = ease(t, .335, .847), clear = ease(t, .17, .54);
+    const lower = ease(t, .545, .86), scale = small + (1 - small) * ease(t, .41, .803);
+    const height = max(o.start.y, state.at.y + RIM - frame.drop + .009 + half * scale);
+    // Clear the lip before returning to full scale. Move on the outside of
+    // the rim so a loaf doesn't grow straight through his eyes on the way out.
+    point.lerpVectors(o.start, o.finish, leave);
+    point.y = o.start.y + (height - o.start.y) * clear;
+    point.y += (o.finish.y - point.y) * lower;
+    point.addScaledVector(ahead, (.011 + wide * .23) * sin(PI * leave));
+    pose.q.copy(o.turn).slerp(o.end, ease(t, .28, .784));
+    pose.p.copy(point).sub(v.copy(o.mid).multiplyScalar(scale).applyQuaternion(pose.q));
+    pose.s = scale;
+    o.show = t < .86;
+    if (o.show) {
+      put();
+      state.near.push(o.m);
+      press(o.touch, point, o.size, pose.q, pose.s);
+    }
+    // The pads leave the roll first. A large piece comes up on both palms.
+    // As it passes out of arm's reach it drops the last distance to the rule
+    // position. No rule point or effect is advanced to that earlier release.
+    const carry = 1 - ease(t, .51, .782);
+    o.close = ease(t, .12, .237) * (1 - ease(t, .494, .68));
+    state.reach = (o.caught + (1 - o.caught) * ease(t, 0, .174)) * carry;
+    state.both = o.both ? ease(t, .022, .205) * carry : 0;
+    bear(state.hand, o, 1);
+    state.hand.lerp(o.grip, 1 - ease(t, 0, .187)).add(point);
+    bear(state.other, o, -1);
+    state.other.add(point);
+  }
+
+  function arrange(dt, g, now) {
+    clock = now;
+    for (const o of state.near) o.scale.setScalar(1);
+    state.near.length = contacts.length = 0;
+    const p = g.player, t = g.keep.open;
+    const a = g.mode === "play" && p.act?.kind === "out" && food.has(p.act.item.name) ? p.act : null;
+    if (!a) state.out = null;
+    state.on = begin(g);
+    nest.visible = state.on;
+    state.open = state.on ? t * t * (3 - 2 * t) : 0;
+    if (!state.on) {
+      state.pick = -1;
+      state.over = null;
+      state.lies = {};
+      state.reach = state.both = 0;
+      if (a && state.out?.act === a.item.name) lift(a);
+      return;
+    }
+    frame.place(t);
+    nest.position.copy(frame.centre);
+    nest.rotation.y = state.yaw;
+    nest.updateMatrixWorld();
+    // Do not repack the other things before the chosen one has left. The
+    // original rules retain ownership until 30% and permit an interruption.
+    const names = p.bag.filter(it => food.has(it.name)).map(it => it.name);
+    const heap = pile(names);
+    frame.filled = min(1, p.purse.filled);
+    frame.support = first ? +!!names.length : follow(frame.support, +!!names.length, dt, .125);
+    const low = names.length ? .037 : .026;
+    const goal = max(.018, low + (RIM - low - frame.drop) * frame.filled - heap.high * PACK_SCALE);
+    if (first) frame.bed = goal;
+    else if (!a || a.t > .34) frame.bed = follow(frame.bed, goal, dt, .143);
+    first = false;
+    state.bed = frame.bed / PACK_SCALE;
+    lip.position.y = (RIM - frame.drop) / PACK_SCALE;
+    base.position.y = state.bed;
+
+    if (a && state.out?.act !== a.item.name) acquire(a);
+    if (frame.spread > .1) for (const i of heap.list) {
+      const o = food.get(i.name), key = i.name;
+      v.set(i.x, state.bed + i.y, i.z);
+      let at = state.lies[key];
+      if (!at) at = state.lies[key] = { p: v.clone(), q: i.q.clone() };
+      else {
+        if (heap !== prior) {
+          at.from = at.p.clone();
+          at.turn = at.q.clone();
+          at.since = 0;
+          at.span = min(.45, max(.23, at.from.distanceTo(v) * PACK_SCALE / .128));
+        }
+        if (at.from) {
+          const s = ease(at.since / at.span);
+          at.p.lerpVectors(at.from, v, s);
+          at.q.copy(at.turn).slerp(i.q, s);
+          at.since += dt;
+          if (s >= 1) at.from = at.turn = null;
+        } else {
+          at.p.copy(v);
+          at.q.copy(i.q);
+        }
+      }
+      if (state.out?.act === key) continue;
+      o.position.copy(at.p).applyMatrix4(nest.matrixWorld);
+      o.quaternion.copy(nest.quaternion).multiply(at.q);
+      o.scale.setScalar(small);
+      o.visible = true;
+      state.near.push(o);
+      const { mid, size } = of(key);
+      point.copy(mid).multiplyScalar(small).applyQuaternion(o.quaternion).add(o.position);
+      press(at.touch ??= {}, point, size, o.quaternion, small);
+    }
+    prior = heap;
+    for (const key in state.lies) if (!names.includes(key)) delete state.lies[key];
+
+    const x = input.handX, z = -input.handY;
+    const under = t > .8 && !p.act ? heap.at(x, z) : null;
+    state.pick = under ? g.items.findIndex(i => i.name === under.name) : -1;
+    state.over = under?.name ?? null;
+    if (state.out) {
+      lift(a);
+      hover = false;
+    } else {
+      state.both = 0;
+      // A centred pointer may take the centre piece. Keep both hands on
+      // the binding until the player actually moves the pointer or clicks.
+      const reach = under && hypot(x, z) > .002;
+      if (reach) {
+        point.set(under.x, state.bed + under.y, under.z).applyMatrix4(nest.matrixWorld);
+        if (!hover && state.reach < .08) state.hand.copy(point);
+        else state.hand.lerp(point, 1 - exp(-dt / .052));
+      }
+      state.reach = follow(state.reach, reach ? 1 : 0, dt, .063);
+      hover = !!reach;
+      if (!hover && state.reach < .016) state.hand.copy(state.right);
+    }
+    frame.hold();
+  }
+  return Object.assign(state, {
+    room(p) { return !!(found = locate(p, of)); },
+    aimAt: lean, arrangeAt: arrange, lift, put,
+  });
+}
+
+// Adventures and Hearth both create one copy per actor. The active world
+// supplies its own floor, headroom and collection of non-authoritative props.
+export function travelling(input, g, food) {
+  const p = g.player;
+  let bridge, search;
+  const pack = contents(food, input, () => {
+    if (!search || bridge !== g.level.shortcut?.active) {
+      bridge = g.level.shortcut?.active;
+      search = space(g.level.boxes.filter(b => b.active));
+    }
+    const around = g.items.filter(i => !i.bagged && !i.away && !i.inHand &&
+      i.y >= p.y - .05 && i.y < p.y + .13).map(i => ({
+        x: i.x, z: i.z, r: .39 * max(i.size[0], i.size[2]),
+      }));
+    return search(p, p.yaw, .172 - .088 * g.body.low, around);
+  });
+  return Object.assign(pack, {
+    aim(camera, dt) {
+      pack.aimAt(camera, g, dt);
+      pack.open = ease(g.keep.open);
+    },
+    arrange(dt) { pack.arrangeAt(dt, g, g.night.clock); },
+  });
+}

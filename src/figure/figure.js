@@ -6,6 +6,7 @@ import model from "../../assets/figure/figure.glb.gz";
 import { hide, turnshoes } from "../character/turnshoes.js";
 import { asset } from "../render/load.js";
 import { groomCap, locks } from "../character/locks.js";
+import { lightSkin } from "../character/skin.js";
 import { portrait } from "../character/portrait.js";
 import { closeArmholes, dyeShirt, fitShoulders } from "../character/workshirt.js";
 import { BOXES } from "../layout.js";
@@ -20,7 +21,7 @@ export async function loadFigure(hands) {
   const coat = object.getObjectByName("cloth").geometry;
   dyeShirt(coat);
   closeArmholes(coat);
-  const linen = of("shirt").material, shade = of("arms").material.onBeforeCompile; // now: later others put more on it, on mine as well
+  const linen = of("shirt").material;
   // Every piece has its own colour and its own shade in the points; the linen gives the threads.
   const cloth = new MeshStandardMaterial({ map: linen.map, normalMap: linen.normalMap, vertexColors: true, roughness: 0.96, metalness: 0, side: DoubleSide });
   cloth.normalScale.set(0.55, -0.55);
@@ -40,10 +41,7 @@ export async function loadFigure(hands) {
   // The face inherits the wrap light of the hands and gets its own bake.
   const skin = new MeshStandardMaterial({ vertexColors: true, roughness: .62, metalness: 0 });
   skin.normalScale.set(0.7, 0.7);
-  skin.onBeforeCompile = (s) => {
-    shade.call(skin, s);
-    s.fragmentShader = s.fragmentShader.replace("skinThin = texelRoughness.r;", "skinThin = .12;");
-  };
+  skin.onBeforeCompile = s => lightSkin(s);
   skin.customProgramCacheKey = () => "thief-legs";
   const hidden = [], bones = {}, round = new Sphere(), darkness = new MeshStandardMaterial({ colorWrite: false, depthWrite: false, side: DoubleSide });
   object.traverse((o) => {
@@ -92,9 +90,11 @@ export async function loadFigure(hands) {
       eye.copy(camera.position);
       const yaw = held ? Math.atan2(-camera.getWorldDirection(out).x, -out.z) : hands.yaw?.() ?? p.yaw, pitch = camera.rotation.x;
       hair.settle(dt, yaw, pitch);
-      glance(dt, yaw, pitch, p.fear ?? 0, p.act || hands.stash?.open ? 1 : 0);
+      glance(dt, yaw, pitch, p.fear ?? 0, p.act || hands.inspector?.open ? 1 : 0);
       bent += ((held ? 0 : calm * (p.climbing ? 0.4 : 1)) - bent) * (1 - Math.exp(-dt * 7));
       nod(pitch, bow, game.body.low).multiplyScalar(bent); const c = Math.cos(yaw), s = Math.sin(yaw); seen.set(eye.x + bow.z * s, eye.y + bow.y, eye.z + bow.z * c);
+      const pack = hands.inspector;
+      if (pack?.open && pack.inspection) seen.y -= pack.inspection.dip;
       pose.update(dt, { eye, seen, yaw, head: camera.quaternion, player: who, stride: game.stride, low: seat || held ? 0 : game.body.low, run: !!input.run && !game.body.roof });
       for (const n of NAMES) bones[n].position.copy(pose.at[n]), bones[n].quaternion.copy(pose.q[n]);
       hands.wear?.(pose);

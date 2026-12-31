@@ -1,12 +1,11 @@
 // The precious and the useful things: how they look, and in his nook; the sack held open before him and
 // the heap in it; the thread that hangs from an edge and the burning match. What is where say the
 // rules (stash/stash.blood), here it is only drawn. The models: models/things.py.
-import { Box3, BufferAttribute, Group, MathUtils, Quaternion, SRGBColorSpace, Vector3 } from "three";
+import { Box3, BufferAttribute, Group, MathUtils, SRGBColorSpace, Vector3 } from "three";
 import { FORM, KEPT, RAIL, THINGS, TRAY } from "../stash/list.js";
 import { BOXES, WALLS } from "./layout.js";
-import { inspection, PACK_SCALE, RIM } from "./sack-open.js";
-import { createPile, SMALL } from "./pile.js";
-import { settler } from "./settle.js";
+import { contents, travelling } from "./character/contents.js";
+import { space } from "./character/space.js";
 import { asset, loadAll } from "./render/load.js";
 import { roomMaterial, shared } from "./room/material.js";
 import { candleFlame } from "./room/fire.js";
@@ -17,7 +16,7 @@ import foodShape from "../assets/stash/food2-shape.webp";
 import color from "../assets/stash/things-color.webp";
 import shape from "../assets/stash/things-shape.webp";
 
-const FILL = [[0.004, 0.0015, 0.0004], [0.006, 0.005, 0.006]], { min, max, hypot, sin, cos, PI } = Math;
+const FILL = [[0.004, 0.0015, 0.0004], [0.006, 0.005, 0.006]], { min, max, sin, cos, PI } = Math;
 export const SHINE = { ring: 1.6, coin: 1.3, thimble: 1.6, key: 0.9, watch: 1.4, needle: 1.4, marble: 1.2, button: 0.5 };
 
 const neutral = (g) => { const n = g.attributes.position.count, c = new Float32Array(n * 4).fill(Math.SQRT1_2); g.setAttribute("color", new BufferAttribute(c, 4)); if (!g.attributes.uv1) g.setAttribute("uv1", new BufferAttribute(new Float32Array(n * 2), 2)); return g; };
@@ -64,13 +63,9 @@ export async function loadThings() {
 }
 
 const BURNS = 11, p0 = (game) => game.player.yaw; // BURNS as in stash.blood
-const slow = (from, to, dt, time) => from + (to - from) * (1 - Math.exp(-dt / time)), box = new Box3(), size = new Vector3(), q = new Quaternion(), q2 = new Quaternion(), v = new Vector3(), w = new Vector3(), UP = new Vector3(0, 1, 0);
+const slow = (from, to, dt, time) => from + (to - from) * (1 - Math.exp(-dt / time));
 export function createStash({ things, scene, food, house, hands, input }) {
   const { rail, tray, line, knot } = things.extra, lines = [], flame = candleFlame();
-  // The grid has a transform but no second bag. The real panel stays on his rig.
-  const nest = new Group(), pile = createPile(food);
-  nest.name = "nest";
-  nest.scale.setScalar(PACK_SCALE);
   // Bent over the sack his own arms get the little light that the cloth throws back.
   const back = { value: new Vector3() }, seen = new Set();
   hands.object.traverse((o) => { for (const m of [].concat(o.material ?? [])) if (!seen.has(m)) { seen.add(m); const old = m.onBeforeCompile, key = m.customProgramCacheKey(); m.onBeforeCompile = (s) => (old.call(m, s), (s.uniforms.uBack = back), (s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform vec3 uBack;").replace("#include <aomap_fragment>", "reflectedLight.indirectDiffuse = max(reflectedLight.indirectDiffuse, diffuseColor.rgb * uBack * (.55 + .45 * normal.z));\n#include <aomap_fragment>"))); m.customProgramCacheKey = () => key + "-near"; m.needsUpdate = true; } });
@@ -82,109 +77,39 @@ export function createStash({ things, scene, food, house, hands, input }) {
   rail.position.set(...RAIL); tray.position.set(...TRAY); tray.rotation.y = 0.04;
   for (const o of [rail, tray]) (o.visible = true), (o.userData.home = true);
 
-  const state = { open: 0, hand: new Vector3(), left: new Vector3(), right: new Vector3(), at: new Vector3(), yaw: 0, over: null, reach: 0, on: false, near: [], homely: [], pick: -1 }, right = new Vector3(), ahead = new Vector3();
-  const known = {}, facing = new Vector3(0, 0, -1), camp = (c) => c.position.z > 2.1 && c.position.x > 0;
+  const v = new Vector3(), w = new Vector3(), facing = new Vector3(0, 0, -1);
+  const camp = (c) => c.position.z > 2.1 && c.position.x > 0;
+  const search = space([...BOXES, ...WALLS]), trips = new WeakMap();
   let borrowed = null, now = 0;
-  function of(name, o) {
-    if (known[name]) return known[name];
-    const p = o.position.clone(), r = o.quaternion.clone(), s = o.visible; const k0 = o.scale.x; o.position.set(0, 0, 0); o.quaternion.identity(); o.scale.setScalar(1); o.updateMatrixWorld(true);
-    box.makeEmpty(); o.traverse((k) => { if (k.geometry) { k.geometry.computeBoundingBox(); box.union(new Box3().copy(k.geometry.boundingBox).applyMatrix4(k.matrixWorld)); } });
-    o.position.copy(p); o.quaternion.copy(r); o.scale.setScalar(k0); o.visible = s; box.getSize(size);
-    const c = box.getCenter(new Vector3());
-    return (known[name] = { mid: new Vector3(c.x, box.min.y, c.z), size: size.clone() });
-  }
-  // A free piece of ground before him, see settle.js. Without one he does not open it.
-  const search = settler([...BOXES, ...WALLS]); let found = null;
-  const loose = (p) => { const l = []; for (const [n, o] of food) if (o.visible && !state.near.includes(o) && o.position.y > p.y - 0.03 && o.position.y < p.y + 0.12 && Math.abs(o.position.x - p.x) < 0.6 && Math.abs(o.position.z - p.z) < 0.6 && FORM[n]) l.push({ x: o.position.x, z: o.position.z, r: Math.max(of(n, o).size.x, of(n, o).size.z) * 0.4 }); return l; };
-  const frame = state.inspection = inspection(state);
+  const state = contents(food, input, (p, of) => {
+    const loose = [];
+    for (const [name, o] of food) {
+      const q = o.position;
+      if (!o.visible || state.near.includes(o) || !FORM[name]) continue;
+      if (q.y <= p.y - .03 || q.y >= p.y + .12 || Math.abs(q.x - p.x) >= .6 || Math.abs(q.z - p.z) >= .6) continue;
+      const { size } = of(name, o);
+      loose.push({ x: q.x, z: q.z, r: max(size.x, size.z) * .4 });
+    }
+    return search(p, p.yaw, .17, loose);
+  });
   hands.stash = state;
-  const small = SMALL * PACK_SCALE;
-  function begin(game) {
-    if (!game.keep.open || game.mode !== "play") return false;
-    if (state.on) return true;
-    const p = game.player;
-    const r = found ?? search(p, p.yaw, .17, loose(p));
-    found = null;
-    if (!r) return false;
-    state.yaw = r.yaw;
-    state.roof = r.roof;
-    state.at.set(r.x, r.y, r.z);
-    right.set(cos(r.yaw), 0, -sin(r.yaw));
-    ahead.set(-sin(r.yaw), 0, -cos(r.yaw));
-    state.shown = null;
-    state.on = true;
-    return true;
-  }
-
   return Object.assign(state, {
-    things, known, own, nest,
-    // Once the rooms are there: what shines needs their picture.
-    settleIn() { for (const o of own) house.carry(o, o.name, [0, -9, 0], o === rail ? 0.4 : 0); },
-    // So much is in it now that the heap need not be made when he opens it.
-    ready(names) { pile(names); },
-    // Is there room for it where he stands? Asked before he puts it down.
-    room: (p) => !!(found = search(p, p.yaw, 0.17, loose(p))),
-    // The thing between his hands on its way out, at the share a.t of the movement.
-    lift(a) {
-      const o = state.out, m = food.get(o.act), t = a.t, u = min(1, max(0, (t - 0.14) / 0.7)), S = MathUtils.smoothstep, k = small + (1 - small) * S(u, 0.15, 0.9), over = state.at.y + RIM + 0.014 + o.half, go = S(u, 0.25, 0.92), up = S(u, 0, 0.5), down = S(u, 0.58, 1);
-      const c = w.set(a.from.x, a.from.y + o.half, a.from.z), y = o.c.y + (max(over, o.c.y) - o.c.y) * up; c.y = y + (c.y - y) * down; c.x = o.c.x + (c.x - o.c.x) * go; c.z = o.c.z + (c.z - o.c.z) * go; c.addScaledVector(ahead, 0.03 * sin(PI * go));
-      const r = q.copy(o.q).slerp(q2.setFromAxisAngle(UP, a.turn ?? a.from.turn ?? 0), S(u, 0.1, 0.85));
-      if (t < 0.86) { m.position.copy(c).sub(v.copy(o.mid).multiplyScalar(k).applyQuaternion(r)); m.quaternion.copy(r); m.scale.setScalar(k); m.visible = true; state.near.push(m); o.last = { p: m.position.clone(), q: r.clone(), s: k }; } else o.last = null;
-      // The right hand on top of it, the left at its side if it is a big one.
-      state.reach = t < 0.86 ? max(state.reach, S(t, 0, 0.12)) : 1 - S(t, 0.86, 1); state.both = o.both ? S(u, 0, 0.2) * (1 - S(t, 0.84, 0.98)) : 0;
-      state.hand.copy(o.grip).lerp(v.copy(right).multiplyScalar(o.wide * 0.45).setY(o.half * 0.75), S(u, 0.1, 0.6)).add(c); state.other = (state.other ?? new Vector3()).copy(c).addScaledVector(right, -o.wide * 0.8 * k).addScaledVector(ahead, -o.wide * 0.3 * k).setY(c.y + o.half * 0.3);
+    things, own, homely: [],
+    // Optional travelling inspectors. Index by the actual journey, not by
+    // a global player, so the companion keeps a separate rig and camera.
+    travelling(root, controls, g, props) {
+      const pack = travelling(controls, g, props);
+      trips.set(g, pack);
+      root.add(pack.nest);
+      return pack;
     },
-    // The same place once more, after the hands have had their say.
-    put() { const l = state.out?.last, m = l && food.get(state.out.act); if (m) m.position.copy(l.p), m.quaternion.copy(l.q), m.scale.setScalar(l.s), (m.visible = true); },
-    // Before everything is lit. True while the sack lies open before him.
+    forGame(g) { return trips.get(g) ?? state; },
+    settleIn() { for (const o of own) house.carry(o, o.name, [0, -9, 0], o === rail ? .4 : 0); },
     update(dt, game, clock) {
-      now = clock; facing.set(-sin(p0(game)), 0, -cos(p0(game)));
-      const k = game.keep, p = game.player, name = (i) => game.items[i]?.name;
-      state.on = begin(game);
-      const t = state.on ? k.open : 0;
-      state.open = MathUtils.smoothstep(t, 0, 1);
-      for (const o of state.near) o.scale.setScalar(1);
-      state.near.length = 0;
-      nest.visible = state.on;
-      if (state.on) {
-        frame.place(t);
-        nest.position.copy(frame.centre);
-        nest.rotation.y = state.yaw;
-        nest.updateMatrixWorld();
-        const names = p.bag.filter((i) => p.act?.item !== i && food.get(i.name)).map((i) => i.name), heap = pile(names);
-        // Full is up to the edge. The bottom comes up as far as that needs.
-        const goal = max(.021, .026 + (RIM - .026 - frame.drop) * min(1, p.purse.filled) - heap.high * PACK_SCALE);
-        frame.bed = state.shown == null ? goal : slow(frame.bed, goal, dt, .12);
-        state.shown = names.length;
-        state.bed = frame.bed / PACK_SCALE;
-        if (frame.spread > .1) for (const i of heap.list) {
-          const o = food.get(i.name), was = (state.lies ??= {})[i.name], to = v.set(i.x, state.bed + i.y, i.z);
-          // One is gone from below them: the others sink, they do not jump.
-          const at = was && was.on ? was : (state.lies[i.name] = { p: to.clone(), q: i.q.clone(), on: true }); if (was) { const e = 1 - Math.exp(-dt / 0.09); at.p.lerp(to, e); at.q.slerp(i.q, e); }
-          o.position.copy(at.p).applyMatrix4(nest.matrixWorld); o.quaternion.copy(nest.quaternion).multiply(at.q); o.scale.setScalar(small); o.visible = true; state.near.push(o);
-        }
-        for (const n in state.lies) if (!names.includes(n)) delete state.lies[n];
-        // What comes out: up over the edge, round before him and down beside the sack.
-        const a = p.act?.kind === "out" && food.has(p.act.item.name) ? p.act : null;
-        if (a && state.out?.act !== a.item.name) {
-          delete known[a.item.name]; const l = state.gone?.[a.item.name] ?? { p: new Vector3(0, state.bed + 0.03, 0), q: new Quaternion() }, k = of(a.item.name, food.get(a.item.name)), mid = k.mid.clone().setY(k.mid.y + k.size.y / 2), c = l.p.clone().add(v.copy(mid).multiplyScalar(SMALL).applyQuaternion(l.q)).applyMatrix4(nest.matrixWorld);
-          state.out = { act: a.item.name, mid, c, q: nest.quaternion.clone().multiply(l.q), grip: state.reach > 0.3 ? state.hand.clone().sub(c) : new Vector3(0, k.size.y * small * 0.4, 0), half: k.size.y / 2, wide: max(k.size.x, k.size.z) / 2, both: max(k.size.x, k.size.z) > 0.1 };
-        } else if (!a) state.out = null;
-        state.gone = { ...state.lies };
-        // What lies under his hand, and that is what he reaches for.
-        const x = input.handX, z = input.handY, under = t > 0.8 && !p.act ? heap.at(x, -z) : null; state.pick = under ? game.items.findIndex((i) => i.name === under.name) : -1; state.over = under?.name ?? null;
-        // Keep both hands on the edge until he moves the pointer or takes
-        // the centre item. Selection still follows the same packing grid.
-        const reach = under && hypot(x, z) > .002;
-        state.reach = slow(state.reach, reach ? 1 : 0, dt, .07);
-        if (reach) {
-          w.set(under.x, state.bed + under.y, under.z).applyMatrix4(nest.matrixWorld);
-          state.hand.lerp(w, state.reach < .1 ? 1 : 1 - Math.exp(-dt / .05));
-        }
-        if (state.out) this.lift(a); else state.both = 0;
-        frame.hold();
-        if (!under && !state.out && state.reach < 0.02) state.hand.copy(state.right);
-      } else (state.lies = {}), (state.pick = -1), (state.over = null), (state.reach = 0);
+      now = clock;
+      facing.set(-sin(p0(game)), 0, -cos(p0(game)));
+      state.arrangeAt(dt, game, clock);
+      const k = game.keep;
       // The thread at its edge.
       const long = k.line.y - k.foot, down = k.lineOn && long > 0;
       knot.visible = down;
@@ -223,10 +148,7 @@ export function createStash({ things, scene, food, house, hands, input }) {
       const no = game?.player.purse.refused >= 0; if (no && !state.no) state.shake = 0.9; state.no = no; state.shake = max(0, (state.shake ?? 0) - dt);
       if (state.shake > 0) camera.rotateY(0.055 * sin((0.9 - state.shake) * 15) * Math.sin(PI * min(1, state.shake / 0.9)));
       // look() runs before place(). Sample the rule on this very frame.
-      if (begin(game)) {
-        frame.place(game.keep.open);
-        frame.lean(camera, now + dt, game.keep.open);
-      }
+      state.aimAt(camera, game, dt);
     },
     light(dt) {
       for (const o of own) if (o.visible) house.follow(o, o.position.x, o.position.y + 0.02, o.position.z, 0.05), house.shade(o, dt);

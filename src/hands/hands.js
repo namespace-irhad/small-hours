@@ -11,7 +11,7 @@ import { REST } from "./rest.js";
 import { materials } from "./look.js";
 import { makeSack } from "../sack.js";
 import { turnCuffs } from "../character/workshirt.js";
-import { graspRim } from "../character/rim.js";
+import { graspRim, reachAcross } from "../character/rim.js";
 import { slowly, grip, shapeOf } from "./grip.js";
 import { ARMS, carried, full, gentle, sides, string } from "../holds.js";
 import { WAYS, drawn, endFirst, foodAt as moved, hugs, kindOf, makeStow, onTop, opened, pack, reach, sackFor, stowAt, tight, under } from "../packing.js";
@@ -506,7 +506,8 @@ export async function loadHands() {
       bodyYaw.t = act.t; bodyYaw.s.x += turned(bodyYaw.from - p.yaw - bodyYaw.s.x) * (1 - exp(-dt * 30)); bodyYaw.s.v = 0;
     } else (bodyYaw.from = null), (bodyYaw.s.x = turned(bodyYaw.s.x)), bodyYaw.s.go(0, 0.06, dt);
     bodyYaw.off = bodyYaw.s.x;
-    const pack = api.stash, packs = !!pack?.open;
+    const pack = api.inspector = api.stash?.forGame?.(game) ?? api.stash;
+    const packs = !!pack?.open;
     const yaw = p.yaw + bodyYaw.off + (packs ? turned(pack.yaw - p.yaw) * pack.open : 0);
     pace += p.speed * dt * 37; fear.go(p.fear, 0.5, dt); load.go(p.load, 0.4, dt);
     eye.copy(camera.position); bodyTurn.setFromAxisAngle(UP, yaw);
@@ -615,7 +616,8 @@ export async function loadHands() {
       l.t += dt; const e = 1 - ease(0, 0.18, l.t); if (e <= 0) { delete freed[it.name]; continue; }
       o.position.addScaledVector(l.p, e); o.quaternion.premultiply(h.identity().slerp(l.q, e));
     }
-    for (const it of game.items) if (!it.inHand && !(it.bagged && kind)) { const o = food.get(it.name); if (o && o.scale.x !== 1) o.scale.setScalar(min(1, o.scale.x + dt * 2)); }
+    // Packed items stay at the scale of their grid, including idle inspection.
+    for (const it of game.items) if (!it.inHand && !(it.bagged && (kind || packs))) { const o = food.get(it.name); if (o && o.scale.x !== 1) o.scale.setScalar(min(1, o.scale.x + dt * 2)); }
     // The end of the bone comes up with his hand.
     const ham = p.carrying?.dragging ? p.carrying : kind === "seize" ? act.item : null;
     hamRise.go(p.carrying?.dragging ? 0.2 + 0.045 * sin(2 * pace) * clamp(p.speed / 0.08) : 0, 0.22, dt);
@@ -664,15 +666,12 @@ export async function loadHands() {
     else if (key.startsWith("climb")) out = climb(plan, clamp(p.climbing.t));
     else if (game.mode === "caught") { key = "caught"; out = {}; for (const hand of both) { const k = hand.k, w = 0.4 * sin(time * 9 + k); out[hand.s] = pose(cm(k * (2.6 + 0.3 * w), -4.9 + 0.5 * w, -3.9), V(-k * 0.3, -0.12, -1), V(-k * 0.2, -1, 0.1), hand, w > 0 ? FINGERS.flat : FINGERS.flat); } }
     // Both fists hold the mouth open, left and right. For what lies under the mouse the right one lets go and reaches down.
-    if (packs && (!act || kind === "out")) {
+    if ((packs || pack?.out) && (!act || kind === "out")) {
       if (kind === "out") pack.put(), delete freed[act.item.name];
-      const grip = { pose, V, toBody, fingers: FINGERS, between, rest: (hand) => restPose(hand, p) };
-      const l = graspRim(pack, bag, left, grip), r = graspRim(pack, bag, right, grip);
-      const g = ease(0, 1, clamp(pack.reach));
-      const d = pose(V(), V(-0.12, -0.62, -0.78), V(-0.05, -0.8, 0.6), right, FINGERS.near), s = shaped(d, FINGERS.hook, 0.4 * g); s.p.copy(toBody(pack.hand.clone())).add(V(0.003, 0.012, 0.010)).sub(right.palm.clone().applyQuaternion(s.q));
-      // A big one he takes with both.
-      const both = ease(0, 1, clamp(pack.both ?? 0)); let m = l; if (both > 0.001) { m = shaped(pose(V(), V(0.3, -0.5, -0.8), V(0.75, -0.6, 0.2), left, FINGERS.near), FINGERS.hook, 0.25); m.p.copy(toBody(pack.other.clone())).sub(left.palm.clone().applyQuaternion(m.q)); m = between(copy(l), m, both); }
-      out = { R: g > 0.001 ? between(copy(r), s, g) : r, L: m }; key = "pack";
+      const grip = { pose, V, toBody, fingers: FINGERS, between, shaped, tuck, rest: (hand) => restPose(hand, p) };
+      const take = hand => reachAcross(pack, hand, graspRim(pack, bag, hand, grip), grip);
+      out = { R: take(right), L: take(left) };
+      key = "pack";
     } else if (pack?.raised && !act && !p.climbing && !p.carrying) {
       // The match is as long as his forearm: he holds it like a torch.
       const up = pack.raised, axis = V(-0.16, 1, -0.24 + 0.02 * sin(clock * 1.7)).normalize(), r = pose(V(), V(-0.3, 0.12, -1), V(-0.95, 0.05, 0.28), right, FINGERS.fist), at = V(0.04, -0.07 - 0.05 * (1 - up), -0.115).add(V(0.0015 * sin(clock * 1.3), 0.0012 * sin(clock * 2.1), 0));

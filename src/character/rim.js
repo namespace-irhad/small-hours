@@ -6,13 +6,14 @@ import { GRIPS, U, ease } from "./pattern.js";
 const { abs, max, min, sin, PI } = Math;
 const ALONG = 4.177, DOWN = .651, PITCH = 2.25, ROLL = 1.72;
 const FOLD = [.85, .86, .86, .86, .86];
+const pad = (x, y) => Math.exp(-(x * x + y * y));
 
 // The doubled fabric runs along the flexion crease, between the fingertips
 // and the opposing thumb. Compute the small eased patch once in palm space.
 // Its centre is on the cut. Transform it to the moving edge, never the eye.
 function contact(k, side) {
-  const f = new Vector3(-k * .685, -.36, -.63).normalize();
-  const d = new Vector3(k * .28, -.93, .22);
+  const f = new Vector3(-k * .334, -.262, -.905).normalize();
+  const d = new Vector3(k * .193, -.958, .21);
   d.addScaledVector(f, -d.dot(f)).normalize();
   const across = new Vector3().crossVectors(f, d).multiplyScalar(k);
   const patch = [], v = new Vector3();
@@ -22,8 +23,15 @@ function contact(k, side) {
     const blend = 1 - ease(abs(i), 3, 10);
     for (let row = 0; row < 11; row++) {
       const drop = row * 2.38;
+      // Relief where the thumb and index bear on opposite sides. Leave
+      // the upper roll round. These offsets are fractions of a mm in the
+      // clasp frame, measured against the skinned pads on both hands.
+      const pressure = .236 * pad((s - 2.2) / 2.1, (drop - 9.3) / 3.3)
+        - .295 * pad((s - 5.4) / 2.2, (drop - 6.1) / 3.2)
+        + .31 * pad((s + 1.5) / 2.1, (drop - 6.4) / 3.5)
+        - .113 * pad((s + 4.4) / 1.52, (drop - 3.9) / 2.1);
       v.copy(across).multiplyScalar(s)
-        .addScaledVector(f, forward + drop * (.017 * clamp - .085))
+        .addScaledVector(f, forward + drop * (.017 * clamp - .085) + pressure)
         .addScaledVector(d, .068 * s + drop)
         .multiplyScalar(.001);
       patch.push({ offset: 3 * (row * U + i * k), point: v.clone(), weight: blend * (1 - ease(row, 4, 11)) });
@@ -64,4 +72,33 @@ export function graspRim(pack, bag, hand, { pose, V, toBody, fingers, between, r
   const transit = between(rest(hand), bearing, touch, ease(touch, .61, 1));
   transit.p.y += .012 * sin(PI * touch);
   return transit;
+}
+
+// A pointer target is a spot on the food, not an unbounded wrist target.
+// Unhook the four fingers, pass over the binding and close on the piece.
+// Only the attachment is authored here. The existing arm transport owns
+// the shoulder, pole, wrist limits, blend on interruption and distal lag.
+export function reachAcross(pack, hand, rim, { pose, V, toBody, fingers, between, shaped, tuck }) {
+  const k = hand.k, u = k > 0 ? pack.reach : pack.both || 0;
+  if (u < .0004) return rim;
+  const broad = pack.out?.both ? 1 : 0;
+  const close = pack.out?.close || 0;
+  const forward = V(-k * (.15 + .11 * broad), -.69 + .25 * broad, -.79);
+  const inwards = V(-k * (.21 + .61 * broad), -.82 + .43 * broad, .58 - .39 * broad);
+  const flat = pose(V(), forward, inwards, hand, fingers.near);
+  const aim = shaped(flat, fingers.hook, .19 + (.54 - .22 * broad) * close);
+  const place = k > 0 ? pack.hand : pack.other;
+  const out = inwards.normalize().multiplyScalar(-(.0087 - .0061 * close));
+  aim.p.copy(toBody(place.clone())).add(out)
+    .addScaledVector(forward, -.0061 + .0034 * close)
+    .sub(hand.palm.clone().applyQuaternion(aim.q));
+  const t = ease(u, .05, .95);
+  const arc = between(rim, aim, t, ease(u, 0, .54));
+  arc.p.y += (.014 + .37 * max(0, rim.p.y - aim.p.y)) * sin(PI * u);
+  // A long reach must leave a little bend in the elbow. If the object
+  // moves beyond him he lets it go, rather than dragging his sleeve off.
+  const joint = V(k * .0235, -.039, .009).add(tuck);
+  const space = max(.95 * (hand.l1 + hand.l2) + .0072, rim.p.distanceTo(joint));
+  arc.p.sub(joint).clampLength(0, space).add(joint);
+  return arc;
 }

@@ -14,3 +14,15 @@ Character starts from `d12b0b2`. The original House stays playable with this bra
 On the original page `look` calls `stash.lean` **before** `place` calls `stash.update`. Hands and then figure run after that. Read the current rules clock once per pose and avoid writing player yaw. Retain `stash.room`, `ready`, `pick`, `put` and the existing pointer space. A rim target is a point on visible cloth. Measure the skinned fingers as well as their targets.
 
 The [log](LOG.md) records exact checkpoints and combined builds.
+
+## Shared travel adapter
+
+At Adventures `36baaf7` and Hearth `614fe46`, add one optional early return at the start of `travellingBag` in the Adventure-owned `src/adventures/view/bag.js`.
+
+```js
+if (state.stash.travelling) return state.stash.travelling(root, state.input, g, food);
+```
+
+This leaves Adventures' original implementation available in its own checkout. The function on this branch uses the existing Active boxes and `g.keep.open`. It returns `room`, `aim`, `arrange`, `put`, `open`, `pick`, `over`, `reach`, `hand`, `left`, `right`, `other` and `both`. The house, a journey, and the other player's journey each get an independent pile. No actor reads the viewer's pointer. The game object keys a weak map local to the inspector on that person's hands. The visitor passes its own input, camera and copied models. No new network messages or identifiers are needed.
+
+The original `nest` is a transform for the logical coordinates. Its two children are reference frames at the opening and the bed. No visible mesh is duplicated. The visitor may keep using `sack.lies[item.name].p` in the original grid. On a new journey, call `travelling` again. The older extra mouth decode in Hearth's visitor is redundant with this track. It is harmless and still needed by Hearth alone.

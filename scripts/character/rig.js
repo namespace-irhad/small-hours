@@ -7,16 +7,17 @@ import { loadFigure } from "../../src/figure/figure.js";
 import { createBody } from "../../src/body.js";
 import { createStash, loadThings } from "../../src/stash.js";
 import { loadGoods } from "../../src/goods.js";
+import { kitchen } from "./kitchen.js";
 import { THIEF } from "../../src/layout.js";
 
 export async function rig(seed = 137) {
-  const [hands, things, goods] = await Promise.all([loadHands(), loadThings(), loadGoods()]);
+  const [hands, things, goods, meals] = await Promise.all([loadHands(), loadThings(), loadGoods(), kitchen()]);
   const figure = await loadFigure(hands), body = createBody();
   const scene = new Scene(), game = createGame(seed), player = game.player;
   const camera = new PerspectiveCamera(68, 16 / 9, .006, 14);
   camera.rotation.order = "YXZ";
   const input = { yaw: .1, pitch: -.02, x: 0, z: 0, handX: 0, handY: 0, look: false };
-  const food = new Map([...goods, ...things]);
+  const food = new Map([...meals, ...goods, ...things]);
   things.dress(food);
   const props = new Group();
   for (const model of food.values()) model.visible = false;
@@ -44,12 +45,13 @@ export async function rig(seed = 137) {
     for (const item of game.items) {
       const m = food.get(item.name);
       if (!m) continue;
-      m.visible = item.inHand;
+      m.visible = item.inHand || (!item.bagged && !item.home && m.position.distanceTo(camera.position) < .35);
       if (!item.inHand && !item.bagged) {
         m.position.set(item.x, item.y, item.z);
         m.rotation.set(0, item.turn, 0);
       }
     }
+    goods.update(dt, game, time);
     stash.update(dt, game, time);
     hands.update(dt, camera, game, time, food);
     figure.update(dt, camera, game, input, 1 - stash.open);
