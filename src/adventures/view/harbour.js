@@ -187,6 +187,6 @@ export function harbour(k, parent, g) {
   beacon(k, far);
   aground(k, far);
   oldPier(k, far, roll);
-  k.batch(far);
+  k.batch(far, k.fixed.keep);
   for (const mesh of far.children) mesh.castShadow = mesh.receiveShadow = false;
 }

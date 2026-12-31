@@ -61,6 +61,8 @@ The ten-minute night runs on simulation time. Only a successful return banks foo
 
 Browser checks need Playwright for Node and Chromium. Neither is a game dependency. Expose an existing Playwright via `NODE_PATH`, if necessary. Set `CHROMIUM` to an executable path to use an installed browser, `WIDTH` and `HEIGHT` for viewport size and `SWIFTSHADER=1` for a software WebGL check on a trusted local build. The test opens only a loopback server. Outside the plain `live` launch the checks use the game's existing `?test&manual` clock, advancing `live` between selected `step` pictures. They sample gameplay without teleporting or granting items. `CAPTURE_DIR` writes optional JPEG samples outside the source tree. Software render times do not predict GPU frame rate.
 
+Set `COUNT_DRAWS=1` on a manual check to record submitted calls and triangles by pass on the same named frames. `COUNT_DRAWS=detail` also lists the largest meshes. Each pair in `passes` gives calls then triangles. `submit` times the step through command submission. `drained` includes reading back one pixel to finish the queue. Both are milliseconds. The latter deliberately stalls rendering. Use `live` with the counters off to measure input.
+
 See [the interface](CONTRACT.md) for the optional isolated Hearth integration test and the difference between a tentative pickup and a receipt.
 
 ## With Hearth

@@ -147,7 +147,7 @@ export function works(k, scenery, root, g) {
   const far = k.group(root);
   furnaces(k, far, random(g.seed ^ 8350));
   const line = pressLine(k, far, root, time);
-  k.batch(far);
+  k.batch(far, k.fixed.keep);
   for (const mesh of far.children) mesh.castShadow = mesh.receiveShadow = false;
   const wheel = carousel(k, k.group(root, .25, 2.36, -4.29), time,
     g.progression.clues.includes("tide_ring"));

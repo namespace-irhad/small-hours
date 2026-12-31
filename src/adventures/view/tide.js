@@ -278,6 +278,7 @@ export function tide(k, root, g) {
   }));
   const sheet = k.mesh(root, new T.PlaneGeometry(37, 9.5), material, 0, 4, -9.45, false);
   sheet.rotation.y = .065;
+  sheet.renderOrder = 8;
   return (height) => {
     const age = (g.tick - g.changedAt) / RATE, lifted = g.level.drum.open;
     const rise = lifted ? 1 : g.changed ? smooth(.113, 3.22, age) : 0;

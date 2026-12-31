@@ -13,6 +13,7 @@ export function night(k, scene, g) {
       void main(){
         v = position;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.);
+        gl_Position.z = gl_Position.w;
       }`,
     fragmentShader: `varying vec3 v;
       uniform sampler2D pits;
@@ -50,7 +51,9 @@ export function night(k, scene, g) {
       }`,
   }));
   const dome = k.mesh(scene, new T.SphereGeometry(30, 50, 25), sky, 0, 0, 0, false);
-  dome.renderOrder = -50;
+  // Once the opaque objects and the water wall have written depth, only
+  // holes between them need stars or a moon. Dust still draws over both.
+  dome.renderOrder = 10;
   return (camera) => {
     dome.position.copy(camera.position);
     time.value = g.night.clock;

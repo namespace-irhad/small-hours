@@ -279,6 +279,7 @@ export function makeFloor(kit, root, g) {
   };
   const ground = kit.mesh(root, new T.PlaneGeometry(bounds.x * 2.04, bounds.z * 2.04).rotateX(-Math.PI / 2), m);
   ground.castShadow = false;
+  ground.renderOrder = 4;
   return () => {
     at.value = g.night.clock;
     if (sea) {

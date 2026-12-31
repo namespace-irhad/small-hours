@@ -1,6 +1,7 @@
 import * as T from "three";
 import { THIEF, clamp, smooth } from "../measure.js";
 import { workshop } from "./craft.js";
+import { shade, shadeLayer, sunlight } from "./scenery.js";
 import { night, motes } from "./night.js";
 import { makeFloor } from "./floor.js";
 import { fixtures } from "./fixtures.js";
@@ -16,22 +17,14 @@ function lights(k, scene, g) {
   const { sea } = k;
   const sky = new T.HemisphereLight(sea ? 0x75a3db : 0xb3d3ff, sea ? 0x2a4964 : 0x5c3b49);
   const key = new T.DirectionalLight(sea ? 0xbde5ff : 0xffdda3);
-  key.position.set(sea ? -3.15 : .677, sea ? 3.75 : 3.38, sea ? -3.45 : -3.56);
-  key.castShadow = true;
-  key.shadow.mapSize.set(1536, 1536);
-  Object.assign(key.shadow.camera, { near: .15, far: 13, left: -4.2, right: 4.2, top: 4.2, bottom: -4.2 });
-  key.shadow.camera.layers.enableAll();
-  key.shadow.camera.updateProjectionMatrix();
-  key.shadow.normalBias = .0032;
-  key.shadow.bias = -.00037;
-  key.shadow.radius = 2;
+  sunlight(key, sea);
   const light = new T.PointLight(sea ? 0xff9b42 : 0xffbc56, .37, 1.78);
   const warm = new T.PointLight(0xffae5e, .01, .52);
   const flame = new T.PointLight(sea ? 0x64dcfd : 0xff812d, .028, .53);
   scene.add(key, key.target, sky, light, warm, flame);
   light.position.set(-.139, .206, 2.34);
   k.own(key.shadow);
-  return (eye) => {
+  function update(eye) {
     const t = g.night.clock, day = g.night.day;
     const changed = g.level.cooled ? 1 : g.changed ? smooth(.07, 2, (g.tick - g.changedAt) / 120) : 0;
     const shutter = !sea && g.open("iris");
@@ -46,7 +39,8 @@ function lights(k, scene, g) {
     flame.position.set(pos.x, pos.y + .084, pos.z);
     flame.intensity = p.active ? (sea ? .029 : .024) : p.warning ? .017 : 0;
     if (p.strike) flame.intensity = .075;
-  };
+  }
+  return { update, direction: key.position };
 }
 
 // Reuse the exact house camera, hands, pose and breath systems. While away
@@ -68,7 +62,8 @@ export function makeView(state, run) {
   const devices = fixtures(kit, setting, scene, g);
   const place = (sea ? shore : works)(kit, setting, scene, g);
   const remember = memorySetting(kit, setting, scene, g);
-  kit.batch(setting);
+  kit.batch(setting, kit.fixed.keep);
+  shade(kit, setting, illumination.direction);
   const signs = danger(kit, scene, g);
   const air = motes(kit, scene, g);
   const load = cargo(kit, scene, g, room);
@@ -76,6 +71,7 @@ export function makeView(state, run) {
   const film = glass(renderer, scene, camera, g, kit.map);
   scene.add(hands.object, title.near);
   camera.layers.enableAll();
+  camera.layers.disable(shadeLayer);
   camera.near = .004;
   camera.far = 36;
   camera.updateProjectionMatrix();
@@ -138,7 +134,7 @@ export function makeView(state, run) {
     }
     load.light();
     title.after();
-    illumination(camera);
+    illumination.update(camera);
     sky(camera);
     air(renderer.domElement.height);
     floor();
@@ -146,6 +142,7 @@ export function makeView(state, run) {
     place(dt, renderer.domElement.height);
     remember();
     signs(camera);
+    kit.fixed.prepare(camera);
     film.draw(dt, title);
   }
   function dispose() {

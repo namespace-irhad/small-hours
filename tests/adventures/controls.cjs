@@ -27,7 +27,8 @@ function controls(page, output, report = console.log) {
     }
   }, seconds);
   async function frame(name, dt = 1 / 60) {
-    const { stats, url } = await read(({ dt, keep }) => {
+    const profile = name && process.env.COUNT_DRAWS;
+    const { stats, url } = await read(profile ? require("./profile.cjs").frameCost : ({ dt, keep }) => {
       const r = thief.renderer;
       thief.step(dt);
       const { calls, triangles, frame } = r.info.render;
@@ -35,9 +36,9 @@ function controls(page, output, report = console.log) {
         stats: { frame, calls, triangles, ...r.info.memory },
         url: keep && r.domElement.toDataURL("image/jpeg", 0.92),
       };
-    }, { dt, keep: !!(output && name) });
+    }, { dt, keep: !!(output && name), detail: profile === "detail" });
     if (url) fs.writeFileSync(path.join(output, name + ".jpg"), Buffer.from(url.split(",")[1], "base64"));
-    if (name) report(name, stats);
+    if (name) report(name, profile ? JSON.stringify(stats) : stats);
     return stats;
   }
   async function locked() {

@@ -4,6 +4,7 @@
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { mix, random } from "../measure.js";
+import { visibility } from "./scenery.js";
 
 const up = new T.Vector3(0, 1, 0);
 
@@ -196,7 +197,7 @@ export function workshop(sea) {
     const curve = new T.CatmullRomCurve3(path.map((p) => new T.Vector3(...p)), closed);
     return mesh(o, new T.TubeGeometry(curve, steps, radius, sides, closed), m);
   }
-  function batch(root) {
+  function batch(root, keep) {
     root.updateWorldMatrix(true, true);
     const by = new Map(), back = root.matrixWorld.clone().invert(), temp = new T.Matrix4();
     root.traverse((o) => {
@@ -211,8 +212,9 @@ export function workshop(sea) {
     root.clear();
     for (const [m, list] of by) {
       const g = list.length > 1 ? mergeGeometries(list) : list[0];
+      const o = mesh(root, g, m, 0, 0, 0, !m.isMeshBasicMaterial);
+      if (keep) keep(o, list);
       if (list.length > 1) for (const geom of list) { geom.dispose(); pieces.delete(geom); }
-      mesh(root, g, m, 0, 0, 0, !m.isMeshBasicMaterial);
     }
     return root;
   }
@@ -220,5 +222,6 @@ export function workshop(sea) {
     for (const o of pieces) o.dispose();
     pieces.clear();
   }
-  return { sea, mat, map, furnace, own, metal, bare, paper, group, mesh, box, peg, ring, orb, rod, turn, cord, batch, dispose };
+  return { sea, mat, map, furnace, fixed: visibility(), own, metal, bare, paper, group, mesh,
+    box, peg, ring, orb, rod, turn, cord, batch, dispose };
 }
