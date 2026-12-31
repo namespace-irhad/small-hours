@@ -34,6 +34,14 @@ Use **I** to inspect your lining. During a heist the clock keeps running. Tab st
 * Choose two fittings by the bed. Felt wraps soften ordinary footfalls at a cost to running grip. A false bottom protects a single small find if caught. A climbing spool rigs a line at the kitchen table. Fittings stay yours.
 * Press Escape to return the pointer to the game. Each grid has a keyboard stop. Use Tab to choose a grid, arrow keys to find a piece or a place, then Enter to select it. **X** sends the selected stack to the other grid. **M** moves or swaps it at the focused stitch.
 
+### A plan pinned up beside the chalk
+
+Turn to the left edge of the tally board and press **E** at the pins. Or open **I → History** and choose a particular House trip. Follow the blue chalk for a quiet way through the wall. After a night the red thread shows your own route back to the wick, even if you were caught. Click on a find to go to the moment you picked it up. **Retrace** plays your steps. Drag the time slider to go back.
+
+Click the sheet to hold up the lens. Move it with the pointer or arrow keys. Selecting another mark brings the lens with it. Each copy of the map shows its owner's steps only. Entries from before the plan was added have no thread.
+
+![Following the red thread to the bent key after a real trip to the Kitchen](preview/house-thread.jpg)
+
 ### The paper ferry
 
 Pin a find you want to keep. Look left of the route desk, just above the cracked mug of oats. **E** winds the little theatre. Each kind of pinned find restores one note. Unpinning gives you the piece back for a fitting or a sale. Winding spends nothing. The second thief can look at it and press E during the tune to send a boat the other way. After both settings are filled in the burrow, the ferry has an answer even when you play alone.

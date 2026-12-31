@@ -3,7 +3,8 @@ import { atHome, atWick, clatter, nearFind } from "./house-run.js";
 import { brace } from "./glass.js";
 import { notes, TINES, TUNE, PULSE } from "./ferry.js";
 
-const stations = { hatch: "Brass hatch", line: "Speaking line", drawer: "Open the drawer", bed: "Pack for the night", chart: "Read the notches" };
+const stations = { hatch: "Brass hatch", line: "Speaking line", drawer: "Open the drawer",
+  bed: "Pack for the night", chart: "Read the notches", plan: "Unfold the House plan" };
 
 export function company(model) {
   const { status, other } = model.line;

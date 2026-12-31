@@ -25,9 +25,9 @@ export function houseNight(run) {
   let candleOut = false;
   function enter(ticket) {
     const game = createGame(ticket.seed, ticket.change);
+    arrive(actors.values().next().value?.game, game);
     const actor = traveller(ticket, game);
     actor.candleOut = candleOut;
-    arrive(actors.values().next().value?.game, game);
     actors.set(actor.id, actor);
     return actor;
   }

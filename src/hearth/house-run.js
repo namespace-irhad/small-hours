@@ -5,6 +5,7 @@ import { FINDS, POCKETS, small } from "./catalog.js";
 import { stackOf } from "./grid.js";
 import { pack } from "./packing.js";
 import { patch } from "./scatter.js";
+import { BEND, FIND, LAY, SUPPER, tracing, validTrace } from "./tracing.js";
 import { reward } from "./ledger.js";
 
 export const WICK = { x: 0.6142, z: 2.5 };
@@ -72,7 +73,8 @@ export const contact = f => f.padded ? .029 : f.loud;
 export const lastWax = pieces => pieces.findLast(f => f.itemId === "wax");
 
 export function traveller(ticket, game) {
-  return { id: ticket.actorId, ticket, game, using: false, picks: [], carried: 0, meals: 0, message: "", plan: null };
+  return { id: ticket.actorId, ticket, game, using: false, picks: [], carried: 0, meals: 0,
+    trace: tracing(game), message: "", plan: null };
 }
 
 function claim(actor, find) {
@@ -231,6 +233,7 @@ export function stepThief(actor, finds, dt, input, allBack = true) {
     at.z = here.z;
     at.yaw = p.yaw;
   }
+  const supper = actor.meals;
   const waiting = equipment(actor, dt, wish);
   if (plan) handle(actor, finds, plan);
   if (find && find.owner === actor.id) {
@@ -247,6 +250,9 @@ export function stepThief(actor, finds, dt, input, allBack = true) {
       g.events.push({ type: "rattle", x: p.x, y: p.y, z: p.z, loud, weight: actor.carried / 100 });
     }
   }
+  if (find?.owner === actor.id) actor.trace.mark(FIND, find.itemId);
+  else if (plan?.op === "lay" && !plan.f.owner) actor.trace.mark(LAY, plan.f.itemId);
+  else actor.trace.mark(actor.meals > supper ? SUPPER : BEND);
   return waiting && !find;
 }
 
@@ -255,6 +261,8 @@ export function houseReceipt(actor, result, food = actor.meals) {
   const away = !game.body.hasSack && !atHome(game.body.sack);
   const protectedId = result === "caught" ? picks.find((f) => small(f.itemId))?.id : undefined;
   const extracted = result === "home" && away ? [] : picks;
-  return reward(ticket, { id: "house", seed: ticket.seed, food, result, extracted, protectedId },
+  const slip = reward(ticket, { id: "house", seed: ticket.seed, food, result, extracted, protectedId },
     (f) => f.owner === actor.id);
+  const trace = actor.trace.finish();
+  return slip && validTrace({ id: "house", trace }) ? { ...slip, trace } : slip;
 }

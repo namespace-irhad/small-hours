@@ -9,6 +9,7 @@ const swatches = {
   hatch: [["latch", 0.18, 1.47], ["lampGrip", 0.09, 1.12, 0.073]],
   line: [["lampGrip", 0.13, 1.68]],
   chart: [["sleeve", 0.32, 1.27]],
+  plan: [["rustle", 0.24, 1.07], ["sleeve", 0.17, 0.96, 0.05]],
   bed: [["grabCloth", 0.32, 0.95]],
   lining: [["rummage", 0.25, 1.2]],
   shut: [["step_cloth", 0.18, 1.26], ["knockWood", 0.14, 1.21, 0.044]],

@@ -6,6 +6,8 @@ import { paper, shore } from "./prints.js";
 import { teacup } from "./salvage.js";
 import { cabinet } from "./cabinet.js";
 import { theatre } from "./theatre.js";
+import { drawPlan } from "../plan.js";
+import { lastTrace } from "../tracing.js";
 
 function buyer(shop, coat) {
   const b = shop.sub([1.69, 0, 3.878], [0, -HALF]);
@@ -74,8 +76,43 @@ function buyer(shop, coat) {
   };
 }
 
+// Held by two glass-headed pins. The creases in the drawing follow the
+// ridges in the mesh. A visitor sees their own thread on this copy.
+function foldedPlan(board) {
+  const b = board.sub([-0.298, 0.268, 0.072], [0, 0, -0.051]);
+  b.box([0, 0, -0.029], [0.17, 0.154, 0.054], 0x795039, "bark", 0.006);
+  b.box([0, 0, -0.004], [0.191, 0.167, 0.008], 0x843c24, "plank");
+  const sheet = document.createElement("canvas");
+  const map = new T.CanvasTexture(sheet);
+  map.colorSpace = T.SRGBColorSpace;
+  map.anisotropy = 4;
+  const mesh = new T.PlaneGeometry(0.182, 0.158, 6, 5);
+  const { position, uv } = mesh.attributes;
+  for (let i = 0; i < position.count; ++i) {
+    const lift = Math.pow(1 - uv.getY(i), 4);
+    const fold = 0.003 * Math.max(0, 1 - Math.abs(Math.abs(uv.getX(i) - 0.5) * 6 - 1));
+    position.setZ(i, 0.001 + fold + lift * (0.007 + 0.003 * Math.sin(13 * uv.getX(i))));
+  }
+  mesh.computeVertexNormals();
+  const page = b.add(new T.Mesh(mesh, paper(map, 0.074)));
+  page.receiveShadow = true;
+  for (const x of [-0.08, 0.079]) {
+    b.rod([x, 0.068, 0], [x, 0.069, 0.008], 0.0012, iron, "metal");
+    b.knob([x, 0.069, 0.008], 0.0045, x < 0 ? cord : brass, "metal");
+  }
+  let previous = null;
+  return profile => {
+    const stamp = profile.settled.at(-1);
+    if (stamp === previous) return;
+    previous = stamp;
+    drawPlan(sheet, profile.voyages[lastTrace(profile)]?.trace, Infinity, 0.5);
+    map.needsUpdate = true;
+  };
+}
+
 function history(shop, coat) {
   const b = shop.sub([1.274, 0, 4.75], [0, PI]);
+  const updatePlan = foldedPlan(b);
   b.box([0, 0.062, 0.118], [0.444, 0.124, 0.205], 0x976347, "plank", 0.005);
   b.box([0, 0.132, 0.121], [0.473, 0.018, 0.211], 0xd5a879);
   b.box([0, 0.257, 0.051], [0.391, 0.226, 0.018], 0xe7bd86, "wood", 0.006);
@@ -132,6 +169,7 @@ function history(shop, coat) {
   for (let i = 0; i < 11; i++) coin(treasure, [0.004 * Math.sin(i), 0.002 * i + 0.001, 0.002 * Math.cos(i)], i);
   const hoard = b.add(treasure.assemble("stamped coins"), [-0.11, 0.142, 0.169]);
   return ({ home, profile }) => {
+    updatePlan(profile);
     for (const { id, marks, geometry, per } of tallies) {
       const count = home.wins[id] + (id === "house" ? home.earlier.nights : 0);
       marks.visible = count > 0;

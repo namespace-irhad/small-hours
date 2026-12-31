@@ -3,6 +3,7 @@ import { dimensions, empty, occupied, weight } from "../grid.js";
 import { available, quote } from "../ledger.js";
 import { clatter, contact, lastWax, packFinds } from "../house-run.js";
 import { mark } from "./marks.js";
+import { sheet } from "./unfold.js";
 
 const coins = (n) => n + (n === 1 ? " coin" : " coins");
 const pieces = (n) => n + (n === 1 ? " find" : " finds");
@@ -188,8 +189,9 @@ function gear(model, view) {
 
 function book(model, station) {
   const profile = model.profile, home = model.home, atHatch = station === "hatch";
-  const nights = profile.voyages.slice().reverse().map((entry) =>
+  const nights = profile.voyages.slice().reverse().map((entry, i) =>
     `<li><span>${ROUTES[entry.id].title}<small>${outcome[entry.result]} · ${pieces(entry.goods.length)} · ${entry.food} food</small></span>
+      ${entry.trace ? `<button data-action="trace" data-id="${profile.voyages.length - i - 1}">Thread</button>` : ""}
       <span class="cargo">${entry.goods.slice(0, 4).map(icon).join("")}</span></li>`).join("");
   const slips = profile.receipts.slice().reverse().map((r) =>
     `<li>${icon(r.itemId)}<span>${data(r.itemId).title} ×${r.quantity}<small>No. ${number(r.number)}</small></span>
@@ -203,10 +205,15 @@ function book(model, station) {
       ${atHatch ? "<p>" + profile.sales + (profile.sales === 1 ? " sale" : " sales") +
       "</p><p>Coins in hand <b>" + profile.coins + "</b></p>" : tally}<hr>
       <p>${atHatch ? "A slip for each sale. Pinned finds stay with you." :
-        "Marks on the board belong to the burrow. Your own trips are on the left."}</p></aside></div>`;
+        "Marks belong to the burrow. Your thread is yours."}</p>
+        ${atHatch ? "" : btn("trace", "Unfold the House plan")}</aside></div>`;
 }
 
 export function page(model, view, stock) {
+  if (view.panel === "plan") {
+    const entry = model.profile.voyages[view.trace];
+    return sheet(entry, outcome[entry?.result]);
+  }
   if (view.panel === "gear") return gear(model, view);
   if (view.panel === "book") return book(model, view.station);
   return piles(model, view, stock);
@@ -214,10 +221,11 @@ export function page(model, view, stock) {
 
 export function bar(model, view) {
   const out = model.mode !== "home", sale = view.station === "hatch";
-  const title = out ? "At risk" : sale ? "The brass hatch" : "By the bed";
+  const title = out ? "At risk" : sale ? "The brass hatch" : view.panel === "plan" ? "The House" : "By the bed";
   const pages = [["piles", sale ? "Trade" : "Drawer"], ["gear", "Fittings"], ["book", sale ? "Receipts" : "History"]];
+  const current = view.panel === "plan" ? "book" : view.panel;
   const nav = out ? "" : pages.map(([id, label]) =>
-    `<button data-action="panel" data-id="${id}" aria-pressed="${id === view.panel}">${label}</button>`).join("");
+    `<button data-action="panel" data-id="${id}" aria-pressed="${id === current}">${label}</button>`).join("");
   return `<h1 id="hearth-title">${title}</h1><nav>${nav}</nav><div class="balance">
     <span aria-label="${model.profile.meals} meals">${icon("meals")}${model.profile.meals}</span>
     <span aria-label="${coins(model.profile.coins)}">${icon("coins")}${model.profile.coins}</span>

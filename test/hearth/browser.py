@@ -213,9 +213,27 @@ def fittings(browser, options):
     assert p.get("m.ferry.a === 2 && m.ferry.elapsed > 2.9")
     p.draw("ferry")
     assert p.get("m.profile.stock.lining[4].kept && m.profile.coins === 4")
+    p.walk(300, "w", -2.165)
+    p.walk(22, yaw=-2.265, pitch=.17)
+    assert p.get("m.focus === 'plan'")
+    p.draw("pins")
+    p.walk(1, "e")
+    assert p.page.locator(".knots button").count() == 5
+    p.page.locator(".knots button").last.click()
+    assert p.page.locator(".knots [aria-current]").inner_text().startswith("Bent brass key")
+    p.page.locator(".sheet").focus()
+    p.page.keyboard.press("Enter")
+    assert p.page.locator(".loupe").is_visible()
+    if options.out and (not p.requested[0] or "thread" in p.requested):
+        p.page.screenshot(path=options.out / "fittings-thread.jpg", type="jpeg", quality=95)
+    p.page.locator(".follow").click()
+    p.page.locator(".unwind input").focus()
+    p.page.keyboard.press("End")
+    assert p.page.locator(".follow").inner_text() == "Retrace"
+    p.page.keyboard.press("Escape")
     assert not p.sockets
     p.close()
-    print("PASS · four finds, key sale, echo, parts, worn fitting, drawer and the ferry playing one pin")
+    print("PASS · four finds, key sale, echo, parts, worn fitting, drawer, ferry and retracing the House plan")
 
 
 def main():

@@ -212,7 +212,7 @@ export function createHearth(state, ask, clear) {
   }
 
   function use(at) {
-    if (["drawer", "hatch", "line", "chart", "bed"].includes(at)) return desk.open(at);
+    if (["drawer", "hatch", "line", "chart", "bed", "plan"].includes(at)) return desk.open(at);
     if (line.status !== "apart" && line.status !== "online") return note("H · Check the speaking line.");
     if (["house", "cellar", "attic"].includes(at)) return choose(at);
     if (at === "ferry" && !model.projection && !model.countdown) {

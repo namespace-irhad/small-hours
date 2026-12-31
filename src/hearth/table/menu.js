@@ -4,6 +4,8 @@ import { lastWax } from "../house-run.js";
 import { bar, currentStock, page, pick, selection } from "./cloth.js";
 import { mark } from "./marks.js";
 import { style, weave } from "./fabric.js";
+import { lastTrace } from "../tracing.js";
+import { unfold } from "./unfold.js";
 
 const other = (from) => from === "drawer" ? "lining" : "drawer";
 const slot = (from, at) => '[data-from="' + from + '"][data-slot="' + at + '"]';
@@ -31,7 +33,7 @@ export function table({ state, model, clear, apply, withdraw, lining, speak, ret
   const $ = (s) => root.querySelector(s);
   const header = $("header"), main = $("main"), footer = $("footer"), ghost = $(".ghost");
   const view = { panel: "piles", station: "", fitting: "felt_wraps", meal: false, sel: null };
-  let ready = false, releasing = false, revision = 0, drag, over, preview = [], stock;
+  let ready = false, releasing = false, revision = 0, drag, over, preview = [], stock, stopThread;
   const out = () => model.mode !== "home";
   const atLine = () => view.station === "line";
   const atHatch = () => view.station === "hatch";
@@ -68,6 +70,7 @@ export function table({ state, model, clear, apply, withdraw, lining, speak, ret
     else if (model.waiting) footer.textContent = "Your return is still unsaved. Retry before leaving.";
     else if (model.profile.parcel?.length) footer.textContent = "A parcel is tied to the drawer. Clear space and open it before the next night.";
     else if (view.panel === "book") footer.textContent = "The last twelve entries";
+    else if (view.panel === "plan") footer.textContent = "Click the plan for a closer look · Blue chalk marks the wall ways";
     else if (view.panel === "gear") footer.textContent = "Two fittings can go with you each night.";
     else if (out()) footer.textContent = "I · Close the lining";
     else if (view.sel?.turn) footer.textContent = "Choose a stitch for the turned piece. R to straighten.";
@@ -78,6 +81,8 @@ export function table({ state, model, clear, apply, withdraw, lining, speak, ret
   function draw(message = "", target) {
     if (host.hidden) return;
     cancelDrag();
+    stopThread?.();
+    stopThread = undefined;
     revision = model.profile.revision;
     stock = currentStock(model);
     // Leave the stamped slip in place until the next deliberate selection.
@@ -89,6 +94,7 @@ export function table({ state, model, clear, apply, withdraw, lining, speak, ret
     } else {
       header.innerHTML = bar(model, view);
       main.innerHTML = page(model, view, stock);
+      if (view.panel === "plan") stopThread = unfold(main, model.profile.voyages[view.trace]?.trace, cue);
     }
     hint(message);
     ($(target ?? ".bench") || $(".bench")).focus({ preventScroll: true });
@@ -97,6 +103,8 @@ export function table({ state, model, clear, apply, withdraw, lining, speak, ret
   function close(grab = true) {
     if (host.hidden) return;
     cancelDrag();
+    stopThread?.();
+    stopThread = undefined;
     clear();
     host.hidden = true;
     model.menu = false;
@@ -118,8 +126,8 @@ export function table({ state, model, clear, apply, withdraw, lining, speak, ret
       releasing = true;
       document.exitPointerLock();
     }
-    Object.assign(view, { station, sel: null, meal: false, receipt: null,
-      panel: station === "chart" ? "book" : station === "bed" ? "gear" : "piles" });
+    Object.assign(view, { station, sel: null, meal: false, receipt: null, trace: lastTrace(model.profile),
+      panel: station === "chart" ? "book" : station === "bed" ? "gear" : station === "plan" ? "plan" : "piles" });
     draw();
   }
 
@@ -175,9 +183,15 @@ export function table({ state, model, clear, apply, withdraw, lining, speak, ret
       return;
     }
     const part = selection(stock, view.sel);
-    if (action === "panel") {
+    if (action === "trace") {
+      cue("plan");
+      view.trace = id ? +id : lastTrace(model.profile);
+      view.panel = "plan";
+      return draw("", ".follow:enabled");
+    }
+    if (action === "panel" || action === "crossings") {
       cue("page");
-      view.panel = id;
+      view.panel = action === "crossings" ? "book" : id;
       return draw("", '[data-action="panel"][aria-pressed=true]');
     }
     if (action === "inspect-gear") {

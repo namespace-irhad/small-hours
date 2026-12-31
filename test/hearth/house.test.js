@@ -4,6 +4,7 @@ import { CHANGES, createGame } from "../../src/rules.js";
 import { atHome, atWick, handleFind, houseFinds, houseReceipt, nearFind, packFinds, stepThief, traveller } from "../../src/hearth/house-run.js";
 import { arrive, releaseBody, reserved, stepPair } from "../../src/hearth/pair.js";
 import { brace, witness } from "../../src/hearth/glass.js";
+import { FIND, GLASS, GRAB, tracing, validTrace } from "../../src/hearth/tracing.js";
 
 const idle = { x: 0, z: 0, yaw: 0, pitch: 0 };
 function thief(id = "a", kit = [], change = 0, seed = 17) {
@@ -37,8 +38,32 @@ test("all six Blood variants allow a physical trip out through the kitchen hole,
     assert.equal(game.mode, "over");
     assert.equal(game.night.how, "slept");
     assert.ok(game.body.hasSack);
-    assert.deepEqual(houseReceipt(actor, "home", 0).goods, ["wax"]);
+    const slip = houseReceipt(actor, "home", 0);
+    assert.deepEqual(slip.goods, ["wax"]);
+    assert.deepEqual(slip.trace[0], [70, 262, 0, 0]);
+    assert.deepEqual(slip.trace.filter(p => p[3] === FIND).map(p => p[4]), ["wax"]);
+    assert.equal(slip.trace.at(-1)[2], Math.round(10 * game.night.clock));
+    assert.ok(validTrace(slip));
   }
+});
+
+test("a busy night fits one sheet, preserving the leap into the jar and rejecting forged knots", () => {
+  const g = { mode: "play", night: { clock: 0 }, player: { x: 0, z: 0 } };
+  const line = tracing(g);
+  for (let i = 0; i < 2100; i++) {
+    g.night.clock += .2;
+    g.mode = i === 134 ? "caught" : i === 135 ? "jar" : "play";
+    g.player.x = .8 * Math.sin(i * .65);
+    line.mark();
+  }
+  const trace = line.finish();
+  assert.equal(trace.length, 144);
+  const glass = trace.findIndex(p => p[3] === GLASS);
+  assert.equal(trace[glass - 1][3], GRAB);
+  assert.ok(validTrace({ id: "house", trace }));
+  assert.ok(!validTrace({ id: "attic", trace }));
+  trace[3].push("key");
+  assert.ok(!validTrace({ id: "house", trace }));
 });
 
 test("fittings use the native footfall and line rules without awarding a cork or a thread", () => {

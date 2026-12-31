@@ -3,6 +3,7 @@
 import { FINDS, GEAR, KIT_LIMIT, MEMORY, POCKETS, ROUTES, clue, gear, good, route, small } from "./catalog.js";
 import { count, empty, fit, lift, move, stackOf, validGrid } from "./grid.js";
 import { pack } from "./packing.js";
+import { validTrace } from "./tracing.js";
 
 const MAX = 1e9, ARCHIVE = 12, STAMP_BOOK = 40;
 const units = (n, max = MAX) => Number.isInteger(n) && n >= 0 && n <= max;
@@ -55,7 +56,7 @@ export function validProfile(p) {
       r.paid === r.quantity * FINDS[r.itemId].price) &&
     Array.isArray(p.voyages) && p.voyages.length <= ARCHIVE && p.voyages.every((r) =>
       route(r?.id) && results.includes(r.result) && units(r.food, 512) && Array.isArray(r.goods) && r.goods.length <= 64 &&
-      r.goods.every(good) && names(r.clues, clue, 1)) &&
+      r.goods.every(good) && names(r.clues, clue, 1) && validTrace(r)) &&
     Object.keys(POCKETS).every((name) => validGrid(name, p.stock?.[name]));
 }
 
@@ -139,7 +140,7 @@ export function seat(home) {
 export function validSlip(s) {
   return token(s?.token) && route(s.id) && results.includes(s.result) && units(s.food, 512) &&
     Array.isArray(s.goods) && s.goods.length <= 64 && s.goods.every(good) &&
-    names(s.clues, c => c === MEMORY[s.id], 1) &&
+    names(s.clues, c => c === MEMORY[s.id], 1) && validTrace(s) &&
     (s.result === "home" || !s.food && !s.clues.length &&
       (!s.goods.length || s.result === "caught" && s.goods.length === 1 && small(s.goods[0])));
 }
