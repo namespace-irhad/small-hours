@@ -1,0 +1,67 @@
+/// Written by take.mjs from stash/list.js. Change that file, not this one.
+namespace thief
+
+pub const MANY: u64 = 26
+pub const INSIDE_SACK: u32 = 15728622
+pub const WATCH: u32 = 21
+pub const THREAD: u32 = 22
+pub const MATCH: u32 = 23
+pub const NEEDLE: u32 = 24
+pub const CORK: u32 = 25
+pub const SPOON: u32 = 14
+pub const FORMS: [[Form; 4]; 26] = [
+    [Form { mask: 3, w: 2, h: 1 }, Form { mask: 33, w: 1, h: 2 }, Form { mask: 3, w: 2, h: 1 }, Form { mask: 33, w: 1, h: 2 }], 
+    [Form { mask: 3, w: 2, h: 1 }, Form { mask: 33, w: 1, h: 2 }, Form { mask: 3, w: 2, h: 1 }, Form { mask: 33, w: 1, h: 2 }], 
+    [Form { mask: 103, w: 3, h: 2 }, Form { mask: 2147, w: 2, h: 3 }, Form { mask: 230, w: 3, h: 2 }, Form { mask: 3169, w: 2, h: 3 }], 
+    [Form { mask: 32750, w: 5, h: 3 }, Form { mask: 3382499, w: 3, h: 5 }, Form { mask: 15359, w: 5, h: 3 }, Form { mask: 6528230, w: 3, h: 5 }], 
+    [Form { mask: 0, w: 0, h: 0 }, Form { mask: 0, w: 0, h: 0 }, Form { mask: 0, w: 0, h: 0 }, Form { mask: 0, w: 0, h: 0 }], 
+    [Form { mask: 212454, w: 4, h: 4 }, Form { mask: 212454, w: 4, h: 4 }, Form { mask: 212454, w: 4, h: 4 }, Form { mask: 212454, w: 4, h: 4 }], 
+    [Form { mask: 99, w: 2, h: 2 }, Form { mask: 99, w: 2, h: 2 }, Form { mask: 99, w: 2, h: 2 }, Form { mask: 99, w: 2, h: 2 }], 
+    [Form { mask: 0, w: 0, h: 0 }, Form { mask: 0, w: 0, h: 0 }, Form { mask: 0, w: 0, h: 0 }, Form { mask: 0, w: 0, h: 0 }], 
+    [Form { mask: 0, w: 0, h: 0 }, Form { mask: 0, w: 0, h: 0 }, Form { mask: 0, w: 0, h: 0 }, Form { mask: 0, w: 0, h: 0 }], 
+    [Form { mask: 479, w: 5, h: 2 }, Form { mask: 2198626, w: 2, h: 5 }, Form { mask: 1006, w: 5, h: 2 }, Form { mask: 1150049, w: 2, h: 5 }], 
+    [Form { mask: 99, w: 2, h: 2 }, Form { mask: 99, w: 2, h: 2 }, Form { mask: 99, w: 2, h: 2 }, Form { mask: 99, w: 2, h: 2 }], 
+    [Form { mask: 0, w: 0, h: 0 }, Form { mask: 0, w: 0, h: 0 }, Form { mask: 0, w: 0, h: 0 }, Form { mask: 0, w: 0, h: 0 }], 
+    [Form { mask: 3, w: 2, h: 1 }, Form { mask: 33, w: 1, h: 2 }, Form { mask: 3, w: 2, h: 1 }, Form { mask: 33, w: 1, h: 2 }], 
+    [Form { mask: 0, w: 0, h: 0 }, Form { mask: 0, w: 0, h: 0 }, Form { mask: 0, w: 0, h: 0 }, Form { mask: 0, w: 0, h: 0 }], 
+    [Form { mask: 7, w: 3, h: 1 }, Form { mask: 1057, w: 1, h: 3 }, Form { mask: 7, w: 3, h: 1 }, Form { mask: 1057, w: 1, h: 3 }], 
+    [Form { mask: 1, w: 1, h: 1 }, Form { mask: 1, w: 1, h: 1 }, Form { mask: 1, w: 1, h: 1 }, Form { mask: 1, w: 1, h: 1 }], 
+    [Form { mask: 1, w: 1, h: 1 }, Form { mask: 1, w: 1, h: 1 }, Form { mask: 1, w: 1, h: 1 }, Form { mask: 1, w: 1, h: 1 }], 
+    [Form { mask: 1, w: 1, h: 1 }, Form { mask: 1, w: 1, h: 1 }, Form { mask: 1, w: 1, h: 1 }, Form { mask: 1, w: 1, h: 1 }], 
+    [Form { mask: 1, w: 1, h: 1 }, Form { mask: 1, w: 1, h: 1 }, Form { mask: 1, w: 1, h: 1 }, Form { mask: 1, w: 1, h: 1 }], 
+    [Form { mask: 1, w: 1, h: 1 }, Form { mask: 1, w: 1, h: 1 }, Form { mask: 1, w: 1, h: 1 }, Form { mask: 1, w: 1, h: 1 }], 
+    [Form { mask: 7, w: 3, h: 1 }, Form { mask: 1057, w: 1, h: 3 }, Form { mask: 7, w: 3, h: 1 }, Form { mask: 1057, w: 1, h: 3 }], 
+    [Form { mask: 99, w: 2, h: 2 }, Form { mask: 99, w: 2, h: 2 }, Form { mask: 99, w: 2, h: 2 }, Form { mask: 99, w: 2, h: 2 }], 
+    [Form { mask: 1, w: 1, h: 1 }, Form { mask: 1, w: 1, h: 1 }, Form { mask: 1, w: 1, h: 1 }, Form { mask: 1, w: 1, h: 1 }], 
+    [Form { mask: 3, w: 2, h: 1 }, Form { mask: 33, w: 1, h: 2 }, Form { mask: 3, w: 2, h: 1 }, Form { mask: 33, w: 1, h: 2 }], 
+    [Form { mask: 7, w: 3, h: 1 }, Form { mask: 1057, w: 1, h: 3 }, Form { mask: 7, w: 3, h: 1 }, Form { mask: 1057, w: 1, h: 3 }], 
+    [Form { mask: 1, w: 1, h: 1 }, Form { mask: 1, w: 1, h: 1 }, Form { mask: 1, w: 1, h: 1 }, Form { mask: 1, w: 1, h: 1 }]]
+pub const PRECIOUS: [bool; 26] = [false, false, false, false, false, false, false, false, false, false, false, false, false, false, true, true, true, true, true, true, true, true, true, true, true, true]
+pub const HANGS: [bool; 26] = [false, false, false, false, false, false, false, false, false, false, false, false, false, false, true, false, false, false, false, false, false, false, true, true, true, true]
+pub const PLACE: [Vec3; 26] = [
+    Vec3 { x: 0.0, y: 0.0, z: 0.0 }, 
+    Vec3 { x: 0.0, y: 0.0, z: 0.0 }, 
+    Vec3 { x: 0.0, y: 0.0, z: 0.0 }, 
+    Vec3 { x: 0.0, y: 0.0, z: 0.0 }, 
+    Vec3 { x: 0.0, y: 0.0, z: 0.0 }, 
+    Vec3 { x: 0.0, y: 0.0, z: 0.0 }, 
+    Vec3 { x: 0.0, y: 0.0, z: 0.0 }, 
+    Vec3 { x: 0.0, y: 0.0, z: 0.0 }, 
+    Vec3 { x: 0.0, y: 0.0, z: 0.0 }, 
+    Vec3 { x: 0.0, y: 0.0, z: 0.0 }, 
+    Vec3 { x: 0.0, y: 0.0, z: 0.0 }, 
+    Vec3 { x: 0.0, y: 0.0, z: 0.0 }, 
+    Vec3 { x: 0.0, y: 0.0, z: 0.0 }, 
+    Vec3 { x: 0.0, y: 0.0, z: 0.0 }, 
+    Vec3 { x: 0.7178, y: 0.275, z: 2.884 }, 
+    Vec3 { x: 0.8114, y: 0.241, z: 2.883 }, 
+    Vec3 { x: 0.482, y: 0.016, z: 2.531 }, 
+    Vec3 { x: 0.913, y: 0.266, z: 2.883 }, 
+    Vec3 { x: 0.429, y: 0.0045, z: 2.493 }, 
+    Vec3 { x: 0.462, y: 0.0045, z: 2.495 }, 
+    Vec3 { x: 0.9518, y: 0.234, z: 2.884 }, 
+    Vec3 { x: 0.8642, y: 0.231, z: 2.892 }, 
+    Vec3 { x: 0.9946, y: 0.286, z: 2.888 }, 
+    Vec3 { x: 0.458, y: 0.0045, z: 2.4705 }, 
+    Vec3 { x: 0.472, y: 0.005, z: 2.463 }, 
+    Vec3 { x: 0.497, y: 0.0045, z: 2.491 }]

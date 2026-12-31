@@ -1,0 +1,5 @@
+Package {
+    name: "thief"
+    version: "0.1.0"
+    ffi: Ffi { symbols: ["start", "update", "hear", "keep", "state_bytes", "walk", "light", "walker_bytes", "walker_start", "walker_update", "walker_hear"] },
+}

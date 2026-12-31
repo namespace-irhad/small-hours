@@ -1,0 +1,11 @@
+{
+  "name": "small-hours",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "ROOMS=walls=rooms/walls,hall=rooms/hall,pantry=rooms/pantry,bedroom=rooms/bedroom node scripts/build.cjs src/main.js src/game.html Small-Hours.html"
+  },
+  "dependencies": { "three": "0.188.0" },
+  "devDependencies": { "esbuild": "0.28.2" }
+}

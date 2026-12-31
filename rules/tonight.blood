@@ -1,0 +1,4 @@
+/// Written by take.mjs from src/night/changes.js.
+namespace thief
+
+pub const PANTRY_OPEN: bool = true

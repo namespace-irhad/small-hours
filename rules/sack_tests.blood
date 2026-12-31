@@ -1,0 +1,107 @@
+namespace thief
+
+const PEEK: Wish = Wish { look: true, ..STILL }
+
+/// The number of the food that is so long and weighs so much is not known here: by its room and worth.
+priv fn stuff(list: [u32]) -> Game {
+    let g = new_game(1)
+    g.player.at = HALL_START
+    for food in list { put_in(mut g, food) }
+    mind_the_purse(mut g, STEP, STILL)
+    g
+}
+priv fn in_reach(mut g: Game, food: u64) {
+    g.items[food].at = Vec3 { z: g.player.at.z - 0.08, ..g.player.at }
+    g.near = food.to_i32()
+}
+
+test "one trip never takes everything good, and every food for the sack goes into an empty one" {
+    let room = 0.0
+    for i in 0..ROOM.len() {
+        if TRAITS[i].hold == .Bag {
+            room += ROOM[i]
+            assert ROOM[i] <= SACK
+        }
+    }
+    assert room > 2.5 * SACK
+    // The two best do not go in together with the loaf.
+    assert !fits_in(stuff([5]), 9) && !fits_in(stuff([5]), LOAF.to_u64())
+}
+test "what does not fit stays where it is, and he sees it" {
+    let g = stuff([LOAF, 2])
+    assert g.player.purse.filled > 0.8
+    in_reach(mut g, 12)
+    take(mut g)
+    assert g.player.act.kind == .Full
+    sum(mut g, 2.1, STILL, .Tick)
+    assert g.player.bagged == 2 && !g.items[12].bagged
+    assert g.player.purse.refused == 12 && g.player.purse.shown > 0.0
+}
+test "what fits goes in, up to the last handful" {
+    let g = stuff([LOAF, 0, 1])
+    in_reach(mut g, 12)
+    take(mut g)
+    assert g.player.act.kind == .Loot
+    sum(mut g, 2.0, STILL, .Tick)
+    assert g.player.bagged == 4 && g.player.purse.filled > 0.85 && g.player.purse.filled < 1.01
+}
+test "a full sack is slower than its weight alone, and louder" {
+    let g = stuff([LOAF, 2])
+    let rubs = sum(mut g, 3.0, AHEAD, .Rub)
+    let gone = HALL_START.z - g.player.at.z
+    let h = stuff([12])
+    assert rubs > 0.0 && sum(mut h, 3.0, AHEAD, .Rub) == 0.0
+    let free = HALL_START.z - h.player.at.z
+    assert gone < 0.72 * free && gone > 0.45 * free
+}
+test "every mouthful is counted: in the sack, at home, and not when he is caught" {
+    let g = stuff([LOAF, 12])
+    let all = WORTH[LOAF.to_u64()] + WORTH[12]
+    assert g.player.purse.fresh == all && g.player.purse.night == 0
+    bring_home(mut g)
+    sum(mut g, 3.0, STILL, .Tick)
+    assert g.player.purse.fresh == 0 && g.player.purse.night == all
+    assert g.player.purse.trip == all
+    again(mut g)
+    put_in(mut g, 2)
+    bring_home(mut g)
+    assert g.player.purse.trip == WORTH[2] && g.player.purse.night == all + WORTH[2]
+    all += WORTH[2]
+    again(mut g)
+    put_in(mut g, 0)
+    mind_the_purse(mut g, STEP, STILL)
+    assert g.player.purse.fresh == WORTH[0]
+    g.mode = .Caught
+    g.since = 5.5
+    first_grab(mut g)
+    mind_the_purse(mut g, STEP, STILL)
+    assert g.player.bagged == 0 && g.player.purse.night == all
+}
+test "E pressed on: one more is remembered, and it goes faster" {
+    let g = stuff([0])
+    let slow = 0.0
+    in_reach(mut g, 12)
+    take(mut g)
+    while g.player.act.kind != .None { slow += STEP; sum(mut g, STEP * 1.01, STILL, .Tick) }
+    let h = stuff([0])
+    in_reach(mut h, 12)
+    in_reach(mut h, 1)
+    h.near = 12
+    take(mut h)
+    sum(mut h, 0.4, STILL, .Tick)
+    assert h.player.act.food == 12 || h.player.act.food == 1
+    for i in 0..5 { sum(mut h, STEP * 1.01, Wish { take: true, ..STILL }, .Tick) }
+    assert h.player.purse.next && h.player.bagged == 1
+    sum(mut h, slow + 0.7, STILL, .Tick)
+    assert h.player.bagged == 3 && !h.player.purse.next && h.player.act.kind == .None
+}
+test "breaking off lets go of everything at once" {
+    let g = stuff([0])
+    in_reach(mut g, LOAF.to_u64())
+    take(mut g)
+    while g.player.act.t < 0.5 { sum(mut g, STEP * 1.01, STILL, .Tick) }
+    assert g.items[LOAF.to_u64()].in_hand
+    sum(mut g, STEP * 1.01, Wish { take: true, ..STILL }, .Tick)
+    sum(mut g, STEP * 1.01, RUN, .Tick)
+    assert !g.items[LOAF.to_u64()].in_hand && g.player.act.kind == .None && !g.player.purse.next
+}

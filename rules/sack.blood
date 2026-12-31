@@ -1,0 +1,133 @@
+/// How much the sack holds and what everything is worth. The numbers of each food
+/// come from sack_list.blood. Weight makes him slow, room is what is left in the sack.
+///
+/// One thing at a time goes in. E while his hands are busy is remembered once
+/// (next) and done when they are free; whoever presses on is quicker (hurry).
+namespace thief
+
+/// So many fields has the sack, see stash.blood.
+pub const SACK: f64 = 21.0
+/// Filled further than this it rubs against his leg and holds him back.
+const SNUG: f64 = 0.5
+/// So long it is told that something went in, or did not fit.
+const SHOWS: f64 = 2.2
+/// In a hurry his hands are so much faster.
+const QUICK: f64 = 0.9
+
+/// filled: 0 empty, 1 full. shown: so long something about it is still told.
+/// turned: he shifts what lies on top. hurry: 0 calm, 1 as fast as he can. refused: this did not fit. fresh, trip,
+/// night: mouthfuls that he has in the sack, brought home last time, and in this
+/// night. All that is counted belongs to one thief, so it is part of him.
+@repr(C) @derive(Copy)
+pub struct Purse {
+    filled: f64, shown: f64, turned: f64, strides: f64, hurry: f64
+    fresh: u32, trip: u32, night: u32, refused: i32
+    looking: bool, next: bool
+}
+pub fn new_purse() -> Purse {
+    Purse { filled: 0.0, shown: 0.0, turned: 0.0, strides: 0.0, hurry: 0.0, fresh: 0, trip: 0, night: 0, refused: -1, looking: false, next: false }
+}
+
+/// How tight the sack sits: 0 up to half full, 1 when nothing more goes in.
+pub fn snug(g: Game) -> f64 { unit((g.player.purse.filled - SNUG) / (1.0 - SNUG)) }
+/// A full sack bangs against his legs. Its weight counts apart from that.
+pub fn hindered(g: Game) -> f64 { (1.0 - 0.16 * snug(g)) * (if g.player.purse.looking { 0.55 } else { 1.0 }) }
+/// The cloth rubs at every other step. Says how much louder that makes him.
+pub fn rub(mut g: Game, at: Vec3, run: bool) -> f64 {
+    let tight = snug(g)
+    if tight <= 0.0 { return 0.0 }
+    g.player.purse.strides += 1.0
+    if g.player.purse.strides < 2.0 { return 0.0 }
+    g.player.purse.strides = 0.0
+    let loud = (if run { 0.05 } else { 0.022 }) * tight
+    emit(mut g.tale, .Rub, at, loud, Detail { weight: g.player.purse.filled, run })
+    loud
+}
+
+/// The rest of the way down is his own hand: it lies there, nobody hears it.
+/// Beside him rather than before him, so that E is still for what he came for.
+priv fn place_beside(g: Game, food: u64) -> Vec3 {
+    let p = g.player.at
+    let f = ahead(g.player)
+    let far = 0.07 + 0.35 * FOOD[food].long
+    let free = Vec3 { y: p.y + 0.004, ..p }
+    for i: u64 in 0..3 {
+        let side: f64 = match i { 0 => -1.0, 1 => 1.0, _ => 0.0 }
+        let on: f64 = if i == 2 { far } else { -0.015 }
+        let at = Vec3 { x: p.x - f.z * far * side + f.x * on, y: p.y + 0.004, z: p.z + f.x * far * side + f.z * on }
+        let floor = ground_at(at.x, at.y + 0.01, at.z, 0.0)
+        if (floor - p.y).abs() < 0.02 && !(hit(at, 0.03, 0.05, 0.012) is .Some(_)) {
+            free = at
+            break
+        }
+    }
+    free
+}
+pub fn lay_out(mut g: Game, a: Act, was: f64, wish: Wish) {
+    let i = a.food.to_u64()
+    if a.t < 0.3 && wish.run && (wish.x != 0.0 || wish.z != 0.0) {
+        g.player.act.kind = .None
+        return
+    }
+    if was < 0.3 && a.t >= 0.3 { pull_out(mut g, a.food) }
+    if was < 0.86 && a.t >= 0.86 {
+        drop_at(mut g, i, a.from, Vec3 { x: 0.0, y: 0.0, z: 0.0 })
+        g.items[i].turn = a.turn
+        sound(mut g, .Take, a.from, 0.4 * TRAITS[i].take, Detail { food: a.food.to_i32(), weight: g.items[i].weight })
+    }
+}
+pub fn refuse(mut g: Game, food: u32) {
+    g.player.purse.refused = food.to_i32()
+    g.player.purse.shown = 2.5
+}
+
+pub fn recount(mut g: Game) {
+    let fresh: u32 = 0
+    let room = 0.0
+    let many = if g.body.has_sack { g.player.bagged } else { g.body.left_in }
+    for i in 0..many {
+        let food = (if g.body.has_sack { g.player.bag[i.to_u64()] } else { g.body.left[i.to_u64()] }).to_u64()
+        fresh += WORTH[food]
+        room += ROOM[food]
+    }
+    g.player.purse.filled = room / SACK
+    g.player.purse.fresh = fresh
+}
+pub fn mind_the_purse(mut g: Game, dt: f64, wish: Wish) {
+    recount(mut g)
+    let p = g.player
+    let busy = (p.act.kind != .None && p.act.kind != .Out) || p.climb.on || p.carrying >= 0 || !g.body.has_sack
+    g.player.purse.turned = std.f64.max(0.0, g.player.purse.turned - dt)
+    g.player.purse.looking = wish.look && !wish.run && !busy
+    g.player.purse.shown = std.f64.max(0.0, g.player.purse.shown - dt)
+    if g.player.purse.shown <= 0.0 && p.act.kind != .Full { g.player.purse.refused = -1 }
+    // Pressed on he gets quicker within a fifth of a second, and calm again a while after the last one.
+    if g.player.purse.next { g.player.purse.hurry = std.f64.min(1.0, g.player.purse.hurry + 5.0 * dt) }
+    else if p.act.kind == .None { g.player.purse.hurry = std.f64.max(0.0, g.player.purse.hurry - 0.8 * dt) }
+}
+/// How fast this goes now, against taking his time.
+pub fn haste(g: Game) -> f64 { if g.player.act.kind == .Loot { 1.0 + QUICK * g.player.purse.hurry } else { 1.0 } }
+/// E while his hands are busy. In the first moment it is the same press once more.
+pub fn press_on(mut g: Game) {
+    if g.player.act.kind is .Loot | .Seize | .Throw | .Out && g.player.act.t > 0.08 { g.player.purse.next = true }
+}
+/// What is no longer in his hand after all lies before him. Nothing stays behind in the air.
+pub fn drop_all(mut g: Game) {
+    g.player.purse.next = false
+    g.player.purse.hurry = 0.0
+    if g.player.act.kind == .None { return }
+    let i = g.player.act.food.to_u64()
+    if i < g.items.len() && g.items[i].in_hand {
+        let p = g.player.at
+        let f = ahead(g.player)
+        drop_at(mut g, i, Vec3 { x: p.x + f.x * 0.09, y: p.y + 0.06, z: p.z + f.z * 0.09 }, Vec3 { x: 0.0, y: 0.0, z: 0.0 })
+    }
+    g.player.act.kind = .None
+}
+/// A new trip: what counts is what is at home.
+pub fn start_over(p: Purse) -> Purse { Purse { filled: 0.0, shown: 0.0, fresh: 0, hurry: 0.0, refused: -1, looking: false, next: false, ..p } }
+/// Home with it: the trip starts from nothing, the night goes on.
+pub fn bank(mut p: Purse, food: u64) {
+    p.trip += WORTH[food]
+    p.night += WORTH[food]
+}

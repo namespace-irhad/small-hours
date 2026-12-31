@@ -1,0 +1,401 @@
+/// One night from dusk to daylight: how late it is, what lies at home, what is
+/// eaten and safe, the glass jar, and how it ends. Everything that belongs to a
+/// night and to nobody else is in this record. The page draws it (src/night).
+namespace thief
+
+/// So long until it is light, and from here on it dawns.
+const DARK: f64 = 330.0
+const NIGHT: f64 = 600.0
+/// So long he looks into the giant's face, and as soon as this a key ends it.
+const FACE: f64 = 2.6
+const ENOUGH: f64 = 0.9
+/// The candle at home has to be held this long before it is out.
+const PINCH: f64 = 0.8
+
+/// The jar on the kitchen table. The thief sits in the middle of it.
+pub const JAR: Vec3 = Vec3 { x: -0.88, y: 0.82, z: -0.2 }
+const GLASS: f64 = 0.105
+/// Where it breaks: below the edge of the table.
+const SHARDS: Vec3 = Vec3 { x: -0.52, y: 0.0, z: -0.2 }
+/// It is over him, from here on he can push.
+const LANDED: f64 = 1.4
+/// How the glass rocks on its rim: how quick, how much of it is lost with each knock,
+/// how hard he pushes at a walk and with all he has, and how far it leans when it goes over.
+const ROCKS: f64 = 5.0
+const KEEPS: f64 = 0.96
+const PUSH: f64 = 1.0
+const SHOVE: f64 = 1.25
+/// After so long his arms are stretched, and that push is over.
+const STRETCH: f64 = 0.5
+const OVERSET: f64 = 0.42
+
+/// After the crash the one by the fire keeps his eyes on the glass for this many of his looks, 1.9 s each.
+const STUNNED: i32 = 4
+
+/// The sack stands here when the walker has brought it back.
+pub const RETURNED: Vec3 = Vec3 { x: if PANTRY_OPEN { -5.45 } else { -3.62 }, y: 0.0, z: 2.55 }
+const CANDLE_HOME: Vec3 = Vec3 { x: 0.6142, y: 0.0, z: 2.5 }
+/// Lies on its side behind the burning one, wick to the right: NEW in src/night/things.js.
+const CANDLE_NEW: Vec3 = Vec3 { x: 0.652, y: 0.0, z: 2.425 }
+
+@repr(C, u32) @derive(Copy, Eq, Show)
+pub enum How { None, Slept, Caught, Light }
+
+/// A cloth with two outlines stitched on it.
+@repr(C) @derive(Copy)
+pub struct Order { one: u32, two: u32, done: bool }
+@repr(C) @derive(Copy)
+pub struct PathPoint { x: f64, z: f64 }
+
+/// clock: seconds since dusk. swing, rate: how far the jar leans and how fast.
+/// arms: how far the push of now has gone, and which way. pinch: how long he has held the wick. safe: mouthfuls that nobody can take from
+/// him any more. haul: what lies at home and is not eaten. last, bite: the piece he ate from, and how many mouthfuls of it. eaten, wrapped: bits, one for each food. seen: how often
+/// somebody was sure of him. ask: 1 the same night again, 2 a new one.
+@repr(C)
+pub struct Night {
+    clock: f64, day: f64, fuel: f64, swing: f64, rate: f64, far: f64, pinch: f64, arms: f64
+    cross: PathPoint
+    orders: [Order; 2]
+    path: [PathPoint; 400], steps: u32
+    safe: u32, haul: u32, lost: u32, trips: u32, eaten: u32, wrapped: u32, last: i32, bite: u32
+    grabs: u32, seen: u32, broke: u32, ask: u32, visit: u32
+    how: How
+    escaped: bool, put: bool, hauling: bool, spotted: bool, crossed: bool, inward: bool, taking: bool
+}
+/// Two cloths a night: what is on one of them does not go with what is on the other.
+const ORDERS: [[u32; 4]; 7] = [
+    [2, 0, 9, 6], [3, 10, 5, 12], [8, 12, 13, 6], [11, 6, 5, 1], [7, 3, 9, 2], [3, 12, 9, 2], [5, 10, 2, 6],
+]
+pub fn new_night(seed: u32) -> Night {
+    let o = PathPoint { x: 0.0, z: 0.0 }
+    let pick = ORDERS[(seed.wrapping_mul(2654435769) >> 8).to_u64() % 7]
+    Night {
+        clock: 0.0, day: 0.0, fuel: 1.0, swing: 0.0, rate: 0.0, far: 0.0, pinch: 0.0, arms: 0.0, cross: o,
+        orders: [Order { one: pick[0], two: pick[1], done: false }, Order { one: pick[2], two: pick[3], done: false }],
+        path: [o; 400], steps: 0,
+        safe: 0, haul: 0, lost: 0, trips: 0, eaten: 0, wrapped: 0, last: -1, bite: 0,
+        grabs: 0, seen: 0, broke: 0, ask: 0, visit: 0, how: .None,
+        escaped: false, put: false, hauling: false, spotted: false, crossed: false, inward: false, taking: false,
+    }
+}
+
+// How late it is.
+
+/// Daylight in the room he is in: through the windows, through the gap of the front door.
+priv fn day_in(p: Vec3) -> f64 {
+    match thief.walker.room_of(p.x, p.z) { .Kitchen => 0.8, .Hall => 0.6, .Bedroom => 1.0, .Pantry => 0.3, .Walls => 0.0 }
+}
+/// The kitchen without the candle on the table. The walker has blown it out after he had put the jar down.
+priv fn by_fire(p: Vec3) -> f64 {
+    let at = Vec3 { x: p.x, y: p.y + 0.1, z: p.z }
+    let fire = if blocked(FIRE, at, true) { 0.0 } else { std.f64.min(1.0, 1.7 / (1.0 + square(apart(at, FIRE) / 1.5))) }
+    std.f64.max(std.f64.max(0.06, fire), if through(at, ROOM_MAX.x, MOON, WINDOW) { 0.65 } else { 0.0 })
+}
+/// How well he can be seen there now. The fire and the candle have burned down.
+pub fn lit(g: Game, p: Vec3) -> f64 {
+    let lamp = (if g.night.grabs > 0 && in_kitchen(p) { by_fire(p) } else { light_at(p) }) * (if in_kitchen(p) { 0.35 + 0.65 * g.night.fuel } else { 1.0 })
+    lit_by(g, std.f64.max(lamp, day_in(p) * square(g.night.day)))
+}
+priv fn bit(mask: u32, food: u32) -> bool { (mask >> food) & 1 == 1 }
+priv fn pass(mut g: Game, dt: f64) {
+    g.night.clock += dt
+    g.night.fuel = 1.0 - 0.9 * unit(g.night.clock / NIGHT)
+    let t = unit((g.night.clock - DARK) / (NIGHT - DARK))
+    g.night.day = t * t * (3.0 - 2.0 * t)
+}
+/// Where he goes, for the wall at home.
+priv fn draw_line(mut g: Game) {
+    let p = g.player.at
+    let n = g.night.steps
+    if n > 0 {
+        let last = g.night.path[(n - 1).to_u64()]
+        if flat(last.x - p.x, last.z - p.z) < 0.3 { return }
+    }
+    if n < 400 {
+        g.night.path[n.to_u64()] = PathPoint { x: p.x, z: p.z }
+        g.night.steps = n + 1
+    }
+}
+/// Somebody is sure of him. Counts once each time.
+priv fn notice_eyes(mut g: Game) {
+    let now = g.walker.mood is .Rouse | .Chase || g.monster.state == .Reach
+    if now && !g.night.spotted { g.night.seen += 1 }
+    g.night.spotted = now
+    if g.goods.broken && g.night.broke == 0 { g.night.broke = 1 }
+}
+
+// At home.
+
+priv fn at_candle(g: Game, c: Vec3) -> bool {
+    let p = g.player
+    let dx = c.x - p.at.x
+    let dz = c.z - p.at.z
+    let d = flat(dx, dz)
+    let f = ahead(p)
+    d < 0.17 && (dx * f.x + dz * f.z) > 0.7 * d
+}
+/// So many mouthfuls go into him at a time.
+const FULL: u32 = 2
+/// What is left of a piece: he may have begun it.
+priv fn left_of(n: Night, i: u64) -> u32 { if n.last == i.to_i32() && !bit(n.eaten, i.to_u32()) { WORTH[i] - n.bite } else { WORTH[i] } }
+/// The piece he has begun, else the smallest that no cloth waits for, else the smallest of those.
+priv fn choose_meal(g: Game) -> i32 {
+    let best: i32 = -1
+    let least: u32 = 1000
+    for i in 0..g.items.len() {
+        let food = i.to_u32()
+        if !g.items[i].home || WORTH[i] == 0 || bit(g.night.eaten | g.night.wrapped, food) { continue }
+        if g.night.last == i.to_i32() { return g.night.last }
+        let price = WORTH[i]
+        for o in g.night.orders { if !o.done && (o.one == food || o.two == food) { price += 100 } }
+        if price < least {
+            least = price
+            best = i.to_i32()
+        }
+    }
+    best
+}
+/// Both outlines are covered: the cloth is tied up and gone. That counts for more than the food.
+priv fn fill_cloths(mut g: Game) {
+    for k: u64 in 0..2 {
+        let o = g.night.orders[k]
+        let gone = g.night.eaten | g.night.wrapped
+        if o.done || !g.items[o.one.to_u64()].home || !g.items[o.two.to_u64()].home || bit(gone, o.one) || bit(gone, o.two) { continue }
+        g.night.orders[k].done = true
+        g.night.wrapped = g.night.wrapped | (1u32 << o.one) | (1u32 << o.two)
+        let worth = left_of(g.night, o.one.to_u64()) + left_of(g.night, o.two.to_u64())
+        g.night.safe += worth + worth / 2
+    }
+}
+priv fn count_haul(mut g: Game) {
+    let n: u32 = 0
+    for i in 0..g.items.len() { if g.items[i].home && !bit(g.night.eaten | g.night.wrapped, i.to_u32()) { n += left_of(g.night, i) } }
+    g.night.haul = n
+}
+/// He is in his nook with something. Two pieces on a cloth are safe, and he eats until he is full.
+pub fn comes_home(mut g: Game) {
+    g.night.trips += 1
+    fill_cloths(mut g)
+    let meal = choose_meal(g)
+    if meal >= 0 {
+        if meal != g.night.last { g.night.bite = 0 }
+        g.night.last = meal
+        let left = left_of(g.night, meal.to_u64())
+        if left <= FULL {
+            g.night.eaten = g.night.eaten | (1u32 << meal.to_u32())
+            g.night.safe += left
+        } else {
+            g.night.bite += FULL
+            g.night.safe += FULL
+        }
+    }
+    count_haul(mut g)
+    // Something is gone each time, and the house listens better for it: going out again is worth less and costs more.
+    g.walker.wary = std.f64.max(g.walker.wary, std.f64.min(2.6, g.walker.wary + 0.6))
+    g.monster.wary = std.f64.min(3.0, g.monster.wary + 0.5)
+    keep_home(mut g)
+}
+/// Holding the wick between two fingers: he lies down, and the night is over.
+priv fn mind_the_candle(mut g: Game, dt: f64, wish: Wish) {
+    let near = at_home(g.player.at) && at_candle(g, CANDLE_HOME) && g.player.act.kind == .None && !wish.look
+    g.night.pinch = if near && wish.hold { g.night.pinch + dt / PINCH } else { 0.0 }
+    if g.night.pinch >= 1.0 {
+        g.night.pinch = 0.0
+        night_ends(mut g, .Slept)
+    }
+}
+
+// How it ends.
+
+/// Once a night.
+pub fn night_ends(mut g: Game, how: How) {
+    if g.night.how != .None { return }
+    count_haul(mut g)
+    g.night.how = how
+    if how == .Slept {
+        g.night.safe += g.night.haul
+    } else {
+        g.night.lost = g.night.haul
+        g.night.cross = PathPoint { x: g.player.at.x, z: g.player.at.z }
+        g.night.crossed = true
+    }
+    g.night.haul = 0
+    keep_ends(mut g, how == .Slept)
+    if how == .Slept { morning(mut g) }
+}
+/// He sits in his nook, the way outside is grey, and there is time for the wall.
+priv fn morning(mut g: Game) {
+    let old = g.player
+    again(mut g)
+    if g.night.how == .Slept {
+        g.player.at = old.at
+        g.player.yaw = old.yaw
+        g.fresh = false
+    }
+    g.mode = .Over
+    g.night.day = 1.0
+}
+/// Only his own few steps, and the two candles.
+priv fn be_over(mut g: Game, dt: f64, wish: Wish) {
+    let was = g.player.at
+    g.player.pitch = wish.pitch
+    move_player(mut g, dt, Wish { run: false, low: false, ..wish })
+    if !at_home(g.player.at) { g.player.at = was }
+    if g.since > 0.4 && wish.take {
+        if at_candle(g, CANDLE_NEW) && !(at_candle(g, CANDLE_HOME) && nearer_old(g)) { g.night.ask = 2 } else if at_candle(g, CANDLE_HOME) { g.night.ask = 1 }
+    }
+}
+/// How straight he looks at it: 1 is right at it.
+priv fn straight(p: Player, c: Vec3) -> f64 {
+    let f = ahead(p)
+    let dx = c.x - p.at.x
+    let dz = c.z - p.at.z
+    (dx * f.x + dz * f.z) / std.f64.max(0.001, flat(dx, dz))
+}
+/// Which of the two he looks at.
+priv fn nearer_old(g: Game) -> bool { straight(g.player, CANDLE_HOME) > straight(g.player, CANDLE_NEW) }
+
+/// Full light outside of the walls. A moment of white, then it is morning.
+priv fn be_lit(mut g: Game) { if g.since > 2.4 { morning(mut g) } }
+
+// The first grab: under the glass.
+
+/// After the face: the first time under the jar, the second time it is over.
+priv fn after_grab(mut g: Game, wish: Wish) {
+    if g.since < FACE && !(g.since > ENOUGH && (wish.take || wish.toss)) { return }
+    if g.night.grabs > 1 {
+        morning(mut g)
+        return
+    }
+    first_grab(mut g)
+}
+/// Counts it, at the moment the hand closes.
+priv fn grabbed(mut g: Game) {
+    g.night.grabs += 1
+    if g.night.grabs > 1 { night_ends(mut g, .Caught) }
+}
+pub fn first_grab(mut g: Game) {
+    // His sack goes to the pantry with all that is in it. The rest goes back to where it was.
+    let b = g.body
+    let own = b.has_sack
+    g.body = Body {
+        crumbs: b.crumbs, has_sack: false,
+        left: if own { g.player.bag } else { b.left }, left_in: if own { g.player.bagged } else { b.left_in },
+        inside: if own { g.player.load } else { b.inside },
+        sack: Loose { at: RETURNED, vx: 0.0, vy: 0.0, vz: 0.0, flying: false }, ..new_body()
+    }
+    g.night.put = true
+    g.night.hauling = false
+    for i in 0..g.items.len() {
+        let it = g.items[i]
+        if !it.home && !it.bagged { g.items[i] = new_item(i) }
+    }
+    keep_grabbed(mut g)
+    g.trail.swept = g.trail.dropped
+    g.monster = new_monster(dice(mut g.tale))
+    g.monster.wary = 1.0
+    g.walker = thief.walker.new_walker((dice(mut g.tale) * 4000000000.0).to_u32(), stock(g))
+    thief.walker.stand_at_table(mut g.walker)
+    g.night.visit = 0
+    g.night.inward = false
+    g.night.swing = 0.0
+    g.night.rate = 0.0
+    g.night.far = 0.0
+    g.player = Player { at: JAR, fear: 1.0, purse: start_over(g.player.purse), ..new_player() }
+    g.mode = .Jar
+    g.since = 0.0
+    g.fresh = true
+}
+/// He leans on the glass and lets go again, in its own time: each push that fits makes it
+/// lean further. It knocks on the wood whenever it comes down on its rim.
+priv fn be_under(mut g: Game, dt: f64, wish: Wish) {
+    let n = g.player.at
+    g.player.yaw = wish.yaw
+    g.player.pitch = wish.pitch
+    g.player.at = JAR
+    g.player.speed = 0.0
+    let busy = thief.walker.at_the_glass(g.walker)
+    let hard = if g.since < LANDED { 0.0 } else { (if wish.z != 0.0 { 0.0 - wish.z } else { wish.x }) * (if wish.run { SHOVE } else { PUSH }) }
+    // He can only push the way it goes. Against it his arms give, and wait for it to come back.
+    if hard * g.night.arms <= 0.0 { g.night.arms = 0.0 }
+    let with_it = hard * g.night.rate >= -0.02
+    if with_it && hard != 0.0 { g.night.arms += if hard > 0.0 { dt } else { 0.0 - dt } }
+    let push = if with_it { hard * unit((STRETCH - g.night.arms.abs()) / 0.1) } else { 0.0 }
+    let was = g.night.swing
+    g.night.rate += (push - ROCKS * ROCKS * g.night.swing) * dt
+    g.night.swing += g.night.rate * dt
+    if busy {
+        // His finger lies on it.
+        if g.night.swing.abs() > 0.02 { g.night.taking = true }
+        g.night.rate *= (dt * -9.0).exp()
+        g.night.swing *= (dt * -4.0).exp()
+    }
+    if was * g.night.swing < 0.0 {
+        let v = g.night.rate.abs()
+        g.night.rate *= KEEPS
+        if v > 0.12 { sound(mut g, .Clink, JAR, 0.02 + 0.1 * v, Detail { weight: v }) }
+    }
+    g.night.far = std.f64.max(g.night.swing.abs(), g.night.far - 0.1 * dt)
+    let want = if busy { 1.0 } else { 0.25 + threat(g) }
+    g.player.fear += clamp(want - g.player.fear, dt * -0.25, dt * 1.2)
+    let away = Prey { at: Vec3 { x: 1.35, y: 0.0, z: 2.4 }, vx: 0.0, vz: 0.0, speed: 0.0, burden: 0.0 }
+    step_monster(mut g.monster, mut g.tale, g.trail, dt, away)
+    let q = thief.walker.Quarry { at: n, vx: 0.0, vz: 0.0, speed: 0.0, burden: 0.0, light: 0.0, covered: true }
+    walk_him(mut g, dt, q)
+    if g.night.swing.abs() > OVERSET {
+        g.night.escaped = true
+        g.night.broke += 1
+        g.night.swing = 0.0
+        g.mode = .Play
+        g.since = 0.0
+        sound(mut g, .Shatter, SHARDS, 1.5, Detail { surface: .Stone })
+        // It is the broken glass on the floor that he stares at first.
+        g.monster.scan = STUNNED
+    }
+    if g.night.clock >= NIGHT {
+        night_ends(mut g, .Light)
+        morning(mut g)
+    }
+}
+
+// The sack in his hand.
+
+/// He has bent down to the sack: now he takes it with him. If something else
+/// catches his eye he lets it fall where he is.
+priv fn mind_the_haul(mut g: Game) {
+    if g.night.put && g.body.has_sack { g.night.put = false }
+    if g.night.hauling {
+        g.body.sack.at = thief.walker.free_hand(g.walker)
+        if g.walker.mood != .Carry {
+            g.night.hauling = false
+            g.body.sack.flying = true
+            if g.walker.robbed {
+                g.walker.robbed = false
+                g.night.put = true
+                g.body.sack = Loose { at: RETURNED, vx: 0.0, vy: 0.0, vz: 0.0, flying: false }
+                g.walker.stock = stock(g)
+            }
+        }
+    } else if g.walker.robbed {
+        g.walker.robbed = false
+        g.night.hauling = true
+        thief.walker.carry_off(mut g.walker)
+    }
+}
+
+/// Everything the night does while he is out and about.
+priv fn mind_the_night(mut g: Game, dt: f64, wish: Wish) {
+    draw_line(mut g)
+    notice_eyes(mut g)
+    if g.night.clock >= NIGHT {
+        if at_home(g.player.at) {
+            night_ends(mut g, .Slept)
+        } else if thief.walker.room_of(g.player.at.x, g.player.at.z) != .Walls {
+            night_ends(mut g, .Light)
+            g.mode = .Day
+            g.since = 0.0
+        }
+        return
+    }
+    mind_the_candle(mut g, dt, wish)
+}

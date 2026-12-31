@@ -1,0 +1,43 @@
+/// The second monster: what he remembers. The page can read this memory the way
+/// it reads the first one, so the order of the fields matters.
+namespace thief.walker
+
+@repr(C, u32) @derive(Copy, Eq, Show)
+pub enum Mood {
+    Round, Pause, Listen, Sniff, Track, Search, Look, Bend, Rouse, Chase, Reach, Missed, Settle, Sack, Carry, Table,
+}
+
+/// What the body is asked to do. The names are those of next/walker/INTERFACE.md.
+@repr(C, u32) @derive(Copy, Eq, Show)
+pub enum Act { None, Listen, Sniff, Peer, Reach }
+
+/// Where his round takes him.
+@repr(C, u32) @derive(Copy, Eq, Show)
+pub enum Stop { Window, Bed, Trapdoor, Kitchen, Front, Pantry }
+
+/// The sounds he makes besides his steps. The body knows the steps.
+@repr(C, u32) @derive(Copy, Eq, Show)
+pub enum Noise { Hark, Snuffle, Growl, Groan, Pat, Seize }
+
+@repr(C) @derive(Copy)
+pub struct Sign { at: thief.Vec3, loud: f64, kind: Noise }
+
+/// The thief as this one can know him. light: how well he is lit by anything but
+/// the walker's own lantern. covered: something stands between him and the eyes.
+@repr(C) @derive(Copy)
+pub struct Quarry { at: thief.Vec3, vx: f64, vz: f64, speed: f64, burden: f64, light: f64, covered: bool, low: f64 = 0.0, breath: f64 = 0.0, sack: thief.Vec3 = thief.Vec3 { x: 0.0, y: 0.0, z: 0.0 }, bait: bool = false }
+
+@repr(C)
+pub struct Walker {
+    at: thief.Vec3, yaw: f64, speed: f64, turning: f64
+    look: thief.Vec3, gaze: thief.Vec3, palm: thief.Vec3
+    grip: f64, alert: f64
+    since: f64, held: f64, busy: f64, span: f64, restless: f64
+    unease: f64, wary: f64, notice: f64, scent: f64, cover: f64, nose_in: f64
+    goal: thief.Vec3, heard: thief.Vec3, seen: thief.Vec3, lock: thief.Vec3
+    signs: [Sign; 8], count: u32, seed: u32
+    mood: Mood, act: Act, stop: Stop
+    hide: i32, bends: u32, looked: u32
+    followed: u32, stock: u32
+    has_heard: bool, guarded: bool, sure: bool, called: bool, sees: bool, locked: bool, felt: bool, grabbed: bool, robbed: bool
+}

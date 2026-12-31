@@ -1,0 +1,519 @@
+/// What he hears, what he makes of it, and where his hand goes.
+///
+/// A sound arrives weaker with distance. What is left after his own snore or the
+/// fire has covered it wakes him a little. He wakes in steps: he sleeps, he
+/// stops snoring and listens, he opens his eyes and looks to where it came from,
+/// he sees something, he reaches for it.
+namespace thief
+
+const REACH: f64 = ARM + 0.62
+const FIRESIDE: Vec3 = Vec3 { x: 0.3, y: 0.5, z: -1.9 }
+const DROWSY: Vec3 = Vec3 { x: 0.3, y: 0.3, z: -1.25 }
+const MOUTH: Vec3 = Vec3 { x: HEAD.x, y: HEAD.y - 0.08, z: HEAD.z - 0.1 }
+const STOOL: Vec3 = Vec3 { x: 0.3, y: 0.5, z: -0.3 }
+
+const FAINT: f64 = 0.02
+const STIRS: f64 = 0.35
+const WAKES: f64 = 0.62
+const SUDDEN: f64 = 0.17
+
+/// The next number between 0 and 1. The same seed gives the same game.
+pub fn dice(mut tale: Tale) -> f64 {
+    let s = tale.seed.wrapping_add(0x6d2b79f5)
+    tale.seed = s
+    let t = (s ^ (s >> 15)).wrapping_mul(s | 1)
+    t = t ^ t.wrapping_add((t ^ (t >> 7)).wrapping_mul(t | 61))
+    (t ^ (t >> 14)).to_f64() / 4294967296.0
+}
+pub fn emit(mut tale: Tale, kind: Sound, at: Vec3, loud: f64, about: Detail) {
+    if tale.count.to_u64() < tale.events.len() {
+        tale.events[tale.count.to_u64()] = Event { at, loud, about, kind }
+        tale.count += 1
+    }
+}
+
+/// What is left of a sound at his ear, before anything covers it.
+pub fn heard_at(loud: f64, at: Vec3) -> f64 { loud / (1.0 + square(apart(at, HEAD) / 1.1)) }
+/// What his own breath covers. In is louder than out, and between them is nothing.
+pub fn snore_cover(m: Monster) -> f64 {
+    let b = m.breath
+    if b < 0.4 { return 0.1 * m.snore * (std.f64.PI * b / 0.4).sin().pow(0.6) }
+    if b > 0.5 && b < 0.85 { return 0.055 * m.snore * (std.f64.PI * (b - 0.5) / 0.35).sin().pow(0.6) }
+    0.0
+}
+
+pub fn no_arm() -> Arm {
+    let o = Vec3 { x: 0.0, y: 0.0, z: 0.0 }
+    Arm { from: o, goal: o, lock: o, next: o, sweep: o, t: 0.0, side: 0, pats: 0, phase: .None, under: false, going: false }
+}
+pub fn new_monster(luck: f64) -> Monster {
+    let o = Vec3 { x: 0.0, y: 0.0, z: 0.0 }
+    Monster {
+        since: 0.0, arousal: 0.0, wary: 0.0, notice: 0.0,
+        breath: 0.6, snore: 1.0, wake: 0.0, eyes: 0.0, tension: 0.0, lean: 0.0,
+        look: DROWSY, look_amount: 0.0,
+        hands: [Hand { at: HAND_REST[0], open: 0.35, out: 0.0 }, Hand { at: HAND_REST[1], open: 0.35, out: 0.0 }],
+        heard: o, waiting: o, gaze: DROWSY, taken: o,
+        look_in: 0.0, listen: 4.0, patience: 8.0, restless: 20.0 + 12.0 * luck,
+        arm: no_arm(),
+        scan: 0, state: .Sleep, taken_by: 0,
+        has_heard: false, has_waiting: false, has_taken: false,
+        sees: false, grabbed: false, found: false,
+    }
+}
+
+priv fn turn_to(mut m: Monster, state: Mood) {
+    m.state = state
+    m.since = 0.0
+}
+priv fn wake_up(mut m: Monster, mut tale: Tale, at: Vec3) {
+    if m.state is .Sleep | .Stir {
+        emit(mut tale, .Wake, MOUTH, 0.5, Detail {})
+        emit(mut tale, .Creak, STOOL, 0.5, Detail {})
+        m.wary = std.f64.min(3.0, m.wary + 1.0)
+        m.look_in = 0.55
+    } else if m.look_in == 0.0 || m.look_in > 0.3 {
+        m.look_in = 0.3
+    }
+    m.waiting = at
+    m.has_waiting = true
+    turn_to(mut m, .Search)
+    m.scan = 0
+    m.patience = 7.0 + 1.5 * m.wary
+}
+
+/// Every sound of the thief and of what he throws comes through here.
+pub fn listen_to(mut m: Monster, mut tale: Tale, loud: f64, at: Vec3, cover: f64) {
+    let left = std.f64.max(0.0, heard_at(loud, at) - cover - snore_cover(m))
+    if left <= FAINT * (if m.state == .Sleep { 1.0 } else { 0.7 }) { return }
+    m.heard = at
+    m.has_heard = true
+    let light = 1.0 + 0.25 * m.wary
+    match m.state {
+        .Sleep => {
+            m.arousal += (left - FAINT) * 2.6 * light
+            if left > SUDDEN {
+                wake_up(mut m, mut tale, at)
+            } else if m.arousal > STIRS {
+                emit(mut tale, .Snort, MOUTH, 0.6, Detail {})
+                m.listen = 3.2 + 1.6 * dice(mut tale)
+                turn_to(mut m, .Stir)
+            }
+        }
+        .Stir => {
+            m.arousal += (left - FAINT * 0.7) * 6.0 * light
+            if m.arousal > WAKES || left > 0.11 { wake_up(mut m, mut tale, at) }
+        }
+        .Search => { if left > 0.042 { wake_up(mut m, mut tale, at) } }
+        .Settle => { if left > 0.022 { wake_up(mut m, mut tale, at) } }
+        .Reach => {}
+    }
+}
+
+/// Looks for the thief. True once he is sure.
+priv fn sight(mut m: Monster, dt: f64, prey: Prey) -> bool {
+    let eye = Vec3 { x: HEAD.x, y: HEAD.y + 0.05, z: HEAD.z }
+    let at = Vec3 { x: prey.at.x, y: prey.at.y + 0.12 - 0.055 * prey.low, z: prey.at.z }
+    let g = Vec3 { x: m.look.x - eye.x, y: m.look.y - eye.y, z: m.look.z - eye.z }
+    let v = Vec3 { x: at.x - eye.x, y: at.y - eye.y, z: at.z - eye.z }
+    let size = long(g.x, g.y, g.z) * long(v.x, v.y, v.z)
+    let cos = if size > 0.0 { (g.x * v.x + g.y * v.y + g.z * v.z) / size } else { 0.0 }
+    let off = clamp(cos, -1.0, 1.0).acos() * 180.0 / std.f64.PI
+    let open = m.eyes * m.look_amount > 0.5 && !blocked(eye, at, false)
+    let cone = if !open || off >= 42.0 { 0.0 } else if off < 13.0 { 1.0 } else { 0.55 * (1.0 - (off - 13.0) / 29.0) + 0.05 }
+    let rate = 0.0
+    if cone > 0.0 {
+        let moving = std.f64.min(1.4, prey.speed / 0.2)
+        rate = cone * (0.12 + 1.15 * (if prey.light >= 0.0 { prey.light } else { light_at(prey.at) })) * (0.28 + 1.1 * moving + 0.25 * std.f64.min(1.0, prey.burden)) * (1.0 - 0.4 * prey.low)
+    }
+    m.notice = clamp(m.notice + dt * (if rate > 0.02 { 1.5 * rate } else { -0.35 }), 0.0, 1.2)
+    m.sees = cone > 0.0 && m.notice > 0.5
+    cone > 0.0 && m.notice >= 1.0
+}
+
+priv fn begin(mut m: Monster, mut tale: Tale, prey: Prey) {
+    let side: u32 = if prey.at.x < 0.3 { 0 } else { 1 }
+    if apart(SHOULDER[side.to_u64()], prey.at) > REACH + 0.1 { return }
+    m.arm = Arm { side, phase: .Raise, from: m.hands[side.to_u64()].at, goal: prey.at, ..no_arm() }
+    emit(mut tale, .Creak, STOOL, 0.7, Detail {})
+    turn_to(mut m, .Reach)
+}
+/// No further than his arm goes when he leans into it.
+priv fn within(side: u32, p: Vec3) -> Vec3 {
+    let s = SHOULDER[side.to_u64()]
+    let d = apart(s, p)
+    if d <= REACH { return p }
+    let q = toward(s, p, REACH / d)
+    Vec3 { y: std.f64.max(p.y, q.y), ..q }
+}
+priv fn outward(side: u32) -> f64 { if side == 0 { -1.0 } else { 1.0 } }
+
+/// Brings the hand to p. k: how much of the way it makes in a sixtieth of a second.
+priv fn place(mut m: Monster, dt: f64, p: Vec3, open: f64, k: f64) {
+    let side = m.arm.side.to_u64()
+    let hand = m.hands[side]
+    let f = if k >= 1.0 { 1.0 } else { 1.0 - (1.0 - k).pow(dt * 60.0) }
+    hand.at = toward(hand.at, within(m.arm.side, p), f)
+    hand.open += (open - hand.open) * std.f64.min(1.0, dt * 9.0)
+    hand.out = std.f64.min(1.0, hand.out + dt * 3.0)
+    m.hands[side] = hand
+}
+priv fn track(mut m: Monster, dt: f64, prey: Prey, speed: f64) {
+    if !m.sees && m.arm.phase == .Hover { return }
+    let dx = prey.at.x - m.arm.goal.x
+    let dz = prey.at.z - m.arm.goal.z
+    let d = flat(dx, dz)
+    let s = if d > 0.0 { std.f64.min(1.0, speed * dt / d) } else { 1.0 }
+    m.arm.goal = Vec3 { x: m.arm.goal.x + dx * s, y: prey.at.y, z: m.arm.goal.z + dz * s }
+}
+priv fn touches(hand: Vec3, prey: Prey, r: f64) -> bool {
+    flat(prey.at.x - hand.x, prey.at.z - hand.z) < r && (prey.at.y - (hand.y - 0.045)).abs() < 0.12
+}
+priv fn next_phase(mut m: Monster, phase: Phase) {
+    m.arm.phase = phase
+    m.arm.t = 0.0
+    m.arm.from = m.hands[m.arm.side.to_u64()].at
+}
+priv fn back(mut m: Monster) {
+    next_phase(mut m, .Return)
+    turn_to(mut m, .Search)
+    m.patience = 5.0 + m.wary
+    m.scan = 1
+}
+
+/// Off the knee, out past his side, and up over it.
+priv fn raise(mut m: Monster, dt: f64, prey: Prey) {
+    track(mut m, dt, prey, 1.2)
+    let a = m.arm
+    let via = Vec3 { x: a.from.x + outward(a.side) * 0.34, y: 1.02, z: -0.72 }
+    let above = Vec3 { y: a.goal.y + 0.46, ..a.goal }
+    place(mut m, dt, bow(a.from, via, above, ease(a.t / 0.8)), 1.0, 1.0)
+    if a.t >= 0.8 { next_phase(mut m, .Hover) }
+}
+priv fn hover(mut m: Monster, dt: f64, prey: Prey) {
+    track(mut m, dt, prey, 0.55)
+    let a = m.arm
+    let to = Vec3 {
+        x: a.goal.x + 0.012 * (a.t * 7.0 + 7.0).sin(),
+        y: a.goal.y + 0.4 + 0.012 * (a.t * 5.0 + 5.0).sin(),
+        z: a.goal.z + 0.012 * (a.t * 6.0 + 6.0).sin(),
+    }
+    place(mut m, dt, to, 1.0, 0.16)
+    if a.t < 0.5 { return }
+    let lead = 0.12
+    let lock = if m.sees { Vec3 { x: prey.at.x + prey.vx * lead, y: prey.at.y, z: prey.at.z + prey.vz * lead } } else { a.goal }
+    let top = cover_top(lock)
+    m.arm.under = top is .Some(_)
+    lock.y = top ?? ground_at(lock.x, lock.y + 0.08, lock.z, 0.02)
+    m.arm.lock = within(a.side, lock)
+    next_phase(mut m, .Strike)
+}
+priv fn strike(mut m: Monster, mut tale: Tale, dt: f64, prey: Prey) {
+    let a = m.arm
+    place(mut m, dt, toward(a.from, Vec3 { y: a.lock.y + 0.045, ..a.lock }, unit(a.t / 0.27).pow(1.8)), 0.75, 1.0)
+    if a.t < 0.27 { return }
+    let hand = m.hands[a.side.to_u64()].at
+    emit(mut tale, .Slap, hand, 1.4, Detail { surface: if hand.y > 0.1 { .Board } else { .Stone } })
+    if touches(hand, prey, 0.135) {
+        m.grabbed = true
+        return
+    }
+    next_phase(mut m, if a.under { .Grope } else { .Hold })
+    // From the edge of the table that is nearer to him.
+    m.arm.sweep = Vec3 { x: std.f64.max(hand.x, -0.62), ..hand }
+}
+priv fn hold(mut m: Monster, dt: f64) {
+    let a = m.arm
+    place(mut m, dt, Vec3 { y: a.from.y + 0.02 * ease((a.t - 0.25) / 0.3), ..a.from }, 0.3 + 0.5 * ease((a.t - 0.3) / 0.3), 0.3)
+    if a.t > 0.6 {
+        next_phase(mut m, .Pat)
+        m.arm.pats = 0
+        m.arm.going = false
+    }
+}
+/// He feels for it, toward the last thing he heard.
+priv fn pat(mut m: Monster, mut tale: Tale, dt: f64, prey: Prey) {
+    if m.arm.t > 0.62 {
+        let hand = m.hands[m.arm.side.to_u64()].at
+        emit(mut tale, .Pat, hand, 0.35, Detail { surface: if hand.y > 0.12 { .Board } else { .Stone } })
+        if touches(hand, prey, 0.1) {
+            m.grabbed = true
+            return
+        }
+        next_phase(mut m, .Pat)
+        m.arm.pats += 1
+        if m.arm.pats >= 3 {
+            back(mut m)
+            return
+        }
+        let lead = if m.has_heard && flat(m.heard.x - hand.x, m.heard.z - hand.z) < 0.6 { m.heard } else { hand }
+        let a = dice(mut tale) * 6.28
+        m.arm.next = Vec3 { x: hand.x + clamp(lead.x - hand.x, -0.16, 0.16) + 0.07 * a.cos(), y: hand.y, z: hand.z + clamp(lead.z - hand.z, -0.16, 0.16) + 0.07 * a.sin() }
+        m.arm.going = true
+    }
+    let a = m.arm
+    let u = ease(a.t / 0.58)
+    let to = toward(a.from, if a.going { a.next } else { a.from }, u)
+    to.y = ground_at(to.x, a.lock.y + 0.02, to.z, 0.02) + 0.045 + 0.07 * (std.f64.PI * u).sin()
+    place(mut m, dt, to, 0.8, 1.0)
+}
+/// Under the table or the bench: along the floor, slowly, as deep as his arm allows.
+priv fn grope(mut m: Monster, dt: f64, prey: Prey) {
+    let a = m.arm
+    if a.t < 0.9 {
+        let to = Vec3 {
+            x: a.from.x + (a.sweep.x + 0.2 - a.from.x) * ease(a.t / 0.7),
+            y: a.from.y + (0.07 - a.from.y) * ease((a.t - 0.25) / 0.65),
+            z: a.sweep.z,
+        }
+        place(mut m, dt, to, 0.7, 1.0)
+        return
+    }
+    let hand = m.hands[a.side.to_u64()]
+    let dx = prey.at.x - hand.at.x
+    let dz = prey.at.z - hand.at.z
+    let far = flat(dx, dz)
+    let d = if far > 0.0 { far } else { 1.0 }
+    let v = 0.2 * dt
+    let q = within(a.side, Vec3 {
+        x: std.f64.max(-1.12, hand.at.x + dx / d * v),
+        y: 0.07 + 0.01 * (a.t * 5.0).sin(),
+        z: hand.at.z + dz / d * v * 0.7,
+    })
+    hand.at = Vec3 { y: std.f64.max(0.05, q.y), ..q }
+    hand.open += (0.55 + 0.3 * (a.t * 4.0).sin() - hand.open) * dt * 6.0
+    m.hands[a.side.to_u64()] = hand
+    if d < 0.12 && prey.at.y < 0.1 {
+        m.grabbed = true
+    } else if a.t > 3.2 {
+        back(mut m)
+    }
+}
+priv fn put_away(mut m: Monster, dt: f64) {
+    m.arm.t += dt
+    let a = m.arm
+    let home = HAND_REST[a.side.to_u64()]
+    let u = ease(a.t / 1.5)
+    let hand = m.hands[a.side.to_u64()]
+    hand.at = bow(a.from, Vec3 { x: home.x + outward(a.side) * 0.36, y: 1.0, z: -0.65 }, home, u)
+    hand.out = 1.0 - u
+    hand.open += (0.35 - hand.open) * dt * 3.0
+    m.hands[a.side.to_u64()] = hand
+    if u >= 1.0 { m.arm.phase = .None }
+}
+priv fn move_arm(mut m: Monster, mut tale: Tale, dt: f64, prey: Prey) {
+    let phase = m.arm.phase
+    if phase == .None { return }
+    if phase == .Return {
+        put_away(mut m, dt)
+        return
+    }
+    m.arm.t += dt
+    match phase {
+        .Raise => raise(mut m, dt, prey),
+        .Hover => hover(mut m, dt, prey),
+        .Strike => strike(mut m, mut tale, dt, prey),
+        .Hold => hold(mut m, dt),
+        .Pat => pat(mut m, mut tale, dt, prey),
+        .Grope => grope(mut m, dt, prey),
+        .None | .Return => {}
+    }
+}
+
+/// Moves x toward to, by no more than down or up in a second.
+priv fn drift(x: f64, to: f64, dt: f64, down: f64, up: f64) -> f64 { x + clamp(to - x, -dt * down, dt * up) }
+
+/// The last thing dropped near the place he looks at.
+priv fn fresh_mark(trail: Trail, gaze: Vec3) -> Option<Vec3> {
+    let kept = std.num.min(trail.dropped - trail.swept, 160)
+    for i in 0..kept {
+        let mark = trail.marks[((trail.dropped - 1 - i) % 160).to_u64()].at
+        if flat(mark.x - gaze.x, mark.z - gaze.z) < 0.9 { return .Some(mark) }
+    }
+    .None
+}
+/// Around it: along a trail if there is one, over the table, behind him.
+priv fn look_around(mut m: Monster, mut tale: Tale, trail: Trail) {
+    if m.scan % 3 != 2 {
+        if fresh_mark(trail, m.gaze) is .Some(mark) {
+            m.gaze = mark
+            return
+        }
+    }
+    let h = if m.has_heard { m.heard } else { DROWSY }
+    let x = clamp(h.x + (dice(mut tale) - 0.5) * 1.1, -1.9, 1.9)
+    let z = clamp(h.z + (dice(mut tale) - 0.5) * 1.1, -1.7, 1.8)
+    m.gaze = Vec3 { x, y: h.y, z }
+}
+
+pub fn step_monster(mut m: Monster, mut tale: Tale, trail: Trail, dt: f64, prey: Prey) {
+    m.since += dt
+    let asleep = m.state is .Sleep | .Stir
+    let up = m.state is .Search | .Reach
+    let stirs = m.state == .Stir
+    let reaches = m.state == .Reach
+    m.breath = (m.breath + dt / (if stirs { 11.0 } else if asleep { 5.4 } else { 3.8 })).fract()
+    // The snore thins out before it stops. That is the warning.
+    let s = match m.state {
+        .Sleep => 1.0 - 0.45 * std.f64.min(1.0, m.arousal / STIRS),
+        .Settle => 0.35,
+        .Stir => 0.0,
+        .Search | .Reach => 0.22,
+    }
+    m.snore += (s - m.snore) * std.f64.min(1.0, dt * (if s < m.snore { 7.0 } else { 0.8 }))
+    let awake: f64 = if up { 1.0 } else { 0.0 }
+    m.wake = drift(m.wake, if stirs { 0.12 } else { awake }, dt, 0.35, 0.95)
+    m.eyes = drift(m.eyes, if stirs { 0.1 } else { awake }, dt, 0.4, 2.2)
+    m.look_amount = drift(m.look_amount, awake, dt, 0.45, 1.5)
+    m.tension = drift(m.tension, if reaches { 1.0 } else if up { 0.5 } else if stirs { 0.3 } else { 0.0 }, dt, 0.4, 2.0)
+    let curious = up && m.has_heard && m.since > 1.5 && m.since < m.patience - 1.0
+    m.lean = drift(m.lean, if reaches { 1.0 } else if m.arm.phase != .None { 0.6 } else if curious { 0.4 } else { 0.0 }, dt, 0.7, 1.5)
+    m.wary = std.f64.max(0.0, m.wary - dt / 45.0)
+
+    if m.state == .Sleep {
+        m.arousal = std.f64.max(0.0, m.arousal - 0.022 * dt)
+        // He is an old sleeper. Now and then his breath stops by itself.
+        m.restless -= dt
+        if m.restless < 0.0 && m.breath > 0.86 {
+            m.restless = 17.0 + 20.0 * dice(mut tale)
+            m.arousal = std.f64.max(m.arousal, 0.2)
+            emit(mut tale, .Snort, MOUTH, 0.35, Detail {})
+            m.listen = 2.6 + 1.6 * dice(mut tale)
+            turn_to(mut m, .Stir)
+        }
+    }
+    if m.state == .Stir && m.since > m.listen {
+        m.arousal = 0.12
+        turn_to(mut m, .Sleep)
+    }
+    if m.state == .Settle {
+        m.gaze = DROWSY
+        if m.since > 4.5 {
+            m.arousal = 0.15
+            turn_to(mut m, .Sleep)
+        }
+    }
+    if m.state == .Search {
+        if m.has_waiting {
+            m.look_in -= dt
+            if m.look_in <= 0.0 {
+                m.gaze = m.waiting
+                m.has_waiting = false
+            }
+        }
+        let turn = (m.since / 1.9).to_i32()
+        if turn > m.scan && !m.has_waiting {
+            m.scan = turn
+            look_around(mut m, mut tale, trail)
+        }
+        if m.since > m.patience - 1.6 && !m.sees { m.gaze = FIRESIDE }
+        if m.since > m.patience {
+            turn_to(mut m, .Settle)
+            m.notice = 0.0
+        }
+    }
+    if m.state == .Reach || m.sees { m.gaze = Vec3 { y: prey.at.y + 0.1, ..prey.at } }
+    m.look = toward(m.look, m.gaze, std.f64.min(1.0, dt * (if m.state == .Reach { 9.0 } else { 4.2 })))
+
+    let seen = !asleep && sight(mut m, dt, prey)
+    if m.state == .Search && seen && m.arm.phase == .None {
+        if !m.found { emit(mut tale, .Grunt, MOUTH, 0.9, Detail {}) }
+        m.found = true
+        m.since = std.f64.min(m.since, 3.0)
+        if m.eyes > 0.9 && m.wake > 0.7 { begin(mut m, mut tale, prey) }
+    } else if !seen {
+        m.found = false
+    }
+    move_arm(mut m, mut tale, dt, prey)
+}
+
+/// He has it. The fist closes, and he lifts it up to where he can see it.
+pub fn carry(mut m: Monster, dt: f64, since: f64) -> Vec3 {
+    let side = m.arm.side
+    let hand = m.hands[side.to_u64()]
+    if !m.has_taken {
+        m.has_taken = true
+        m.taken = hand.at
+        m.taken_by = side
+    }
+    let u = ease((since - 0.55) / 1.9)
+    let via = Vec3 { x: HEAD.x + outward(side) * 0.62, y: 1.2, z: -0.7 }
+    let end = Vec3 { x: HEAD.x + outward(side) * 0.03, y: HEAD.y - 0.03, z: HEAD.z - 0.47 }
+    hand.at = bow(m.taken, via, end, u)
+    hand.open += (0.12 - hand.open) * std.f64.min(1.0, dt * 14.0)
+    hand.out = 1.0
+    m.hands[side.to_u64()] = hand
+    m.breath = (m.breath + dt / 3.6).fract()
+    m.lean += ((if u < 0.4 { 1.0 } else { 0.1 }) - m.lean) * std.f64.min(1.0, dt * 2.5)
+    m.eyes = std.f64.min(1.0, m.eyes + dt * 2.0)
+    m.wake = std.f64.min(1.0, m.wake + dt)
+    m.look = toward(m.look, hand.at, std.f64.min(1.0, dt * 7.0))
+    hand.at
+}
+
+const TABLE: Vec3 = Vec3 { x: -0.9, y: 0.82, z: 0.1 }
+const GONE: Prey = Prey { at: Vec3 { x: 1.35, y: 0.0, z: 2.2 }, vx: 0.0, vz: 0.0, speed: 0.0, burden: 0.0 }
+
+/// Lets this many seconds pass while the thief is there.
+priv fn wait(mut g: Game, seconds: f64, prey: Prey) {
+    for _ in 0..(seconds * 120.0).to_u64() { step_monster(mut g.monster, mut g.tale, g.trail, 1.0 / 120.0, prey) }
+}
+/// Makes the same small noise until he is in another mood.
+priv fn bother(mut g: Game) {
+    let mood = g.monster.state
+    for _ in 0..9 { if g.monster.state == mood { listen_to(mut g.monster, mut g.tale, 0.25, TABLE, 0.0) } }
+}
+/// How long he looks at this place before he is sure that somebody is there.
+priv fn until_seen(at: Vec3, speed: f64) -> f64 {
+    let g = new_game(1)
+    listen_to(mut g.monster, mut g.tale, 2.0, at, 0.0)
+    wait(mut g, 1.8, GONE)
+    let t = 0.0
+    while t < 4.0 && g.monster.notice < 1.0 {
+        wait(mut g, 0.0084, Prey { at, speed, ..GONE })
+        g.monster.since = 1.0
+        t += 1.0 / 120.0
+    }
+    t
+}
+
+test "a sound gets weaker on its way to his ear" {
+    assert heard_at(1.0, Vec3 { y: 0.0, ..HEAD }) > 2.0 * heard_at(1.0, Vec3 { x: 1.35, y: 0.0, z: 1.8 })
+}
+test "his snore covers a step, the gap between two breaths does not" {
+    let g = new_game(1)
+    g.monster.breath = 0.2
+    listen_to(mut g.monster, mut g.tale, 0.25, TABLE, 0.0)
+    assert g.monster.arousal == 0.0
+    g.monster.breath = 0.95
+    listen_to(mut g.monster, mut g.tale, 0.25, TABLE, 0.2)
+    assert g.monster.arousal == 0.0
+    listen_to(mut g.monster, mut g.tale, 0.25, TABLE, 0.0)
+    assert g.monster.arousal > 0.0
+}
+test "he sleeps, listens, looks to where it came from, and sleeps again" {
+    let g = new_game(1)
+    g.monster.breath = 0.95
+    bother(mut g)
+    assert g.monster.state == .Stir
+    wait(mut g, 0.5, GONE)
+    bother(mut g)
+    assert g.monster.state == .Search
+    wait(mut g, 1.6, GONE)
+    assert flat(g.monster.look.x - TABLE.x, g.monster.look.z - TABLE.z) < 0.25
+    wait(mut g, 8.0, GONE)
+    assert g.monster.state == .Settle
+    wait(mut g, 4.0, GONE)
+    assert g.monster.state == .Sleep
+}
+test "left alone after a small noise he goes back to snoring" {
+    let g = new_game(1)
+    g.monster.breath = 0.95
+    bother(mut g)
+    wait(mut g, 7.0, GONE)
+    assert g.monster.state == .Sleep
+}
+test "standing still in the dark is not seen, walking in the light is" {
+    assert until_seen(Vec3 { x: 0.35, y: 0.0, z: 1.4 }, 0.0) > 3.9
+    assert until_seen(Vec3 { x: -0.95, y: 0.82, z: -0.2 }, 0.2) < 1.2
+}

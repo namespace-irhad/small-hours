@@ -1,0 +1,22 @@
+/// For the whole house: put beside walker.blood by take.mjs.
+namespace thief.walker
+
+/// He stands in the room, has heard something at this hiding place and looks. How long until he has
+/// the thief who lies there with much on him. 99: he bent down and did not find him, or never bent down.
+fn finds(i: u64) -> f64 {
+    let h = HIDES[i]
+    let c = standing_at(match h.room { .Bedroom => .Window, .Pantry => .Pantry, _ => .Trapdoor })
+    let q = Quarry { covered: true, burden: 0.8, ..thief_at(h.at, 0.0, 0.0) }
+    c.w.heard = q.at
+    c.w.nose_in = 99.0
+    // Alarmed, so that he bends down more than once.
+    c.w.wary = 3.0
+    turn_to(mut c.w, .Look)
+    until(mut c, .Rouse, 60.0, q)
+}
+test "at every hiding place he finds who smells of much when he bends down there, inside of the wall he does not" {
+    let wrong: std.Vec<u64> = []
+    for i: u64 in 0..HIDES.len() { if (finds(i) == 99.0) != HIDES[i].hole { wrong.push(i) } }
+    let none: std.Vec<u64> = []
+    assert wrong == none
+}

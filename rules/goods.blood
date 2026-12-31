@@ -1,0 +1,386 @@
+/// The eight foods that are more than a weight. What they do in his hands, in
+/// the sack and on the floor. The numbers of each come from goods_list.blood.
+///
+/// The walker needs nothing new for it: he hears sounds, he smells what the thief
+/// has with him, and he follows marks on the floor.
+namespace thief
+
+@repr(C, u32) @derive(Copy, Eq)
+pub enum Kind { Plain, Sausages, Egg, Apple, Honey, Nuts, Fish, Pie, Spoon }
+/// Into the sack, behind him on the end of his arm, or before him in both arms.
+@repr(C, u32) @derive(Copy, Eq)
+pub enum Hold { Bag, Drag, Arms }
+/// What a mark on the floor is.
+@repr(C, u32) @derive(Copy, Eq)
+pub enum Smear { Plain, Honey, Egg, Smell }
+
+/// How loud it is when taken, with each step, running, and falling from the
+/// table. How far away it can be smelled, in the open and in the sack.
+@derive(Copy)
+pub struct Trait { kind: Kind, hold: Hold, take: f64, step: f64, run: f64, drop: f64, smell: f64, bagged: f64 }
+/// A floor that is not level: what is round rolls that way.
+@derive(Copy)
+pub struct Lean { x0: f64, x1: f64, z0: f64, z1: f64, y0: f64, y1: f64, pull_x: f64, pull_z: f64 }
+
+@repr(C) @derive(Copy)
+pub struct Knot { at: Vec3 }
+
+/// tilt: how far the pot leans, 0..1. spin: how fast he turns. reek: what hangs
+/// in his shirt. taut: how hard the string tugs at his arm, 0..1. rough: he let the
+/// sack fall while running.
+@repr(C)
+pub struct Goods {
+    knots: [Knot; 6], lid: Vec3, mess: Vec3
+    yaw: f64, spin: f64, tilt: f64, reek: f64, dripped: f64, clinked: f64, rolled: f64, taut: f64
+    lid_off: bool, broken: bool, down: bool, rough: bool
+}
+
+const LINK: f64 = 0.104
+/// The smell of the fish stays in his shirt this long.
+const STAYS: f64 = 40.0
+/// What is in his shirt then smells as far as the fish did in the sack.
+const SHIRT: f64 = 3.0
+/// Under its lid the pie smells no further than this.
+const LIDDED: f64 = 0.4
+/// Turning faster than this, in radians a second, slides the lid and tilts the pot.
+const SLIDES: f64 = 1.4
+/// He comes down this hard and the egg is gone: running, and at a walk.
+const HASTY: f64 = 1.6
+const CALM: f64 = 2.3
+/// A sack that comes down faster than this has fallen off something high.
+const DROPS: f64 = 1.8
+/// Between two tugs of the string he walks at least this far.
+const TUGS: f64 = 0.35
+
+pub fn new_goods() -> Goods {
+    let o = Vec3 { x: 0.0, y: 0.0, z: 0.0 }
+    Goods {
+        knots: [Knot { at: o }; 6], lid: o, mess: o,
+        yaw: 0.0, spin: 0.0, tilt: 0.0, reek: 0.0, dripped: 0.0, clinked: 0.0, rolled: 0.0, taut: 0.0,
+        lid_off: false, broken: false, down: false, rough: false,
+    }
+}
+
+// What he has, and how.
+
+pub fn by_hand(food: i32) -> bool { food >= 0 && TRAITS[food.to_u64()].hold != .Bag }
+pub fn kind_in_hand(g: Game) -> Kind { if g.player.carrying >= 0 { TRAITS[g.player.carrying.to_u64()].kind } else { .Plain } }
+pub fn arms_full(g: Game) -> bool { g.player.carrying >= 0 && TRAITS[g.player.carrying.to_u64()].hold == .Arms }
+/// Where in the list the thing of this kind is that he has in the sack, or -1.
+priv fn in_sack(g: Game, kind: Kind) -> i32 {
+    for i in 0..g.player.bagged {
+        let food = g.player.bag[i.to_u64()]
+        if TRAITS[food.to_u64()].kind == kind { return food.to_i32() }
+    }
+    -1
+}
+/// A smell that reaches so far, as the weight of food that the walker would smell as well.
+/// At that distance he needs about four and a half seconds to be sure.
+/// What reaches less than 0.8 m is weaker as well, else it would add up while he hides.
+priv fn whiff(far: f64) -> f64 { std.f64.max(0.0, (0.1 * std.f64.min(1.0, far / 0.8) * (1.0 + square(far / 1.1)) - 0.03) / 0.3) }
+/// How much the thief smells of food. Things without a rule smell by their weight, as before.
+pub fn nose(g: Game) -> f64 {
+    let plain = 0.0
+    let strong = 0.0
+    for i in 0..g.player.bagged {
+        let food = g.player.bag[i.to_u64()].to_u64()
+        if TRAITS[food].kind == .Plain { plain += g.items[food].weight } else { strong += whiff(TRAITS[food].bagged) }
+    }
+    if g.player.carrying >= 0 {
+        let food = g.player.carrying.to_u64()
+        let t = TRAITS[food]
+        if t.kind == .Plain {
+            plain += g.items[food].weight
+        } else {
+            strong += whiff(if t.kind == .Pie && !g.goods.lid_off { LIDDED } else { t.smell })
+        }
+    }
+    plain + std.f64.max(strong, g.goods.reek)
+}
+priv fn leave(mut g: Game, at: Vec3, wide: f64, smear: Smear) {
+    g.trail.marks[(g.trail.dropped % 160).to_u64()] = Mark { at, wide, fat: false, smear }
+    g.trail.dropped += 1
+}
+
+// Taking and putting down.
+
+/// He holds on to the pie a moment longer: then it is only the lid that comes.
+pub fn keeps_holding(mut g: Game, a: Act, wish: Wish) -> bool {
+    if TRAITS[a.food.to_u64()].kind != .Pie || g.goods.lid_off || !wish.hold || a.t < 0.4 || a.t >= 0.7 { return false }
+    g.player.act = Act { t: 0.0, time: 1.4, kind: .Lid, ..a }
+    true
+}
+pub fn lift_lid(mut g: Game, a: Act, was: f64) {
+    let at = g.items[a.food.to_u64()].at
+    if was < 0.3 && a.t >= 0.3 { sound(mut g, .Clink, at, 0.11, Detail { food: a.food.to_i32() }) }
+    if was < 0.85 && a.t >= 0.85 { lay_lid(mut g, at) }
+}
+/// Beside the dish, on his right.
+priv fn lay_lid(mut g: Game, from: Vec3) {
+    let f = ahead(g.player)
+    let x = from.x - f.z * 0.17
+    let z = from.z + f.x * 0.17
+    g.goods.lid = Vec3 { x, y: ground_at(x, from.y + 0.01, z, 0.0), z }
+    g.goods.lid_off = true
+}
+/// The first time the string comes off its hook and falls.
+pub fn seized(mut g: Game, i: u64) {
+    if TRAITS[i].kind != .Sausages || g.goods.down { return }
+    let at = g.items[i].at
+    for k: u64 in 0..6 { g.goods.knots[k].at = Vec3 { y: at.y + LINK * k.to_f64(), ..at } }
+    g.goods.down = true
+}
+pub fn hold_up(mut g: Game, i: u64) {
+    let p = g.player
+    let f = ahead(p)
+    let it = g.items[i]
+    // What is wide is held further away and lower, else he sees nothing but the dish.
+    let wide = 0.045 + 0.55 * FOOD[i].long
+    it.at = Vec3 { x: p.at.x + f.x * wide, y: p.at.y + 0.105 - 0.3 * FOOD[i].long - 0.045 * g.body.low, z: p.at.z + f.z * wide }
+    it.turn = p.yaw
+    it.vx = 0.0
+    it.vy = 0.0
+    it.vz = 0.0
+    g.items[i] = it
+}
+/// E with something in his arms: down before his feet, softly.
+pub fn put_down(mut g: Game) {
+    let full = arms_full(g)
+    let i = g.player.carrying
+    release(mut g)
+    if !full { return }
+    let at = g.player.at
+    let f = ahead(g.player)
+    let o = Vec3 { x: 0.0, y: 0.0, z: 0.0 }
+    drop_at(mut g, i.to_u64(), Vec3 { x: at.x + f.x * 0.11, y: at.y + 0.004, z: at.z + f.z * 0.11 }, o)
+    let it = g.items[i.to_u64()]
+    sound(mut g, .Knock, it.at, 0.3 * TRAITS[i.to_u64()].take, Detail { surface: surface_at(at.x, at.y, at.z), weight: it.weight, food: i })
+}
+
+// Steps, jolts and turns.
+
+pub fn scrape_of(g: Game, s: Surface) -> f64 { if kind_in_hand(g) == .Plain { scrape(s) } else { 0.0 } }
+/// A string is lighter to pull than a ham, except for the moment when it tugs at a corner.
+pub fn pull(g: Game) -> f64 { if kind_in_hand(g) == .Sausages { 1.5 * (1.0 - 0.6 * g.goods.taut) } else { 1.0 } }
+
+/// What a step adds. The nuts and the lid go by how fast he walks.
+pub fn rattle(mut g: Game, p: Vec3) -> f64 {
+    let v = g.player.speed
+    let run = v > 0.3
+    let more = 0.0
+    for i in 0..g.player.bagged {
+        let t = TRAITS[g.player.bag[i.to_u64()].to_u64()]
+        more += if run { t.run } else { t.step }
+    }
+    if g.player.carrying < 0 { return more }
+    let t = TRAITS[g.player.carrying.to_u64()]
+    match t.kind {
+        .Nuts => {
+            let x = std.f64.min(t.run, t.step * (v / 0.2).pow(1.5))
+            emit(mut g.tale, .Rattle, p, x, Detail { run })
+            more += x
+        }
+        .Pie => {
+            if !g.goods.lid_off {
+                let x = std.f64.min(t.run, t.step * (v / 0.17).pow(1.8))
+                if x > 0.03 { emit(mut g.tale, .Clink, p, x, Detail { run }) }
+                more += x
+            }
+        }
+        .Sausages => { more += if v > 0.2 { t.run } else { t.step } }
+        _ => { more += if run { t.run } else { t.step } }
+    }
+    more
+}
+/// Something shakes him. hard: at 1 an egg breaks.
+priv fn shake(mut g: Game, hard: f64) {
+    let p = g.player.at
+    let egg = in_sack(g, .Egg)
+    if egg >= 0 && hard >= 1.0 {
+        pull_out(mut g, egg.to_u32())
+        g.items[egg.to_u64()] = crack_egg(mut g, egg.to_u64(), p)
+        if g.player.act.kind is .Throw | .Out && g.player.act.food.to_i32() == egg { g.player.act.kind = .None }
+    }
+    match kind_in_hand(g) {
+        .Honey => { g.goods.tilt = std.f64.max(g.goods.tilt, std.f64.min(1.0, hard)) }
+        .Nuts => sound(mut g, .Rattle, p, 0.2 * std.f64.min(1.5, hard), Detail {}),
+        .Pie => { if !g.goods.lid_off { sound(mut g, .Clink, p, 0.22 * std.f64.min(1.5, hard), Detail {}) } }
+        _ => {}
+    }
+}
+/// He lands. Low he takes it in his knees.
+pub fn jolt(mut g: Game, v: f64) {
+    let felt = v * (1.0 - 0.5 * g.body.low)
+    if felt > 1.2 { shake(mut g, felt / (if g.player.speed > 0.3 { HASTY } else { CALM })) }
+}
+/// He runs against something. v: how fast. At a walk it is nothing.
+pub fn run_into(mut g: Game, v: f64) { if v > 0.4 { shake(mut g, v / 0.45) } }
+
+// On the floor.
+
+/// It is gone, and what was in it lies there. He has some of it on him.
+priv fn crack_egg(mut g: Game, i: u64, at: Vec3) -> Item {
+    let floor = Vec3 { y: ground_at(at.x, at.y + 0.02, at.z, 0.02), ..at }
+    let d = apart(at, g.player.at)
+    g.goods.broken = true
+    g.goods.mess = floor
+    leave(mut g, floor, 0.6, .Egg)
+    if d < 0.15 { g.goods.reek = std.f64.max(g.goods.reek, whiff(1.2)) }
+    sound(mut g, .Break, at, TRAITS[i].drop, Detail { surface: surface_at(at.x, floor.y, at.z), food: i.to_i32(), fall: true })
+    // Out of the game like something in the sack, but in no sack.
+    Item { at: floor, vx: 0.0, vy: 0.0, vz: 0.0, held: false, in_hand: false, asleep: true, bagged: true, ..g.items[i] }
+}
+pub fn spring(i: u64) -> f64 { match TRAITS[i].kind { .Apple => 0.5, _ => 0.25 } }
+/// How fast it loses its way on the floor. The apple loses the same each second, so it goes far.
+pub fn slowed(i: u64, it: Item) -> f64 {
+    if TRAITS[i].kind == .Apple {
+        if surface_at(it.at.x, it.at.y, it.at.z) is .Cloth | .Fur | .Straw { return -3.0 }
+        return -0.35 / std.f64.max(0.02, flat(it.vx, it.vz))
+    }
+    if it.weight < 0.2 { -5.0 } else { -9.0 }
+}
+pub fn land_food(mut g: Game, mut it: Item, i: u64, floor: f64) {
+    let v = 0.0 - it.vy
+    let t = TRAITS[i]
+    it.at.y = floor
+    it.vy = 0.0
+    if v <= 0.35 { return }
+    let surface = surface_at(it.at.x, floor, it.at.z)
+    if t.kind == .Egg && v > 1.5 {
+        it = crack_egg(mut g, i, it.at)
+        return
+    }
+    // Silver sings on stone and only knocks on wood.
+    let silver: f64 = match surface { .None | .Stone => 1.0, .Cloth | .Fur => 0.1, _ => 0.4 }
+    let soft: f64 = if t.kind == .Spoon { silver } else if surface is .Cloth | .Fur { 0.35 } else { 1.0 }
+    let kind: Sound = match t.kind { .Spoon => .Ring, .Nuts => .Rattle, .Apple | .Egg => .Bounce, _ => .Knock }
+    sound(mut g, kind, it.at, clamp(t.drop * v / 4.0 * soft, 0.0, 1.5), Detail { surface, weight: it.weight, food: i.to_i32(), fall: true })
+    if t.kind == .Pie && !g.goods.lid_off && v > 0.6 {
+        sound(mut g, .Clink, it.at, 0.22, Detail { food: i.to_i32() })
+        lay_lid(mut g, it.at)
+    }
+    if t.kind == .Honey && v > 0.6 { leave(mut g, it.at, 0.3, .Honey) }
+    // What smells and lies on the floor he finds by his nose.
+    if t.smell > 0.8 && floor < 0.05 && !it.held { leave(mut g, it.at, t.smell - 0.6, .Smell) }
+    it.vy = match t.kind {
+        .Apple => v * 0.45,
+        .Spoon => if v > 1.0 { v * 0.25 } else { 0.0 },
+        _ => if v > 1.5 { v * 0.08 } else { 0.0 },
+    }
+}
+/// It rolls on, the way the floor leans, and is heard all the way.
+priv fn roll(mut g: Game, i: u64, dt: f64) {
+    let it = g.items[i]
+    if it.asleep || it.in_hand || it.bagged || it.home || it.vy != 0.0 { return }
+    let soft = surface_at(it.at.x, it.at.y, it.at.z) is .Cloth | .Fur | .Straw
+    for l in LEANS {
+        if !soft && it.at.x > l.x0 && it.at.x < l.x1 && it.at.z > l.z0 && it.at.z < l.z1 && it.at.y > l.y0 && it.at.y < l.y1 {
+            it.vx += l.pull_x * dt
+            it.vz += l.pull_z * dt
+        }
+    }
+    g.items[i] = it
+    let v = flat(it.vx, it.vz)
+    if v < 0.06 { return }
+    g.goods.rolled += dt
+    if g.goods.rolled > 0.3 {
+        g.goods.rolled = 0.0
+        let surface = surface_at(it.at.x, it.at.y, it.at.z)
+        sound(mut g, .Roll, it.at, clamp(0.12 * v * loudness(surface), 0.01, 0.25), Detail { surface, weight: it.weight, food: i.to_i32() })
+    }
+}
+
+/// The string behind him: each knot follows the one before it. Close round a corner
+/// it rubs, tugs at his arm and slides on. Heard softly at a walk, well when he runs.
+priv fn string(mut g: Game, i: u64, dt: f64) {
+    let it = g.items[i]
+    if !g.goods.down || it.home { return }
+    let s = g.goods.knots
+    s[0].at = Vec3 { y: it.at.y + 0.005, ..it.at }
+    g.goods.taut = std.f64.max(0.0, g.goods.taut - 2.0 * dt)
+    if it.held {
+        g.goods.dripped += g.player.speed * dt
+    }
+    for k: u64 in 1..6 {
+        let a = s[k - 1].at
+        let b = s[k].at
+        b.y = std.f64.max(ground_at(b.x, b.y + 0.012, b.z, 0.005), b.y - 1.6 * dt)
+        let d = flat(a.x - b.x, a.z - b.z)
+        if d > LINK {
+            let to = Vec3 { y: b.y, ..toward(a, b, LINK / d) }
+            // They are three centimetres thick, so they rub before the middle line is cut.
+            let mid = Vec3 { y: b.y, ..toward(a, b, 0.5) }
+            let bent = false
+            if k < 5 {
+                let c = s[std.num.min(k + 2, 5)].at
+                let e = flat(b.x - c.x, b.z - c.z)
+                bent = e > 0.02 && ((a.x - b.x) * (b.x - c.x) + (a.z - b.z) * (b.z - c.z)) / (d * e) < 0.75
+            }
+            if bent && it.held && !in_way(g.player.at) && g.goods.dripped > TUGS && hit(mid, 0.03, 0.02, 0.014) is .Some(wall) {
+                let v = g.player.speed
+                g.goods.dripped = 0.0
+                g.goods.taut = 1.0
+                sound(mut g, .Knock, mid, std.f64.min(TRAITS[i].drop, 3.0 * v * v), Detail { surface: wall.surface, weight: 0.3, food: i.to_i32() })
+            }
+            b = to
+        }
+        s[k].at = b
+    }
+    g.goods.knots = s
+}
+/// The sack lies on the floor. Let go of at a walk or standing, what is in it stays whole.
+pub fn sack_lands(mut g: Game, v: f64) {
+    if !g.goods.rough && v < DROPS { return }
+    let kept: u32 = 0
+    let egg: i32 = -1
+    for i in 0..g.body.left_in {
+        let food = g.body.left[i.to_u64()]
+        if TRAITS[food.to_u64()].kind == .Egg {
+            egg = food.to_i32()
+        } else {
+            g.body.left[kept.to_u64()] = food
+            kept += 1
+        }
+    }
+    if egg < 0 { return }
+    g.body.left_in = kept
+    g.body.inside -= g.items[egg.to_u64()].weight
+    g.items[egg.to_u64()] = crack_egg(mut g, egg.to_u64(), g.body.sack.at)
+}
+
+pub fn mind_the_goods(mut g: Game, dt: f64) {
+    let p = g.player
+    let turned = p.yaw - g.goods.yaw
+    g.goods.yaw = p.yaw
+    g.goods.spin += (turned.sin().atan2(turned.cos()) / dt - g.goods.spin) * std.f64.min(1.0, dt * 6.0)
+    let spin = g.goods.spin.abs()
+    let kind = kind_in_hand(g)
+    // The pot leans when he runs or turns fast, and rights itself slowly.
+    let lean = if kind == .Honey { std.f64.max(unit((p.speed - 0.24) / 0.25), unit((spin - SLIDES) / SLIDES)) } else { 0.0 }
+    g.goods.tilt += clamp(lean - g.goods.tilt, -0.9 * dt, 3.0 * dt)
+    if kind == .Honey && g.goods.tilt > 0.35 {
+        g.goods.dripped += (p.speed + 0.2) * dt
+        if g.goods.dripped > (if g.goods.tilt > 0.7 { 0.09 } else { 0.22 }) {
+            g.goods.dripped = 0.0
+            let from = g.items[p.carrying.to_u64()].at
+            let at = Vec3 { y: ground_at(from.x, p.at.y + 0.02, from.z, 0.0), ..from }
+            leave(mut g, at, 0.5, .Honey)
+            emit(mut g.tale, .Drip, at, 0.02, Detail {})
+        }
+    }
+    // Turning on the spot, what is loose in the dish slides.
+    let loose = (kind == .Pie && !g.goods.lid_off && spin > SLIDES) || (kind == .Nuts && spin > 2.2)
+    if loose && g.clock - g.goods.clinked > 0.4 {
+        g.goods.clinked = g.clock
+        if kind == .Pie { sound(mut g, .Clink, p.at, 0.22, Detail {}) } else { sound(mut g, .Rattle, p.at, 0.12, Detail {}) }
+    }
+    g.goods.reek = std.f64.max(0.0, g.goods.reek - dt * whiff(SHIRT) / STAYS)
+    if in_sack(g, .Fish) >= 0 { g.goods.reek = std.f64.max(g.goods.reek, whiff(SHIRT)) }
+    for i in 0..g.items.len() {
+        match TRAITS[i].kind {
+            .Apple => roll(mut g, i, dt),
+            .Sausages => string(mut g, i, dt),
+            _ => {}
+        }
+    }
+}

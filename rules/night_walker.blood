@@ -1,0 +1,169 @@
+/// The two things the walker does in a night with a thief whom he has had in his hand: he carries
+/// the sack back to the pantry, and he stands at the kitchen table with his face at the glass.
+namespace thief.walker
+
+/// From his place in the hall through the kitchen door, round the bench and the log, to the table.
+const PATH: [thief.Vec3; 7] = [
+    thief.Vec3 { x: -3.05, y: 0.0, z: 0.92 }, thief.Vec3 { x: -2.2, y: 0.0, z: 1.33 }, thief.Vec3 { x: -1.6, y: 0.0, z: 1.36 },
+    thief.Vec3 { x: -0.45, y: 0.0, z: 1.36 }, thief.Vec3 { x: 0.08, y: 0.0, z: 1.0 }, thief.Vec3 { x: 0.05, y: 0.0, z: 0.66 },
+    thief.Vec3 { x: -0.176, y: 0.0, z: 0.293 },
+]
+const TABLE: u64 = 6
+/// So long he looks at what he has caught, and when he comes back once more.
+const STARES: f64 = 7.5
+const CHECKS: f64 = 4.0
+
+pub fn stand_at_table(mut w: Walker) {
+    w.at = PATH[TABLE]
+    w.stop = .Kitchen
+    w.yaw = heading(w.at, thief.JAR)
+    w.look = thief.JAR
+    w.gaze = thief.JAR
+    w.span = STARES
+    turn_to(mut w, .Table)
+    w.act = .Peer
+    w.held = 1.5
+}
+/// His face is before the glass.
+pub fn at_the_glass(w: Walker) -> bool { w.mood == .Table && w.act == .Peer }
+pub fn in_the_kitchen(w: Walker) -> bool { w.mood == .Table }
+/// Where the sack hangs while he carries it.
+pub fn free_hand(w: Walker) -> thief.Vec3 { front(w, 0.12, 0.3, if w.act == .Peer { 0.62 - 0.57 * deep(w) } else { 0.62 }) }
+
+/// Along the path, from point to point. True at its end.
+priv fn along(mut w: Walker, mut n: thief.Night, dt: f64) -> bool {
+    let i = n.visit.to_u64()
+    let to = if n.inward { PATH[i] } else { PATH[TABLE - i] }
+    let last = i == TABLE
+    let d = thief.flat(to.x - w.at.x, to.z - w.at.z)
+    if last && (d < 0.05 || (d < 0.16 && w.speed < 0.06)) {
+        slow_down(mut w, dt)
+        return w.speed == 0.0
+    }
+    if !last && d < 0.14 {
+        n.visit += 1
+        return false
+    }
+    pose(mut w, .None)
+    if w.busy > 0.0 {
+        slow_down(mut w, dt)
+        return false
+    }
+    w.look = thief.Vec3 { y: 0.9, ..to }
+    let off = steer(mut w, dt, heading(w.at, to))
+    let fast = if n.inward { HURRY } else { STROLL }
+    let go = if off > (if w.speed < 0.05 { 0.3 } else { 0.8 }) { 0.0 } else { fast * (1.0 - 0.8 * off / 0.9) * std.f64.min(1.0, 0.45 + d) }
+    let want = if last { std.f64.min(go, (0.6 * std.f64.max(0.0, d - 0.03)).sqrt()) } else { go }
+    w.speed += thief.clamp(want - w.speed, -GAIN * dt, GAIN * dt)
+    false
+}
+/// free: the thief is out of the jar.
+pub fn visit(mut w: Walker, mut n: thief.Night, dt: f64, q: Quarry, free: bool) {
+    w.since += dt
+    w.held += dt
+    w.busy = std.f64.max(0.0, w.busy - dt)
+    w.cover = std.f64.max(0.045 * std.f64.min(1.0, w.speed / 0.3), w.cover - 0.06 * dt)
+    if w.act == .Reach {
+        snatch(mut w, dt, q)
+    } else if free && within_grasp(w, q) {
+        if ready(mut w, dt) && face(mut w, dt, q.at) {
+            pose(mut w, .Reach)
+            w.felt = false
+            w.palm = front(w, 0.25, 0.3, 1.0)
+            w.lock = q.at
+            sign(mut w, .Growl, eye(w), 3.0)
+        }
+    } else if w.act == .Peer {
+        w.look = thief.JAR
+        slow_down(mut w, dt)
+        if w.held > w.span + 1.6 || free {
+            pose(mut w, .None)
+            n.inward = false
+            n.visit = 1
+        }
+    } else if along(mut w, mut n, dt) {
+        if n.inward {
+            if face(mut w, dt, thief.JAR) {
+                if free { n.inward = false; n.visit = 1 } else {
+                    w.span = CHECKS
+                    pose(mut w, .Peer)
+                }
+            }
+        } else {
+            n.visit = 0
+            w.has_heard = false
+            w.unease = 0.0
+            turn_to(mut w, .Pause)
+            w.span = 2.0
+        }
+    }
+    w.alert += thief.clamp((if w.act == .Peer { 0.4 } else { 0.1 }) - w.alert, -0.3 * dt, 1.2 * dt)
+    w.gaze = thief.toward(w.gaze, w.look, std.f64.min(1.0, dt * 2.2))
+    w.yaw += w.turning * dt
+    w.at = front(w, w.speed * dt, 0.0, 0.0)
+}
+/// Close enough to his feet or hands, and he can see it.
+priv fn within_grasp(w: Walker, q: Quarry) -> bool {
+    let dx = q.at.x - w.at.x
+    let dz = q.at.z - w.at.z
+    let d = thief.flat(dx, dz)
+    let on = 0.0 - dx * w.yaw.sin() - dz * w.yaw.cos()
+    room_of(q.at.x, q.at.z) == .Kitchen && d < 0.95 && on > 0.35 * d && !q.covered && (q.speed > 0.05 || q.light > 0.3)
+}
+priv fn snatch(mut w: Walker, dt: f64, q: Quarry) {
+    w.look = q.at
+    slow_down(mut w, dt)
+    if w.felt {
+        if w.held > LANDS + 0.6 { pose(mut w, .None) }
+        return
+    }
+    if w.held < LANDS - DROPS { w.lock = thief.Vec3 { x: q.at.x + q.vx * DROPS, y: q.at.y, z: q.at.z + q.vz * DROPS } }
+    let over = within(w, thief.Vec3 { y: w.lock.y + 0.25 * thief.unit((LANDS - w.held) / DROPS), ..w.lock })
+    w.palm = thief.toward(w.palm, over, std.f64.min(1.0, dt * (if w.held < LANDS - DROPS { 4.0 } else { 14.0 })))
+    if w.held < LANDS { return }
+    w.felt = true
+    sign(mut w, .Pat, w.palm, 0.5)
+    if thief.flat(q.at.x - w.palm.x, q.at.z - w.palm.z) < 0.16 && (q.at.y - w.palm.y).abs() < 0.2 {
+        w.grabbed = true
+        w.lock = w.palm
+        sign(mut w, .Seize, w.palm, 0.8)
+    }
+}
+/// He heard the glass knock and looks in from the hall: then he comes to see.
+pub fn comes_to_look(mut w: Walker, mut n: thief.Night) {
+    if !(w.mood == .Look && thief.flat(w.at.x - PATH[0].x, w.at.z - PATH[0].z) < 0.35 && w.speed == 0.0) { return }
+    turn_to(mut w, .Table)
+    n.inward = true
+    n.visit = 1
+}
+
+/// With the sack in his hand, to the pantry.
+pub fn carry_off(mut w: Walker) {
+    pose(mut w, .None)
+    w.has_heard = false
+    turn_to(mut w, .Carry)
+}
+priv fn on_carry(mut w: Walker, dt: f64) {
+    let to = thief.RETURNED
+    if w.act == .Peer {
+        w.look = to
+        if w.held < DOWN + 0.6 { return }
+        w.robbed = true
+        w.hide = -1
+        w.stop = .Pantry
+        pose(mut w, .None)
+        turn_to(mut w, .Settle)
+        return
+    }
+    w.look = thief.Vec3 { y: 0.9, ..leg(w.at, to).to }
+    let spot = standing(thief.Vec3 { x: to.x + 0.42, ..to }, .Pantry)
+    let there = thief.flat(spot.x - w.at.x, spot.z - w.at.z) < 0.17 && w.speed == 0.0
+    if !there {
+        go(mut w, dt, spot, STROLL)
+        return
+    }
+    if face(mut w, dt, to) {
+        w.hide = -1
+        pose(mut w, .Peer)
+    }
+}

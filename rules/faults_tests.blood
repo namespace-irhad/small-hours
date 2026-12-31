@@ -1,0 +1,157 @@
+/// One test for each fault of next/review/rules/REPORT.md, by its number. Each failed before.
+namespace thief
+
+const LET_GO: Wish = Wish { drop: true, ..STILL }
+const CLICK: Wish = Wish { toss: true, ..STILL }
+const GRAB: Wish = Wish { take: true, ..STILL }
+const APPLE: u64 = 10
+const EGG: u64 = 12
+
+/// One step with this wish, then so many seconds with that one. The walker stays away.
+priv fn after(mut g: Game, now: Wish, seconds: f64, then: Wish) {
+    let _ = sum(mut g, STEP * 1.01, now, .Step)
+    let _ = sum(mut g, seconds, then, .Step)
+}
+priv fn seen_with(food: u64, g: Game) -> u32 {
+    let n: u32 = 0
+    for i in 0..g.player.bagged { if g.player.bag[i.to_u64()].to_u64() == food { n += 1 } }
+    for i in 0..g.body.left_in { if g.body.left[i.to_u64()].to_u64() == food { n += 1 } }
+    n
+}
+
+test "1: food that he grabs while the sack slips off does not vanish" {
+    let g = stuff([2])
+    in_reach(mut g, APPLE)
+    after(mut g, LET_GO, 0.05, STILL)
+    after(mut g, GRAB, 2.5, STILL)
+    assert !g.body.has_sack
+    put_on(mut g)
+    let it = g.items[APPLE]
+    assert it.bagged == (seen_with(APPLE, g) == 1)
+}
+test "2: food that he throws while the sack slips off is not there twice" {
+    let g = stuff([APPLE.to_u32()])
+    g.body.crumbs = 0
+    after(mut g, LET_GO, 0.08, STILL)
+    after(mut g, CLICK, 2.0, STILL)
+    assert g.items[APPLE].bagged == (seen_with(APPLE, g) == 1)
+}
+priv fn quarry_by(sack: Vec3, at: Vec3, bait: bool) -> thief.walker.Quarry {
+    thief.walker.Quarry { at, vx: 0.0, vz: 0.0, speed: 0.0, burden: 0.5, light: 0.6, low: 0.0, breath: 0.02, sack, bait, covered: false }
+}
+test "3: standing beside his sack he is caught, and not growled at all night" {
+    let g = stuff([2])
+    g.player.at = Vec3 { x: -3.0, y: 0.0, z: 0.0 }
+    g.walker.at = Vec3 { x: -3.0, y: 0.0, z: 0.7 }
+    g.walker.yaw = 0.0
+    tick(mut g, STEP, LET_GO)
+    let caught = false
+    for _ in 0..(60 * 120) {
+        g.tale.count = 0
+        tick(mut g, STEP, STILL)
+        if g.mode == .Caught {
+            caught = true
+            break
+        }
+    }
+    assert caught
+}
+test "4: a sack that is taken away under his nose is not emptied somewhere else" {
+    let sack = Vec3 { x: -3.0, y: 0.0, z: 0.0 }
+    let far = Vec3 { x: -3.0, y: 0.0, z: -3.0 }
+    let g = new_game(1)
+    g.walker.at = Vec3 { x: -3.0, y: 0.0, z: 0.75 }
+    g.walker.yaw = 0.0
+    let bent = false
+    for _ in 0..(20 * 120) {
+        thief.walker.step(mut g.walker, STEP, quarry_by(sack, far, true), g.trail, 4)
+        if g.walker.mood == .Sack && g.walker.act == .Peer {
+            bent = true
+            break
+        }
+    }
+    assert bent
+    thief.walker.step(mut g.walker, STEP, quarry_by(sack, far, false), g.trail, 4)
+    let there = Vec3 { x: -3.0, y: 0.0, z: -1.2 }
+    for _ in 0..(13 * 60) {
+        thief.walker.step(mut g.walker, STEP, quarry_by(there, far, true), g.trail, 4)
+        assert !g.walker.robbed
+    }
+}
+/// His hand is on its way to here, the thief is there.
+priv fn struck(palm: Vec3, at: Vec3) -> bool {
+    let g = new_game(1)
+    g.walker.at = Vec3 { x: palm.x, y: 0.0, z: palm.z - 0.6 }
+    g.walker.yaw = std.f64.PI
+    g.walker.mood = .Reach
+    g.walker.act = .Reach
+    g.walker.locked = true
+    g.walker.palm = palm
+    g.walker.lock = palm
+    g.walker.held = 5.0
+    g.walker.span = 5.0
+    thief.walker.step(mut g.walker, STEP, quarry_by(at, at, false), g.trail, 4)
+    g.walker.grabbed
+}
+test "5: he does not catch through the kitchen door" {
+    assert struck(Vec3 { x: -3.2, y: 0.06, z: 0.3 }, Vec3 { x: -3.2, y: 0.0, z: 0.42 })
+    assert !struck(Vec3 { x: -2.81, y: 0.06, z: 1.31 }, Vec3 { x: -2.81, y: 0.0, z: 1.465 })
+}
+test "6: letting go of the keys before the edge of the table he stays up there" {
+    for ticks: u64 in 30..60 {
+        let g = new_game(1)
+        g.player.at = Vec3 { x: -1.0, y: 0.82, z: 0.39 }
+        let turned = Wish { yaw: std.f64.PI, ..RUN }
+        for _ in 0..ticks { tick(mut g, STEP, turned) }
+        if g.player.at.y > 0.81 && g.player.grounded && g.edge == 0.0 {
+            for _: u64 in 0..120 { tick(mut g, STEP, Wish { yaw: std.f64.PI, ..STILL }) }
+            assert g.player.at.y > 0.81
+        }
+    }
+}
+/// The nuts that are heard while he turns round for two seconds, at so many pictures a second.
+priv fn turning(pictures: u64, speed: f64) -> u32 {
+    let g = with(.Nuts)
+    let n: u32 = 0
+    let yaw = 0.0
+    for _ in 0..pictures * 2 {
+        yaw += speed / pictures.to_f64()
+        g.walker.at = Vec3 { x: -6.0, y: 0.0, z: -1.0 }
+        g.tale.count = 0
+        let _ = advance(mut g, 1.0 / pictures.to_f64(), Wish { yaw, ..STILL })
+        for i in 0..g.tale.count { if g.tale.events[i.to_u64()].kind == .Rattle { n += 1 } }
+    }
+    n
+}
+test "7: the same turn is as loud at 30 pictures a second as at 60 and 120" {
+    assert turning(30, 2.1) == 0 && turning(60, 2.1) == 0 && turning(120, 2.1) == 0
+    assert turning(30, 2.6) > 0 && turning(120, 2.6) > 0
+}
+test "8: an egg that breaks in his sack is not thrown after that" {
+    let g = stuff([EGG.to_u32()])
+    g.body.crumbs = 0
+    after(mut g, CLICK, 0.1, STILL)
+    assert g.player.act.kind == .Throw
+    run_into(mut g, 0.6)
+    assert g.goods.broken && g.player.act.kind == .None
+    assert sum(mut g, 1.5, STILL, .Break) == 0.0 && g.items[EGG].bagged && !g.items[EGG].in_hand
+}
+test "9: caught beside a crust, he cannot take it from home" {
+    let g = stuff([0])
+    pull_out(mut g, 0)
+    g.items[0].in_hand = false
+    in_reach(mut g, 0)
+    g.mode = .Caught
+    g.since = 5.5
+    first_grab(mut g)
+    assert g.mode == .Jar
+    tick(mut g, STEP, GRAB)
+    assert g.player.act.kind == .None
+}
+test "10: a sack that he catches again does not fall on the floor any more" {
+    let g = stuff([2])
+    after(mut g, LET_GO, 0.3, STILL)
+    assert g.body.sack.flying && !g.body.has_sack
+    assert sum(mut g, STEP * 1.01, GRAB, .Sack) == 0.0 && g.body.has_sack
+    assert sum(mut g, 1.0, STILL, .Sack) == 0.0
+}

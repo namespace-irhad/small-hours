@@ -1,0 +1,186 @@
+/// What the thief and the food can stand on, bump into and hide behind.
+namespace thief
+
+/// His own body, for light and sight only.
+const TORSO: Box3 = Box3 { min: Vec3 { x: -0.02, y: 0.5, z: -0.65 }, max: Vec3 { x: 0.62, y: 1.4, z: -0.08 } }
+
+pub fn clamp(x: f64, a: f64, b: f64) -> f64 { std.f64.min(b, std.f64.max(a, x)) }
+pub fn unit(x: f64) -> f64 { clamp(x, 0.0, 1.0) }
+pub fn square(x: f64) -> f64 { x * x }
+pub fn ease(at: f64) -> f64 {
+    let t = unit(at)
+    t * t * t * (10.0 + t * (6.0 * t - 15.0))
+}
+pub fn flat(x: f64, z: f64) -> f64 { (x * x + z * z).sqrt() }
+pub fn long(x: f64, y: f64, z: f64) -> f64 { (x * x + y * y + z * z).sqrt() }
+pub fn apart(a: Vec3, b: Vec3) -> f64 { long(a.x - b.x, a.y - b.y, a.z - b.z) }
+pub fn toward(a: Vec3, b: Vec3, k: f64) -> Vec3 {
+    Vec3 { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k }
+}
+/// A bow from a to b that leans toward via.
+pub fn bow(a: Vec3, via: Vec3, b: Vec3, u: f64) -> Vec3 {
+    let i = 1.0 - u
+    let p = i * i
+    let q = 2.0 * i * u
+    let r = u * u
+    Vec3 { x: p * a.x + q * via.x + r * b.x, y: p * a.y + q * via.y + r * b.y, z: p * a.z + q * via.z + r * b.z }
+}
+
+/// Is x, z over this box, widened by r?
+priv fn over(b: Box3, x: f64, z: f64, r: f64) -> bool {
+    x > b.min.x - r && x < b.max.x + r && z > b.min.z - r && z < b.max.z + r
+}
+
+pub fn surface_at(x: f64, y: f64, z: f64) -> Surface {
+    if y < 0.01 {
+        for p in PATCHES {
+            if square(x - p.x) + square(z - p.z) < p.r * p.r { return p.surface }
+        }
+        for a in RUGS { if within_area(a, Vec3 { x, y, z }) { return a.floor } }
+        for a in AREAS { if within_area(a, Vec3 { x, y, z }) { return a.floor } }
+        return .Stone
+    }
+    let best: Surface = .Stone
+    let top = -1.0
+    for b in SOLID {
+        if (b.shape.max.y - y).abs() < 0.02 && over(b.shape, x, z, 0.05) && b.shape.max.y > top {
+            top = b.shape.max.y
+            best = b.surface
+        }
+    }
+    best
+}
+
+/// The highest thing under a foot of size r, not above y.
+pub fn ground_at(x: f64, y: f64, z: f64, r: f64) -> f64 {
+    let top = 0.0
+    for b in SOLID {
+        let h = b.shape.max.y
+        if h <= y + 0.0001 && h > top && over(b.shape, x, z, r) { top = h }
+    }
+    top
+}
+
+/// The box that a body at this place would be inside of. step: what it can just walk over.
+pub fn hit(at: Vec3, r: f64, height: f64, step: f64) -> Option<Solid> {
+    for b in SOLID {
+        if b.shape.max.y > at.y + step && b.shape.min.y < at.y + height && over(b.shape, at.x, at.z, r) { return .Some(b) }
+    }
+    .None
+}
+
+/// Is this place inside of the area, seen from above?
+pub fn within_area(a: Area, p: Vec3) -> bool { p.x > a.min_x && p.x < a.max_x && p.z > a.min_z && p.z < a.max_z }
+/// In a way inside of the walls he can only creep.
+pub fn in_way(p: Vec3) -> bool {
+    for a in AREAS { if a.way && within_area(a, p) { return true } }
+    false
+}
+pub fn at_home(p: Vec3) -> bool { within_area(HOME, p) }
+pub fn in_kitchen(p: Vec3) -> bool { p.x > ROOM_MIN.x && p.x < ROOM_MAX.x && p.z > ROOM_MIN.z && p.z < ROOM_MAX.z }
+
+/// How far a body at this place is inside of something, 0 if it is free.
+pub fn depth(at: Vec3, r: f64, height: f64, step: f64) -> f64 {
+    let most = 0.0
+    for b in SOLID {
+        if b.shape.max.y > at.y + step && b.shape.min.y < at.y + height && over(b.shape, at.x, at.z, r) {
+            let x = std.f64.min(at.x + r - b.shape.min.x, b.shape.max.x + r - at.x)
+            let z = std.f64.min(at.z + r - b.shape.min.z, b.shape.max.z + r - at.z)
+            most = std.f64.max(most, std.f64.min(x, z))
+        }
+    }
+    most
+}
+
+/// The walls are boxes like everything else. This only holds the outside of the
+/// house, in case that something is thrown hard enough to pass a wall in one step.
+pub fn walls(p: Vec3, r: f64) -> Vec3 {
+    Vec3 { x: clamp(p.x, HOUSE.min.x + r, HOUSE.max.x - r), y: p.y, z: clamp(p.z, HOUSE.min.z + r, HOUSE.max.z - r) }
+}
+
+/// One pair of sides of a box: the part of the way that lies between them.
+priv fn slab(from: f64, dir: f64, min: f64, max: f64, mut near: f64, mut far: f64) -> bool {
+    if dir.abs() < 0.000000001 { return from >= min && from <= max }
+    let a = (min - from) / dir
+    let b = (max - from) / dir
+    near = std.f64.max(near, std.f64.min(a, b))
+    far = std.f64.min(far, std.f64.max(a, b))
+    near <= far
+}
+priv fn cuts(a: Vec3, d: Vec3, b: Box3) -> bool {
+    let near = 0.001
+    let far = 0.999
+    slab(a.x, d.x, b.min.x, b.max.x, mut near, mut far)
+        && slab(a.y, d.y, b.min.y, b.max.y, mut near, mut far)
+        && slab(a.z, d.z, b.min.z, b.max.z, mut near, mut far)
+}
+/// Is the way between two points shut? body: his own body counts too.
+pub fn blocked(a: Vec3, b: Vec3, body: bool) -> bool {
+    let d = Vec3 { x: b.x - a.x, y: b.y - a.y, z: b.z - a.z }
+    if body && cuts(a, d, TORSO) { return true }
+    for s in SOLID {
+        if cuts(a, d, s.shape) { return true }
+    }
+    false
+}
+
+/// What a small lamp does to a point. The one that the walker carries can use it too.
+pub fn lamp_at(at: Vec3, lamp: Vec3) -> f64 {
+    let d = apart(at, lamp)
+    if d > 6.0 || blocked(lamp, at, false) { return 0.0 }
+    std.f64.min(1.0, 1.2 / (1.0 + square(d / 1.6)))
+}
+/// Does the moon reach this point through the window in the wall at x?
+priv fn through(at: Vec3, x: f64, moon: Vec3, window: Box3) -> bool {
+    let t = (at.x - x) / moon.x
+    if t <= 0.0 { return false }
+    let pane = Vec3 { x, y: at.y - moon.y * t, z: at.z - moon.z * t }
+    pane.y > window.min.y && pane.y < window.max.y && pane.z > window.min.z && pane.z < window.max.z && !blocked(pane, at, false)
+}
+
+/// How well something at p can be seen: by the fire, by the candle, by the moon, by the lamp in the hall, or hardly.
+pub fn light_at(p: Vec3) -> f64 {
+    let at = Vec3 { x: p.x, y: p.y + 0.1, z: p.z }
+    let lit = 0.06
+    if in_kitchen(p) && !blocked(FIRE, at, true) {
+        lit = std.f64.min(1.0, 1.7 / (1.0 + square(apart(at, FIRE) / 1.5)))
+    }
+    if !blocked(CANDLE, at, false) { lit = std.f64.max(lit, 1.0 / (1.0 + square(apart(at, CANDLE) / 0.8))) }
+    if through(at, ROOM_MAX.x, MOON, WINDOW) { lit = std.f64.max(lit, 0.65) }
+    if through(at, WINDOW2.min.x, MOON2, WINDOW2) { lit = std.f64.max(lit, 0.7) }
+    std.f64.max(lit, lamp_at(at, LAMP))
+}
+
+/// The top of what is close above p, ceilings aside, so that a hand cannot come straight down.
+pub fn cover_top(p: Vec3) -> Option<f64> {
+    let top: Option<f64> = .None
+    for b in SOLID {
+        if b.shape.min.y > p.y + 0.1 && b.shape.min.y < 2.0 && over(b.shape, p.x, p.z, 0.0) { top = .Some(std.f64.max(b.shape.max.y, top ?? 0.0)) }
+    }
+    top
+}
+
+priv fn body(x: f64, z: f64) -> bool { hit(Vec3 { x, y: 0.0, z }, BODY_RADIUS, BODY_HEIGHT, 0.02) is .Some(_) }
+test "walls are solid, holes and doorways are open" {
+        assert body(0.0, 2.0) && body(-3.8, 1.8) && body(-6.0, 1.0)
+    assert !body(HOLE.x, 2.0) && !body(-2.2, 1.2) && !body(-3.8, 2.5) && !body(-3.8, -1.2) && !body(-2.2, 3.2)
+}
+test "each room has its own floor and light" {
+    assert surface_at(-3.4, 0.0, 1.9) == .Wood
+    assert surface_at(-3.0, 0.0, -1.0) == .Cloth
+    assert light_at(Vec3 { x: -3.2, y: 0.0, z: 2.4 }) > 0.4
+    assert light_at(Vec3 { x: -3.0, y: 0.0, z: 0.9 }) < 0.1
+    assert light_at(Vec3 { x: -5.4, y: 0.0, z: -1.1 }) > 0.6
+    assert light_at(Vec3 { x: -5.5, y: 0.0, z: -3.2 }) < 0.1
+}
+test "the table is board, the floor stone, and the hide is soft" {
+    assert surface_at(-1.0, 0.82, 0.0) == .Board
+    assert surface_at(1.5, 0.0, 1.5) == .Stone
+    assert surface_at(0.25, 0.0, 0.62) == .Fur
+}
+test "the tabletop hides who is under it" {
+    let under = Vec3 { x: -1.1, y: 0.0, z: 0.0 }
+    assert cover_top(under) is .Some(_)
+    assert !(cover_top(Vec3 { x: 1.35, y: 0.0, z: 1.4 }) is .Some(_))
+    assert light_at(Vec3 { x: -1.1, y: 0.82, z: -0.4 }) > light_at(under)
+}

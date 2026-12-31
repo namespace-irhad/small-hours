@@ -1,0 +1,208 @@
+/// What he does with his whole body: getting low, holding his breath, throwing
+/// a crumb to make a noise somewhere else, and running without the sack.
+namespace thief
+
+/// How tall he is when he is down. A gap of 12 cm is enough.
+pub const LOW: f64 = 0.11
+/// A crumb in the list of food: one past the end.
+pub const CRUMB: u32 = 26
+const CRUMBS: u32 = 3
+/// Seconds that he can hold his breath when he is rested.
+const LUNGS: f64 = 8.0
+
+/// Something small that flies and then lies.
+@repr(C) @derive(Copy)
+pub struct Loose { at: Vec3, vx: f64, vy: f64, vz: f64, flying: bool }
+
+/// low: 0 stands, 1 is down. air: 1 full, 0 none left. effort: how much he
+/// pants. phase: his breath, in up to 0.45 and out after it.
+@repr(C) @derive(Copy)
+pub struct Body {
+    low: f64, air: f64, effort: f64, phase: f64, held: f64, slip: f64
+    crumb: Loose, sack: Loose, inside: f64
+    left: [u32; 26], left_in: u32, crumbs: u32
+    roof: bool, holding: bool, spent: bool, has_sack: bool, crumb_out: bool
+}
+
+pub fn new_body() -> Body {
+    let o = Loose { at: Vec3 { x: 0.0, y: 0.0, z: 0.0 }, vx: 0.0, vy: 0.0, vz: 0.0, flying: false }
+    Body {
+        low: 0.0, air: 1.0, effort: 0.0, phase: 0.0, held: 0.0, slip: 0.0, crumb: o, sack: o, inside: 0.0,
+        left: [0; 26], left_in: 0, crumbs: CRUMBS,
+        roof: false, holding: false, spent: false, has_sack: true, crumb_out: false,
+    }
+}
+
+pub fn tall(b: Body) -> f64 { BODY_HEIGHT + (LOW - BODY_HEIGHT) * b.low }
+priv fn fits(at: Vec3, height: f64) -> bool { !(hit(at, BODY_RADIUS, height, 0.02) is .Some(_)) }
+/// Too low to stand, high enough to creep in.
+priv fn is_low_gap(at: Vec3) -> bool { !fits(at, BODY_HEIGHT) && fits(at, LOW) }
+/// What is in the way there is low enough to climb: then he goes up, not under.
+priv fn is_step(at: Vec3) -> bool {
+    match hit(at, BODY_RADIUS, BODY_HEIGHT, 0.02) { .Some(b) => b.shape.max.y - at.y <= CLIMB, .None => false }
+}
+
+/// Down when he is asked to, and by himself when he runs or walks at a low gap.
+/// Up again only where there is room.
+pub fn bend_down(mut b: Body, dt: f64, p: Player, way: Vec3, wants: bool, asked: bool) {
+    b.roof = is_low_gap(p.at)
+    let see = 0.03 + 0.17 * p.speed
+    let next = Vec3 { x: p.at.x + way.x * see, y: p.at.y, z: p.at.z + way.z * see }
+    let gap = wants && is_low_gap(next) && !is_step(next)
+    if (asked || b.roof || gap) && !p.climb.on {
+        b.low = std.f64.min(1.0, b.low + dt / (if p.speed > 0.35 { 0.15 } else { 0.32 }))
+        return
+    }
+    let up = Body { low: std.f64.max(0.0, b.low - dt / 0.48), ..b }
+    if fits(p.at, tall(up)) || p.climb.on { b.low = up.low }
+}
+
+/// How loud his breath is, for an ear right beside him.
+pub fn breath_noise(b: Body, fear: f64) -> f64 {
+    if b.holding { return 0.0 }
+    0.011 + 0.05 * b.effort + 0.008 * fear + (if b.spent { 0.035 } else { 0.0 })
+}
+/// Down and without a move he holds his breath, for as long as he can. Says how
+/// loud he gasps when it ends, 0 if he does not.
+pub fn breathe(mut b: Body, dt: f64, p: Player, asked: bool, burden: f64) -> f64 {
+    let hard = clamp((p.speed - 0.24) / 0.3, 0.0, 1.0) * (1.0 + burden) + (if p.carrying >= 0 && p.speed > 0.05 { 0.5 } else { 0.0 })
+    b.effort = clamp(b.effort + dt * (if hard > 0.0 { 0.3 * hard } else { -0.14 }), 0.0, 1.0)
+    let quick = std.f64.max(b.effort, 0.7 * p.fear)
+    if asked && p.still > 0.3 && p.act.kind == .None && !b.spent {
+        b.holding = true
+        b.held += dt
+        b.air -= dt * (1.0 + 2.0 * b.effort) / LUNGS
+        if b.air > 0.0 { return 0.0 }
+        b.air = 0.0
+        b.spent = true
+        b.effort = std.f64.max(b.effort, 0.55)
+        b.phase = 0.4
+        b.holding = false
+        b.held = 0.0
+        return 0.16
+    }
+    let was = if b.holding { b.held } else { 0.0 }
+    b.holding = false
+    b.held = 0.0
+    b.air = std.f64.min(1.0, b.air + dt / (if b.spent { 5.0 } else { 3.5 }))
+    if b.air > 0.5 { b.spent = false }
+    b.phase = (b.phase + dt / (3.8 - 2.5 * quick)).fract()
+    if was > 2.0 {
+        b.phase = 0.4
+        return 0.015 + 0.06 * (1.0 - b.air)
+    }
+    0.0
+}
+
+/// One step of its flight. Says how hard it came down, 0 if it did not.
+pub fn fly(mut o: Loose, dt: f64) -> f64 {
+    if !o.flying { return 0.0 }
+    o.vy -= 9.8 * dt
+    let start = o.at
+    o.at.x += o.vx * dt
+    if hit(o.at, 0.008, 0.012, 0.004) is .Some(_) {
+        o.at.x = start.x
+        o.vx *= -0.3
+    }
+    o.at.z += o.vz * dt
+    if hit(o.at, 0.008, 0.012, 0.004) is .Some(_) {
+        o.at.z = start.z
+        o.vz *= -0.3
+    }
+    let inside = walls(o.at, 0.01)
+    if inside.x != o.at.x { o.vx *= -0.3 }
+    if inside.z != o.at.z { o.vz *= -0.3 }
+    o.at = inside
+    o.at.y += o.vy * dt
+    let floor = ground_at(o.at.x, start.y + 0.004, o.at.z, 0.0)
+    if o.at.y > floor { return 0.0 }
+    let v = 0.0 - o.vy
+    o.at.y = floor
+    o.vy = if v > 0.6 { v * 0.3 } else { 0.0 }
+    o.vx *= 0.45
+    o.vz *= 0.45
+    o.flying = o.vy > 0.0
+    v
+}
+
+const FLOOR: Vec3 = Vec3 { x: 1.35, y: 0.0, z: 1.4 }
+priv fn wish() -> Wish { Wish { x: 0.0, z: 0.0, yaw: 0.0, pitch: 0.0, run: false, take: false, toss: false } }
+/// Plays on with the same wish. Says how loud the loudest sound of this kind was.
+priv fn go(mut g: Game, seconds: f64, w: Wish, kind: Sound) -> f64 {
+    let most = 0.0
+    for _ in 0..(seconds * 120.0).to_u64() {
+        g.tale.count = 0
+        tick(mut g, 1.0 / 120.0, w)
+        for i in 0..g.tale.count {
+            let e = g.tale.events[i.to_u64()]
+            if e.kind == kind { most = std.f64.max(most, e.loud) }
+        }
+    }
+    most
+}
+priv fn placed() -> Game {
+    let g = new_game(1)
+    g.player.at = FLOOR
+    g
+}
+
+test "down he is slower and much quieter" {
+    let a = placed()
+    let b = placed()
+    go(mut b, 0.5, Wish { low: true, ..wish() }, .Step)
+    let walk = go(mut a, 2.0, Wish { z: -1.0, ..wish() }, .Step)
+    let creep = go(mut b, 2.0, Wish { z: -1.0, low: true, ..wish() }, .Step)
+    assert creep > 0.0
+    assert creep < 0.5 * walk
+    assert FLOOR.z - b.player.at.z < 0.7 * (FLOOR.z - a.player.at.z)
+}
+test "a breath held ends in a gasp that is louder than letting go in time" {
+    let g = placed()
+    let down = Wish { low: true, ..wish() }
+    assert go(mut g, 5.0, down, .Gasp) == 0.0
+    assert g.body.holding
+    assert breath_noise(g.body, 0.0) == 0.0
+    let let_go = go(mut g, 0.1, wish(), .Gasp)
+    let h = placed()
+    let burst = go(mut h, 9.0, down, .Gasp)
+    assert let_go > 0.0
+    assert burst > 2.0 * let_go
+    assert h.body.spent || h.body.air < 1.0
+}
+test "out of breath he cannot hold it for long" {
+    let g = placed()
+    g.body.effort = 1.0
+    assert go(mut g, 4.0, Wish { low: true, ..wish() }, .Gasp) > 0.1
+}
+test "a crumb lands away from him, makes a small noise and leaves the food alone" {
+    let g = placed()
+    let dropped = g.trail.dropped
+    tick(mut g, 1.0 / 120.0, Wish { pitch: 0.2, toss: true, ..wish() })
+    let loud = go(mut g, 2.5, Wish { pitch: 0.2, ..wish() }, .Bounce)
+    assert loud > 0.05
+    assert loud < 0.4
+    assert g.body.crumbs == 2
+    assert apart(g.body.crumb.at, g.player.at) > 0.6
+    assert g.trail.dropped == dropped + 1
+}
+test "without the sack he runs faster, and can fetch it with all that was in it" {
+    let g = placed()
+    g.items[3].bagged = true
+    g.player.bag[0] = 3
+    g.player.bagged = 1
+    g.player.load = g.items[3].weight
+    let run = Wish { z: -1.0, run: true, ..wish() }
+    go(mut g, 0.6, run, .Step)
+    let slow = g.player.speed
+    assert go(mut g, 1.2, Wish { drop: true, ..run }, .Sack) > 0.1
+    assert !g.body.has_sack
+    assert g.player.load == 0.0
+    assert g.player.speed > slow * 1.1
+    g.player.at = g.body.sack.at
+    go(mut g, 0.3, wish(), .Step)
+    tick(mut g, 1.0 / 120.0, Wish { take: true, ..wish() })
+    go(mut g, 1.0, wish(), .Step)
+    assert g.body.has_sack
+    assert g.player.bagged == 1
+    assert g.player.load == g.items[3].weight
+}

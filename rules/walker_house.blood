@@ -1,0 +1,212 @@
+/// The rooms as sound, sight and heavy feet know them. Numbers from next/HOUSE.md.
+namespace thief.walker
+
+@derive(Copy, Eq)
+pub enum Room { Walls, Kitchen, Hall, Bedroom, Pantry }
+
+/// A doorway in one of the two long walls of the hall. x: the middle of the wall.
+@derive(Copy)
+pub struct Door { x: f64, from: f64, to: f64, room: Room }
+
+const DOORS: [Door; 3] = [
+    Door { x: -2.2, from: 1.0, to: 1.8, room: .Kitchen },
+    Door { x: -3.8, from: -1.6, to: -0.8, room: .Bedroom },
+    Door { x: -3.8, from: 2.2, to: 2.9, room: .Pantry },
+]
+
+/// A place that a thief may be in, and that he bends down to. hole: a way into the wall.
+@derive(Copy)
+pub struct Hide { at: thief.Vec3, room: Room, hole: bool }
+
+// Below and behind what stands in next/house-rules/layout.js, and the four holes.
+pub const HIDES: [Hide; 16] = [
+    // The two shallow ones, below the crate and below the trunk.
+    Hide { at: thief.Vec3 { x: -3.52, y: 0.0, z: -2.7 }, room: .Hall, hole: false },
+    Hide { at: thief.Vec3 { x: -4.62, y: 0.0, z: -3.2 }, room: .Bedroom, hole: false },
+    Hide { at: thief.Vec3 { x: -5.6, y: 0.0, z: -3.0 }, room: .Bedroom, hole: false },
+    Hide { at: thief.Vec3 { x: -6.4, y: 0.0, z: -3.0 }, room: .Bedroom, hole: false },
+    Hide { at: thief.Vec3 { x: -6.0, y: 0.0, z: 0.3 }, room: .Bedroom, hole: false },
+    Hide { at: thief.Vec3 { x: -6.85, y: 0.0, z: -0.9 }, room: .Bedroom, hole: false },
+    Hide { at: thief.Vec3 { x: -2.46, y: 0.0, z: 2.5 }, room: .Hall, hole: false },
+    Hide { at: thief.Vec3 { x: -2.45, y: 0.0, z: -1.6 }, room: .Hall, hole: false },
+    Hide { at: thief.Vec3 { x: -3.5, y: 0.0, z: -2.3 }, room: .Hall, hole: false },
+    Hide { at: thief.Vec3 { x: -5.9, y: 0.0, z: 3.15 }, room: .Pantry, hole: false },
+    Hide { at: thief.Vec3 { x: -5.2, y: 0.0, z: 3.4 }, room: .Pantry, hole: false },
+    Hide { at: thief.Vec3 { x: -4.1, y: 0.0, z: 1.6 }, room: .Pantry, hole: false },
+    Hide { at: thief.Vec3 { x: -2.3, y: 0.0, z: 3.2 }, room: .Hall, hole: true },
+    Hide { at: thief.Vec3 { x: -3.7, y: 0.0, z: 0.95 }, room: .Hall, hole: true },
+    Hide { at: thief.Vec3 { x: -5.0, y: 0.0, z: 0.6 }, room: .Bedroom, hole: true },
+    Hide { at: thief.Vec3 { x: -5.0, y: 0.0, z: 1.4 }, room: .Pantry, hole: true },
+]
+
+/// The floor that his feet use, free of furniture for a body as wide as his. He
+/// does not go into the kitchen: the door is half shut, and somebody sits there.
+/// He stands in front of it and looks in.
+@derive(Copy)
+struct Floor { x0: f64, x1: f64, z0: f64, z1: f64 }
+priv fn floor_of(room: Room, z: f64) -> Floor {
+    match room {
+        .Kitchen => Floor { x0: -3.17, x1: -3.17, z0: 0.96, z1: 0.96 },
+        .Hall | .Walls => {
+            if z < 0.8 { return Floor { x0: -3.18, x1: -2.9, z0: -3.2, z1: 0.8 } }
+            if z < 1.15 { return Floor { x0: -3.24, x1: -3.17, z0: 0.8, z1: 1.15 } }
+            Floor { x0: -3.24, x1: -3.18, z0: 1.15, z1: 3.4 }
+        }
+        .Bedroom => Floor { x0: -6.3, x1: if z > -1.15 { -4.85 } else { -4.5 }, z0: -2.35, z1: -0.3 },
+        .Pantry => Floor { x0: -5.08, x1: -4.5, z0: 2.05, z1: 2.6 },
+    }
+}
+/// The nearest place to p where he can stand, in that room.
+pub fn standing(p: thief.Vec3, room: Room) -> thief.Vec3 {
+    if room == .Pantry && !thief.PANTRY_OPEN { return thief.Vec3 { x: -3.3, y: 0.0, z: 2.55 } }
+    let f = floor_of(room, p.z)
+    thief.Vec3 { x: thief.clamp(p.x, f.x0, f.x1), y: 0.0, z: thief.clamp(p.z, f.z0, f.z1) }
+}
+/// Where he stands to bend down to p: it is then right in front of his face.
+pub fn before(p: thief.Vec3, room: Room) -> thief.Vec3 {
+    if room == .Pantry && !thief.PANTRY_OPEN { return standing(p, room) }
+    let f = floor_of(room, p.z)
+    let mid = thief.Vec3 { x: (f.x0 + f.x1) / 2.0, y: 0.0, z: thief.clamp(p.z, f.z0, f.z1) }
+    let d = thief.flat(mid.x - p.x, mid.z - p.z)
+    if d < 0.4 { return standing(thief.Vec3 { z: p.z + (if p.z > (f.z0 + f.z1) / 2.0 { -0.75 } else { 0.75 }), ..mid }, room) }
+    standing(thief.toward(p, mid, if d > 0.0 { 0.75 / d } else { 0.0 }), room)
+}
+
+pub fn bending(p: thief.Vec3, room: Room) -> thief.Vec3 {
+    let b = before(p, room)
+    if room == .Bedroom && b.z < -2.12 { thief.Vec3 { z: -2.12, ..b } } else { b }
+}
+/// He stands on that step back.
+pub fn at_bed(p: thief.Vec3) -> bool { p.x < -4.6 && p.z > -2.3 && p.z < -1.9 }
+pub fn door_mid(d: Door) -> f64 { (d.from + d.to) / 2.0 }
+pub fn door_of(room: Room) -> Option<Door> {
+    for d in DOORS { if d.room == room { return .Some(d) } }
+    .None
+}
+/// Which room this is in. In a doorway, up to the middle of the wall. In a wall, none.
+pub fn room_of(x: f64, z: f64) -> Room {
+    if (x + 2.2).abs() <= 0.1 || (x + 3.8).abs() <= 0.1 {
+        let post = true
+        for d in DOORS { if (x - d.x).abs() <= 0.1 && z >= d.from && z <= d.to { post = false } }
+        if post { return .Walls }
+    }
+    if x > -2.2 { return if x < 2.1 && z.abs() < 1.9 { .Kitchen } else { .Walls } }
+    if x > -3.8 { return if z.abs() < 4.0 { .Hall } else { .Walls } }
+    if x > -6.1 && z > 1.4 && z < 3.8 { return .Pantry }
+    if x > -7.1 && z > -3.8 && z < 0.6 { return .Bedroom }
+    .Walls
+}
+
+/// The way that air takes between two places: how long, and through how many doorways.
+@derive(Copy)
+pub struct Way { long: f64, doors: u32 }
+pub fn way(a: thief.Vec3, b: thief.Vec3) -> Way {
+    let from = room_of(a.x, a.z)
+    let to = room_of(b.x, b.z)
+    if from == to { return Way { long: thief.apart(a, b), doors: 0 } }
+    let at = a
+    let long = 0.0
+    let doors: u32 = 0
+    for room in [from, to] {
+        if door_of(room) is .Some(d) {
+            let mid = thief.Vec3 { x: d.x, y: 1.0, z: door_mid(d) }
+            long += thief.apart(at, mid)
+            at = mid
+            doors += 1
+        }
+    }
+    Way { long: long + thief.apart(at, b), doors }
+}
+priv fn thin(loud: f64, d: f64) -> f64 { loud / (1.0 + thief.square(d / 2.4)) }
+/// What is left of a sound at an ear. Through the doorways, or dull through the wall.
+pub fn arrives(loud: f64, at: thief.Vec3, ear: thief.Vec3) -> f64 {
+    let dull = 0.12 * thin(loud, thief.apart(at, ear))
+    if room_of(at.x, at.z) == .Walls || room_of(ear.x, ear.z) == .Walls { return dull }
+    let w = way(at, ear)
+    std.f64.max(dull, thin(loud, w.long) * (0.7f64).pow(w.doors.to_f64()))
+}
+/// Can one place be seen from the other, as far as walls go?
+pub fn open_between(a: thief.Vec3, b: thief.Vec3) -> bool {
+    let from = room_of(a.x, a.z)
+    let to = room_of(b.x, b.z)
+    if from == .Walls || to == .Walls { return false }
+    if from == to { return true }
+    for room in [from, to] {
+        if door_of(room) is .Some(d) {
+            let k = if (b.x - a.x).abs() > 0.000001 { (d.x - a.x) / (b.x - a.x) } else { 0.5 }
+            let z = a.z + (b.z - a.z) * k
+            let y = a.y + (b.y - a.y) * k
+            if k < 0.0 || k > 1.0 || z < d.from || z > d.to || y > 2.05 { return false }
+        }
+    }
+    true
+}
+/// The leaf of the kitchen door stands open into the hall. His arm does not go through it.
+priv fn of_leaf(p: thief.Vec3) -> f64 { (p.x + 2.3) * 0.52 - (p.z - 1.8) * 0.58 }
+pub fn past_leaf(a: thief.Vec3, b: thief.Vec3) -> bool {
+    let from = of_leaf(a)
+    let to = of_leaf(b)
+    if from * to > 0.0 { return true }
+    let k = from / (from - to)
+    a.x + (b.x - a.x) * k < -2.88
+}
+/// In the hall he goes in a bow: past the box of wood on one side, then past the
+/// open door of the kitchen on the other.
+priv fn bend_of(at: thief.Vec3, to: thief.Vec3) -> Option<thief.Vec3> {
+    let box = thief.Vec3 { x: -3.14, y: 0.0, z: 0.95 }
+    let door = thief.Vec3 { x: -3.21, y: 0.0, z: 1.24 }
+    if to.z > 0.8 && at.z < -0.1 && at.z > -1.6 { return .Some(thief.Vec3 { x: -3.1, y: 0.0, z: -0.05 }) }
+    if to.z > 1.12 && at.z < 1.3 {
+        if at.z < 0.75 { return .Some(box) }
+        if at.z < 1.15 || (at.z < 1.3 && at.x > -3.17) { return .Some(door) }
+    } else if to.z < 0.75 {
+        if at.z > 1.4 { return .Some(thief.Vec3 { z: 1.3, ..door }) }
+        if at.z > 1.02 { return .Some(box) }
+    } else if to.z < 1.12 && at.z > 1.3 {
+        return .Some(door)
+    }
+    .None
+}
+/// The next point on his way: in front of a doorway, through it, or the place itself.
+@derive(Copy)
+pub struct Leg { to: thief.Vec3, last: bool }
+pub fn leg(at: thief.Vec3, goal: thief.Vec3) -> Leg {
+    let here = room_of(at.x, at.z)
+    let there = room_of(goal.x, goal.z)
+    let to = goal
+    for d in DOORS {
+        let mid = door_mid(d)
+        // Between the posts he goes straight on, whatever comes next.
+        let inside = (at.x - d.x).abs() < 0.45 && (at.z - mid).abs() < 0.35 && (goal.x - d.x).abs() >= 0.45
+        let through = here != there && (d.room == here || (here == .Hall && d.room == there))
+        let ready = (at.x - d.x).abs() < 0.78 && (at.z - mid).abs() < 0.03
+        // Beyond it, on the side of the hall not as far as in the room.
+        let hallward: f64 = if d.x > -3.0 { -0.62 } else { 0.62 }
+        let roomward: f64 = if d.x > -3.0 { 0.65 } else { -0.65 }
+        if inside || (through && ready) {
+            return Leg { to: thief.Vec3 { x: d.x + (if there == d.room { roomward } else { hallward }), y: 0.0, z: mid }, last: false }
+        }
+        if through { to = thief.Vec3 { x: d.x + (if here == d.room { roomward } else { hallward }), y: 0.0, z: mid } }
+    }
+    if here == .Hall {
+        if bend_of(at, to) is .Some(p) { return Leg { to: p, last: false } }
+    }
+    Leg { to, last: there == here && !(to.x != goal.x || to.z != goal.z) }
+}
+
+const EAR: thief.Vec3 = thief.Vec3 { x: -3.0, y: 1.7, z: 1.4 }
+
+test "a wall takes more from a sound than a doorway, a doorway more than nothing" {
+    let near = thief.Vec3 { x: -3.0, y: 0.0, z: 3.4 }
+    let pantry = thief.Vec3 { x: -4.6, y: 0.0, z: 2.55 }
+    let inside = thief.Vec3 { x: -2.2, y: 0.0, z: 3.4 }
+    assert arrives(1.0, near, EAR) > 1.5 * arrives(1.0, pantry, EAR)
+    assert arrives(1.0, pantry, EAR) > 1.5 * arrives(1.0, inside, EAR)
+}
+test "he sees through a doorway, not through a wall" {
+    assert open_between(EAR, thief.Vec3 { x: -1.0, y: 0.0, z: 1.4 })
+    assert !open_between(EAR, thief.Vec3 { x: -1.0, y: 0.0, z: -1.0 })
+    assert !open_between(EAR, thief.Vec3 { x: -2.2, y: 0.0, z: 3.2 })
+    assert room_of(-5.0, 1.0) == .Walls
+    assert room_of(-3.75, -1.2) == .Hall && room_of(-3.85, -1.2) == .Bedroom && room_of(-3.85, 0.0) == .Walls
+}

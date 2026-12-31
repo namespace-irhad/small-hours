@@ -1,0 +1,437 @@
+/// What is in the sack, what hangs on the belt, and what is kept at home for good.
+/// The shapes and places come from stash_list.blood.
+///
+/// How much goes in: five by five fields without the corners, and every thing has its
+/// shape. Nobody sees the fields. They find their places by themselves, and when
+/// something does not go in, all is packed anew before he gives up.
+namespace thief
+
+/// One way in which a thing can lie: its fields, moved into the corner, and how
+/// many it needs to the right and away from him.
+@derive(Copy)
+pub struct Form { mask: u32, w: u32, h: u32 }
+@repr(C) @derive(Copy)
+pub struct Spot { x: u32, y: u32, turn: u32 }
+
+/// open: 0 at his side, 1 held open before him. over: what he reaches for in it.
+/// line: the thread, tied to the edge at `line` and down to `foot`.
+/// flare: so many seconds the match still burns. blind: so long the walker sees nothing.
+@repr(C) @derive(Copy)
+pub struct Keep {
+    open: f64, ticked: f64, flare: f64, blind: f64, foot: f64
+    line: Vec3, flare_at: Vec3
+    spots: [Spot; 26], kept: [u32; 26], missed: [u32; 26]
+    belt: [i32; 2]
+    over: i32, near: i32
+    line_on: bool, lit: bool, was_on: bool
+}
+pub fn new_keep() -> Keep {
+    let o = Vec3 { x: 0.0, y: 0.0, z: 0.0 }
+    let s = Spot { x: 0, y: 0, turn: 0 }
+    Keep {
+        open: 0.0, ticked: 0.0, flare: 0.0, blind: 0.0, foot: 0.0,
+        line: o, flare_at: o, spots: [s; 26], kept: [0; 26], missed: [0; 26], belt: [-1; 2],
+        over: -1, near: -1, line_on: false, lit: false, was_on: false,
+    }
+}
+
+// ---- How things lie.
+
+const WIDE: u32 = 5
+/// So long he needs to swing it round and open it, and to close it.
+const OPENS: f64 = 0.5
+/// So many seconds a match burns.
+const BURNS: f64 = 11.0
+
+/// The fields it covers there, or 0 where it does not lie inside of the sack.
+priv fn fields(food: u64, s: Spot) -> u32 {
+    let f = FORMS[food][s.turn.to_u64()]
+    if f.mask == 0 || s.x + f.w > WIDE || s.y + f.h > WIDE { return 0 }
+    let m = f.mask << (s.y * WIDE + s.x)
+    if (m & INSIDE_SACK) == m { m } else { 0 }
+}
+/// All that is taken, without this one.
+priv fn taken_by(g: Game, but: i32) -> u32 {
+    let m: u32 = 0
+    for i in 0..g.player.bagged {
+        let food = g.player.bag[i.to_u64()]
+        if food.to_i32() != but { m = m | fields(food.to_u64(), g.keep.spots[food.to_u64()]) }
+    }
+    m
+}
+/// The first free place, from him outward, as it is or turned.
+priv fn free_spot(food: u64, full: u32) -> Option<Spot> {
+    for turn: u32 in 0..4 {
+        for y: u32 in 0..WIDE {
+            for x: u32 in 0..WIDE {
+                let s = Spot { x, y, turn }
+                let m = fields(food, s)
+                if m != 0 && (m & full) == 0 { return .Some(s) }
+            }
+        }
+    }
+    .None
+}
+/// All in the sack packed anew with this one, the big ones first. None: it is too much.
+priv fn packed_anew(g: Game, food: u64) -> Option<[Spot; 26]> {
+    let spots = g.keep.spots
+    let full: u32 = 0
+    for size in [21.0f64, 11.0, 7.5, 5.5, 4.5, 3.5, 2.5, 1.5] {
+        let least = if size > 20.0 { 11.0 } else if size > 10.0 { 7.5 } else if size > 7.0 { 5.5 } else if size > 1.6 { size - 1.0 } else { 0.0 }
+        for i in 0..(g.player.bagged + 1) {
+            let one = if i < g.player.bagged { g.player.bag[i.to_u64()].to_u64() } else { food }
+            if ROOM[one] > size || ROOM[one] <= least { continue }
+            let .Some(s) = free_spot(one, full) else { return .None }
+            spots[one] = s
+            full = full | fields(one, s)
+        }
+    }
+    .Some(spots)
+}
+/// The spoon is long and rings: that one he hangs up himself, at home.
+priv fn hangs_itself(food: u64) -> bool { HANGS[food] && food != SPOON.to_u64() }
+priv fn free_hook(g: Game) -> i32 { if g.keep.belt[0] < 0 { 0 } else if g.keep.belt[1] < 0 { 1 } else { -1 } }
+
+/// Is there a place for it, in the sack or on the belt?
+pub fn fits_in(g: Game, food: u64) -> bool {
+    (hangs_itself(food) && free_hook(g) >= 0) || free_spot(food, taken_by(g, -1)) is .Some(_) || packed_anew(g, food) is .Some(_)
+}
+/// It finds its place in the sack.
+pub fn lay_in(mut g: Game, food: u32) {
+    if free_spot(food.to_u64(), taken_by(g, food.to_i32())) is .Some(s) {
+        g.keep.spots[food.to_u64()] = s
+    } else if packed_anew(g, food.to_u64()) is .Some(spots) {
+        g.keep.spots = spots
+    }
+}
+/// What is of use he hangs on his belt, as long as a loop is free. True: there it is.
+pub fn hang_up(mut g: Game, food: u32) -> bool {
+    let slot = free_hook(g)
+    if !hangs_itself(food.to_u64()) || slot < 0 { return false }
+    g.keep.belt[slot.to_u64()] = food.to_i32()
+    g.items[food.to_u64()].in_hand = false
+    g.items[food.to_u64()].bagged = true
+    true
+}
+
+// ---- Looking into it.
+
+priv fn on_belt(g: Game, food: i32) -> i32 { if food < 0 { -1 } else if g.keep.belt[0] == food { 0 } else if g.keep.belt[1] == food { 1 } else { -1 } }
+/// He has it with him, on the belt, and nowhere else.
+pub fn wears(g: Game, food: u32) -> bool { on_belt(g, food.to_i32()) >= 0 }
+priv fn lies_within(g: Game, food: i32) -> bool {
+    for i in 0..g.player.bagged { if g.player.bag[i.to_u64()].to_i32() == food { return true } }
+    false
+}
+priv fn to_top(mut g: Game, food: u32) {
+    let kept: u32 = 0
+    for i in 0..g.player.bagged {
+        let other = g.player.bag[i.to_u64()]
+        if other != food {
+            g.player.bag[kept.to_u64()] = other
+            kept += 1
+        }
+    }
+    if kept < g.player.bagged { g.player.bag[kept.to_u64()] = food }
+}
+/// E or a click while the sack is open: what he reaches for comes out and lies beside him.
+pub fn take_out(mut g: Game) {
+    if g.keep.over < 0 || g.player.act.kind != .None || g.body.slip > 0.0 { return }
+    let food = g.keep.over.to_u32()
+    to_top(mut g, food)
+    let at = place_beside(g, food.to_u64())
+    g.player.act = Act { from: at, turn: g.player.yaw, t: 0.0, time: 0.7 + 0.8 * g.items[food.to_u64()].weight, food, kind: .Out }
+    g.keep.over = -1
+    sound(mut g, .Rummage, g.player.at, 0.03, Detail { food: food.to_i32() })
+}
+priv fn mind_the_open_sack(mut g: Game, dt: f64, wish: Wish) {
+    let open = g.player.purse.looking
+    g.keep.open = clamp(g.keep.open + (if open { dt } else { 0.0 - dt }) / OPENS, 0.0, 1.0)
+    g.keep.over = if open && g.keep.open > 0.8 && g.player.act.kind == .None && lies_within(g, wish.over) { wish.over } else { -1 }
+}
+
+// ---- What the useful ones do.
+
+/// The crumbs and the least go first, something precious last.
+pub fn dear(g: Game, food: u32) -> f64 { g.items[food.to_u64()].weight + (if PRECIOUS[food.to_u64()] { 9.0 } else { 0.0 }) }
+
+/// With the needle he pulls himself up what is otherwise too high for him, when he looks up at it.
+pub fn climbs(g: Game) -> f64 { if wears(g, NEEDLE) && g.player.pitch > 0.1 { 0.46 } else { CLIMB } }
+pub fn climb_time(g: Game, high: f64) -> f64 { if high > CLIMB { 6.5 * high } else { 3.4 * high } }
+/// Cork under his soles: half as loud, and no grip for running.
+pub fn tread_of(g: Game) -> f64 { if wears(g, CORK) { 0.5 } else { 1.0 } }
+pub fn grip_of(g: Game, run: bool) -> f64 { if run && wears(g, CORK) { 0.82 } else { 1.0 } }
+
+/// 1 and 2. In his nook: back to its place. Outside: into the hand and used.
+priv fn use_belt(mut g: Game, slot: u64) {
+    let food = g.keep.belt[slot]
+    if holds_fire(g) { return flick(mut g, 1.0) }
+    if food < 0 || g.player.act.kind != .None || g.player.climb.on || g.player.carrying >= 0 || g.keep.open > 0.0 { return }
+    if at_home(g.player.at) {
+        if g.keep.kept[food.to_u64()] == 1 {
+            g.keep.belt[slot] = -1
+            lay_at_home(mut g, food.to_u64())
+            sound(mut g, .Take, g.player.at, 0.02, Detail { food })
+        }
+        return
+    }
+    if food == NEEDLE.to_i32() || food == CORK.to_i32() { return }
+    if food == MATCH.to_i32() {
+        g.keep.belt[slot] = -1
+        g.items[MATCH.to_u64()].bagged = false
+        g.items[MATCH.to_u64()].in_hand = true
+        light_match(mut g)
+        return
+    }
+    if food == THREAD.to_i32() && !(edge_before(g) is .Some(_)) { return }
+    g.player.act = Act { from: g.player.at, turn: 0.0, t: 0.0, time: 0.95, food: food.to_u32(), kind: .Throw }
+    sound(mut g, .Rummage, g.player.at, 0.02, Detail { food })
+}
+/// He holds the burning match up before him. By its light he is seen as well.
+pub fn holds_fire(g: Game) -> bool { g.keep.flare > 0.0 && g.items[MATCH.to_u64()].in_hand }
+pub fn lit_by(g: Game, light: f64) -> f64 { if holds_fire(g) { std.f64.max(light, 0.8) } else { light } }
+/// Away with it. It goes on burning where it lies.
+pub fn flick(mut g: Game, far: f64) {
+    let p = g.player
+    let f = ahead(p)
+    drop_at(mut g, MATCH.to_u64(), Vec3 { x: p.at.x + f.x * 0.09, y: p.at.y + 0.15, z: p.at.z + f.z * 0.09 }, Vec3 { x: f.x * 1.6 * far, y: (0.9 + p.pitch) * far, z: f.z * 1.6 * far })
+    emit(mut g.tale, .Throw, p.at, 0.02, Detail { weight: 0.01 })
+}
+/// The match is struck: whoever has his face near looks into the flame.
+priv fn light_match(mut g: Game) {
+    let p = g.player.at
+    g.keep.flare = BURNS
+    g.keep.lit = true
+    g.keep.flare_at = Vec3 { y: p.y + 0.16, ..p }
+    sound(mut g, .Hiss, p, 0.05, Detail { food: MATCH.to_i32() })
+    let e = thief.walker.eye(g.walker)
+    if apart(e, g.keep.flare_at) < 2.4 && !blocked(e, g.keep.flare_at, false) {
+        g.keep.blind = 4.5
+        thief.walker.dazzle(mut g.walker)
+    }
+}
+/// It left his hand. True: it is no longer a thing that flies.
+pub fn thrown(mut g: Game, i: u64) -> bool {
+    if i == THREAD.to_u64() {
+        g.items[i].bagged = true
+        g.items[i].in_hand = false
+        if edge_before(g) is .Some(to) {
+            g.keep.line = Vec3 { y: g.player.at.y, x: (g.player.at.x + to.x) / 2.0, z: (g.player.at.z + to.z) / 2.0 }
+            g.keep.foot = to.y
+            g.keep.line_on = true
+            sound(mut g, .Rub, to, 0.01, Detail { food: i.to_i32() })
+        }
+        return true
+    }
+    false
+}
+/// He takes it off the belt: called when a throw has it in the hand.
+pub fn off_the_belt(mut g: Game, food: u32) {
+    let slot = on_belt(g, food.to_i32())
+    if slot < 0 { return }
+    g.keep.belt[slot.to_u64()] = -1
+}
+
+/// The ground below the edge that he stands at, looking down: where the thread will reach.
+priv fn edge_before(g: Game) -> Option<Vec3> {
+    let p = g.player.at
+    let f = ahead(g.player)
+    for i: u64 in 0..7 {
+        let d = 0.05 + 0.02 * i.to_f64()
+        let at = Vec3 { x: p.x + f.x * d, y: 0.0, z: p.z + f.z * d }
+        at.y = ground_at(at.x, p.y + 0.01, at.z, 0.0)
+        if p.y - at.y > 0.26 {
+            let to = Vec3 { x: at.x + f.x * 0.045, y: 0.0, z: at.z + f.z * 0.045 }
+            to.y = ground_at(to.x, p.y + 0.01, to.z, 0.0)
+            if p.y - to.y > 0.26 && !(hit(to, 0.03, BODY_HEIGHT, 0.02) is .Some(_)) { return .Some(to) }
+        }
+    }
+    .None
+}
+/// Down along the thread, and up again. True: he has started.
+pub fn on_the_line(mut g: Game, way: Vec3, wants: bool, w: f64) -> bool {
+    let k = g.keep
+    let p = g.player.at
+    let dx = k.line.x - p.x
+    let dz = k.line.z - p.z
+    let d = flat(dx, dz)
+    // Once off it he first steps away or stands still, or he would go up and down for ever.
+    if !wants || d > 0.16 { g.keep.was_on = false }
+    if !k.line_on || !wants || k.was_on || !g.player.grounded || g.player.carrying >= 0 { return false }
+    let to = Vec3 { x: 0.0, y: 0.0, z: 0.0 }
+    if d > 0.13 || dx * way.x + dz * way.z < 0.5 * d { return false }
+    let high = k.line.y - k.foot
+    if (p.y - k.line.y).abs() < 0.03 {
+        let at = k.line
+        for i: u64 in 0..8 {
+            let far = 0.03 + 0.015 * i.to_f64()
+            at = Vec3 { x: k.line.x + way.x * far, y: k.foot, z: k.line.z + way.z * far }
+            if ground_at(at.x, k.line.y + 0.01, at.z, 0.02) < k.line.y - 0.2 && !(hit(at, 0.03, BODY_HEIGHT, 0.02) is .Some(_)) { break }
+        }
+        to = Vec3 { y: ground_at(at.x, k.foot + 0.05, at.z, 0.0), ..at }
+        if k.line.y - to.y < 0.2 { return false }
+    } else if (p.y - k.foot).abs() < 0.03 {
+        to = Vec3 { x: k.line.x + way.x * 0.06, y: k.line.y, z: k.line.z + way.z * 0.06 }
+        if ground_at(to.x, k.line.y + 0.02, to.z, 0.0) < k.line.y - 0.02 { return false }
+    } else {
+        return false
+    }
+    g.player.climb = Climb { from: p, to, t: 0.0, time: (0.6 + (if to.y < p.y { 2.6 } else { 5.0 }) * high) * (1.0 + 0.5 * w), on: true, hop: false }
+    g.keep.was_on = true
+    emit(mut g.tale, .Grab, p, 0.01, Detail { surface: .Cloth })
+    true
+}
+
+// ---- What the precious ones do, and who misses them.
+
+/// The watch ticks, wherever it is. In his nook nobody hears it.
+priv fn tick_tock(mut g: Game, dt: f64) {
+    let it = g.items[WATCH.to_u64()]
+    let with_him = it.bagged && !it.home
+    if it.home { return }
+    g.keep.ticked += dt
+    if g.keep.ticked < 0.9 { return }
+    g.keep.ticked = 0.0
+    let at = if with_him && g.body.has_sack { g.player.at } else if with_him { g.body.sack.at } else { it.at }
+    // Where it always lies he knows it. In the sack it sits in cloth.
+    if with_him || it.in_hand || apart(it.at, FOOD[WATCH.to_u64()].at) > 0.4 {
+        sound(mut g, .Tick, at, 0.03, Detail { food: WATCH.to_i32() })
+    } else {
+        emit(mut g.tale, .Tick, at, 0.03, Detail { food: WATCH.to_i32() })
+    }
+}
+/// The walker looks at his things when he comes by. One is not there: he has been robbed.
+priv fn who_misses(mut g: Game) {
+    if !thief.walker.calm(g.walker) || g.keep.blind > 0.0 { return }
+    let e = thief.walker.eye(g.walker)
+    for i in 0..g.items.len() {
+        if !PRECIOUS[i] || g.keep.missed[i] == 1 { continue }
+        let it = g.items[i]
+        let at = FOOD[i].at
+        if !(it.bagged || it.home || it.in_hand || apart(it.at, at) > 0.4) { continue }
+        let place = Vec3 { y: at.y + 0.03, ..at }
+        if flat(e.x - at.x, e.z - at.z) < 1.1 && !blocked(e, place, false) {
+            g.keep.missed[i] = 1
+            thief.walker.robbed_of(mut g.walker, place)
+            return
+        }
+    }
+}
+
+// ---- At home.
+
+priv fn lay_at_home(mut g: Game, i: u64) {
+    g.items[i] = Item { at: PLACE[i], vx: 0.0, vy: 0.0, vz: 0.0, held: false, in_hand: false, bagged: false, home: true, asleep: true, ..g.items[i] }
+}
+/// The kept thing that he looks at in his nook, or -1.
+priv fn before_shelf(g: Game) -> i32 {
+    if !at_home(g.player.at) || g.keep.open > 0.0 { return -1 }
+    let p = g.player.at
+    let best = 0.45
+    let near: i32 = -1
+    for i in 0..g.items.len() {
+        if !HANGS[i] || g.keep.kept[i] == 0 || !g.items[i].home { continue }
+        let d = Vec3 { x: PLACE[i].x - p.x, y: PLACE[i].y - p.y - 0.17, z: PLACE[i].z - p.z }
+        let far = long(d.x, d.y, d.z)
+        if far > 0.42 { continue }
+        let c = g.player.pitch.cos()
+        let f = ahead(g.player)
+        let off = 1.0 - (d.x * f.x * c + d.y * g.player.pitch.sin() + d.z * f.z * c) / std.f64.max(far, 0.01)
+        if off * 4.0 < best {
+            best = off * 4.0
+            near = i.to_i32()
+        }
+    }
+    near
+}
+/// E before the shelf: it goes along. The one that hung longest makes room.
+pub fn take_along(mut g: Game) -> bool {
+    let food = before_shelf(g)
+    if food < 0 || g.player.act.kind != .None { return false }
+    let slot: u64 = if g.keep.belt[0] < 0 { 0 } else if g.keep.belt[1] < 0 { 1 } else { 0 }
+    let old = g.keep.belt[slot]
+    if old >= 0 {
+        // The other one moves up, the new one hangs behind it.
+        g.keep.belt[0] = g.keep.belt[1]
+        slot = 1
+        if g.keep.kept[old.to_u64()] == 1 { lay_at_home(mut g, old.to_u64()) } else { return false }
+    }
+    g.keep.belt[slot] = food
+    g.items[food.to_u64()].home = false
+    g.items[food.to_u64()].bagged = true
+    sound(mut g, .Take, g.player.at, 0.02, Detail { food })
+    true
+}
+/// A new night. What is kept lies at home, what hangs on the belt stays there.
+pub fn keep_begins(mut g: Game) {
+    g.keep.line_on = false
+    g.keep.flare = 0.0
+    g.keep.blind = 0.0
+    g.keep.open = 0.0
+    for i in 0..g.items.len() {
+        g.keep.missed[i] = g.keep.kept[i]
+        if g.keep.kept[i] == 0 { continue }
+        lay_at_home(mut g, i)
+        if wears(g, i.to_u32()) {
+            g.items[i].home = false
+            g.items[i].bagged = true
+        }
+    }
+}
+/// What he brought lies down where it belongs. It is his for good once the night is over.
+pub fn keep_home(mut g: Game) {
+    for i in 0..g.items.len() { if PRECIOUS[i] && g.items[i].home { g.items[i].at = PLACE[i] } }
+}
+/// The night is over. safe: he lies in his bed. Else what he had along is lost.
+pub fn keep_ends(mut g: Game, safe: bool) {
+    for i in 0..g.items.len() {
+        if !PRECIOUS[i] { continue }
+        let with_him = wears(g, i.to_u32())
+        if safe {
+            // The thread that hangs out there he fetches in the morning. A match burns once.
+            let hangs = i == THREAD.to_u64() && g.keep.line_on
+            if g.items[i].home || with_him || hangs { g.keep.kept[i] = 1 } else { g.keep.kept[i] = 0 }
+        } else if !(g.keep.kept[i] == 1 && g.items[i].home) {
+            g.keep.kept[i] = 0
+        }
+    }
+    if !safe { g.keep.belt = [-1; 2] }
+}
+/// The first grab: he keeps what is on the belt, the sack is taken from him.
+pub fn keep_grabbed(mut g: Game) {
+    g.keep.open = 0.0
+}
+
+/// Every step.
+pub fn mind_the_keep(mut g: Game, dt: f64, wish: Wish) {
+    mind_the_open_sack(mut g, dt, wish)
+    if wish.use_belt > 0 { use_belt(mut g, (wish.use_belt - 1).to_u64()) }
+    g.keep.near = before_shelf(g)
+    g.keep.flare = std.f64.max(0.0, g.keep.flare - dt)
+    if g.keep.blind > 0.0 {
+        g.keep.blind = std.f64.max(0.0, g.keep.blind - dt)
+        thief.walker.dazzle(mut g.walker)
+    }
+    let m = g.items[MATCH.to_u64()]
+    if g.keep.flare > 0.0 { g.keep.flare_at = if m.in_hand { Vec3 { y: g.player.at.y + 0.17, ..g.player.at } } else { Vec3 { y: m.at.y + 0.02, ..m.at } } }
+    // He needs his hands.
+    if holds_fire(g) && (g.player.act.kind != .None || g.player.climb.on || g.player.carrying >= 0 || g.player.purse.looking || !(g.mode is .Play)) { flick(mut g, 0.2) }
+    // Burnt up, it is nothing any more.
+    if g.keep.lit && g.keep.flare == 0.0 {
+        g.keep.lit = false
+        g.items[MATCH.to_u64()].bagged = true
+        g.items[MATCH.to_u64()].in_hand = false
+        g.keep.kept[MATCH.to_u64()] = 0
+    }
+    tick_tock(mut g, dt)
+    who_misses(mut g)
+}
+
+/// For the page: what was kept in earlier nights, one bit for each, and the belt.
+@export("keep")
+pub fn remember(mut g: Game, mask: u32, a: i32, b: i32) {
+    for i in 0..g.items.len() { g.keep.kept[i] = if PRECIOUS[i] && ((mask >> i.to_u32()) & 1) == 1 { 1 } else { 0 } }
+    g.keep.belt = [a, b]
+    for i: u64 in 0..2 { if g.keep.belt[i] >= 0 && g.keep.kept[g.keep.belt[i].to_u64()] == 0 { g.keep.belt[i] = -1 } }
+    keep_begins(mut g)
+}

@@ -1,0 +1,929 @@
+/// The whole game without a picture: the thief, what he carries, and time.
+namespace thief
+
+const STEP: f64 = 1.0 / 120.0
+const HANGING: f64 = 0.6
+// Through a wall the one by the fire hears this share.
+const MUFFLED: f64 = 0.4
+
+// Taking something, as shares of the whole movement: the fingers hold it, it is
+// over the mouth of the bag, it is inside. src/rules.js tells the hands the same.
+const GRIP: f64 = 0.42
+const OVER: f64 = 0.68
+const INSIDE: f64 = 0.86
+// Throwing: into the bag and out with it, and away.
+const OUT: f64 = 0.45
+const AWAY: f64 = 0.8
+
+priv fn loudness(s: Surface) -> f64 {
+    match s { .None | .Stone => 1.0, .Wood => 1.1, .Board => 1.3, .Cloth => 0.5, .Fur => 0.3, .Straw => 1.8, .Bones => 4.5 }
+}
+priv fn scrape(s: Surface) -> f64 {
+    match s { .None | .Stone => 0.2, .Wood => 0.24, .Board => 0.27, .Cloth => 0.1, .Fur => 0.05, .Straw => 0.3, .Bones => 0.7 }
+}
+
+/// Pieces that are still where he keeps them, in the pantry.
+priv fn stock(g: Game) -> u32 {
+    let n: u32 = if g.night.put { 1 } else { 0 }
+    for i in 0..g.items.len() {
+        let it = g.items[i]
+        let away = it.home || it.held || it.in_hand || it.bagged
+        if thief.walker.room_of(FOOD[i].at.x, FOOD[i].at.z) == .Pantry && !away && apart(it.at, FOOD[i].at) < 0.4 { n += 1 }
+    }
+    n
+}
+/// The thief as he can know him. His own lantern he counts himself.
+priv fn quarry(g: Game) -> thief.walker.Quarry {
+    let p = g.player
+    let at = Vec3 { x: p.at.x, y: p.at.y + 0.1, z: p.at.z }
+    thief.walker.Quarry {
+        at: p.at, vx: p.vx, vz: p.vz, speed: p.speed, burden: nose(g), light: lit(g, p.at), low: g.body.low, breath: breath_noise(g.body, p.fear),
+        sack: g.body.sack.at, bait: !g.body.has_sack && !g.body.sack.flying && g.body.left_in > 0 && !g.night.put && !g.night.hauling,
+        covered: blocked(thief.walker.eye(g.walker), at, false),
+    }
+}
+priv fn walk_him(mut g: Game, dt: f64, q: thief.walker.Quarry) {
+    let left = stock(g)
+    g.walker.count = 0
+    if thief.walker.in_the_kitchen(g.walker) {
+        thief.walker.visit(mut g.walker, mut g.night, dt, q, g.mode == .Play)
+    } else {
+        thief.walker.step(mut g.walker, dt, q, g.trail, left)
+        if g.mode == .Jar { thief.walker.comes_to_look(mut g.walker, mut g.night) }
+    }
+    mind_the_haul(mut g)
+    thief.walker.warn(g.walker, mut g.monster, mut g.tale, g.cover)
+    thief.walker.overhear(mut g.walker, g.tale)
+    for i in 0..g.walker.count {
+        let s = g.walker.signs[i.to_u64()]
+        let kind: Sound = match s.kind { .Hark => .Hark, .Snuffle => .Snuffle, .Growl => .Growl, .Groan => .Groan, .Pat => .Pat, .Seize => .Seize }
+        emit(mut g.tale, kind, s.at, s.loud, Detail {})
+    }
+}
+
+priv fn hush(mut g: Game, loud: f64, at: Vec3) {
+    if g.mode is .Play | .Jar {
+        thief.walker.hear(mut g.walker, loud, at, 0.0)
+    listen_to(mut g.monster, mut g.tale, if in_kitchen(at) { loud } else { loud * MUFFLED }, at, g.cover)
+    }
+}
+/// A sound that he can hear too.
+priv fn sound(mut g: Game, kind: Sound, at: Vec3, loud: f64, about: Detail) {
+    emit(mut g.tale, kind, at, loud, about)
+    hush(mut g, loud, at)
+}
+
+priv fn ahead(p: Player) -> Vec3 { Vec3 { x: -p.yaw.sin(), y: 0.0, z: -p.yaw.cos() } }
+priv fn is_dragging(g: Game) -> bool { g.player.carrying >= 0 && g.items[g.player.carrying.to_u64()].dragging }
+priv fn carried(g: Game) -> f64 { if g.player.carrying >= 0 { g.items[g.player.carrying.to_u64()].weight } else { 0.0 } }
+priv fn weigh(mut g: Game) {
+    let load = 0.0
+    for i in 0..g.player.bagged { load += g.items[g.player.bag[i.to_u64()].to_u64()].weight }
+    g.player.load = load
+}
+priv fn release(mut g: Game) {
+    let i = g.player.carrying
+    if i < 0 { return }
+    g.items[i.to_u64()].held = false
+    g.items[i.to_u64()].asleep = false
+    g.player.carrying = -1
+}
+/// Lets go of a piece at this place, moving like this. Never inside of a wall.
+priv fn drop_at(mut g: Game, i: u64, at: Vec3, v: Vec3) {
+    let it = g.items[i]
+    it.at = at
+    if hit(at, 0.02, 0.03, 0.02) is .Some(_) { it.at = Vec3 { y: at.y, ..g.player.at } }
+    it.vx = v.x
+    it.vy = v.y
+    it.vz = v.z
+    it.in_hand = false
+    it.asleep = false
+    g.items[i] = it
+}
+
+/// E: the hand goes out for it and puts it in the bag. The ham is too big for
+/// that, he drags it by the bone, and E lets go of it again.
+priv fn take(mut g: Game) {
+    if g.body.slip > 0.0 { return }
+    if g.player.act.kind != .None {
+        press_on(mut g)
+        return
+    }
+    if g.player.climb.on || !g.player.grounded { return }
+    if g.player.carrying >= 0 {
+        put_down(mut g)
+        return
+    }
+    if take_along(mut g) { return }
+    if !g.body.has_sack && apart(g.body.sack.at, g.player.at) < 0.14 {
+        put_on(mut g)
+        return
+    }
+    if g.near < 0 { return }
+    let it = g.items[g.near.to_u64()]
+    let whole = by_hand(g.near)
+    if !whole && !fits_in(g, g.near.to_u64()) {
+        g.player.act = Act { from: it.at, turn: it.turn, t: 0.0, time: 1.5, food: g.near.to_u32(), kind: .Full }
+        return
+    }
+    g.player.act = Act {
+        from: it.at, turn: it.turn, t: 0.0, food: g.near.to_u32(),
+        time: if whole { 0.9 } else { 1.55 + 1.9 * it.weight },
+        kind: if whole { .Seize } else { .Loot },
+    }
+}
+/// The hands are free: now the E that came meanwhile.
+priv fn go_on(mut g: Game, wish: Wish) {
+    if !g.player.purse.next || g.player.act.kind != .None { return }
+    g.player.purse.next = false
+    if g.near >= 0 && g.player.carrying < 0 && !(wish.run && (wish.x != 0.0 || wish.z != 0.0)) { take(mut g) }
+}
+/// Shoves the ham ahead of him, over an edge if there is one.
+priv fn shove(mut g: Game) {
+    let at = g.player.at
+    let i = g.player.carrying.to_u64()
+    let f = ahead(g.player)
+    release(mut g)
+    drop_at(mut g, i, Vec3 { x: at.x + f.x * 0.15, y: at.y + 0.03, z: at.z + f.z * 0.15 }, Vec3 { x: f.x * 0.45, y: 0.25, z: f.z * 0.45 })
+    let it = g.items[i]
+    sound(mut g, .Knock, it.at, 0.12, Detail { surface: surface_at(at.x, at.y, at.z), weight: it.weight })
+}
+priv fn toss(mut g: Game) {
+    if g.body.slip > 0.0 { return }
+    if g.player.act.kind != .None || g.player.climb.on { return }
+    if g.player.carrying >= 0 {
+        shove(mut g)
+        return
+    }
+    if g.body.has_sack && g.body.crumbs > 0 {
+        g.player.act = Act { from: g.player.at, turn: 0.0, t: 0.0, time: 0.95, food: CRUMB, kind: .Throw }
+        sound(mut g, .Rummage, g.player.at, 0.03, Detail {})
+        return
+    }
+    if g.player.bagged == 0 { return }
+    // The least he has.
+    let food = g.player.bag[0]
+    for i in 1..g.player.bagged {
+        let other = g.player.bag[i.to_u64()]
+        if dear(g, other) < dear(g, food) { food = other }
+    }
+    let at = g.player.at
+    g.player.act = Act { from: at, turn: 0.0, t: 0.0, time: 0.95 * (1.0 + g.items[food.to_u64()].weight), food, kind: .Throw }
+    sound(mut g, .Rummage, at, 0.05, Detail {})
+}
+priv fn put_in(mut g: Game, food: u32) {
+    if hang_up(mut g, food) { return }
+    lay_in(mut g, food)
+    g.items[food.to_u64()].in_hand = false
+    g.items[food.to_u64()].bagged = true
+    g.player.bag[g.player.bagged.to_u64()] = food
+    g.player.bagged += 1
+    g.player.purse.shown = SHOWS
+    weigh(mut g)
+}
+priv fn pull_out(mut g: Game, food: u32) {
+    let kept: u32 = 0
+    for i in 0..g.player.bagged {
+        let other = g.player.bag[i.to_u64()]
+        if other != food {
+            g.player.bag[kept.to_u64()] = other
+            kept += 1
+        }
+    }
+    g.player.bagged = kept
+    g.items[food.to_u64()].bagged = false
+    g.items[food.to_u64()].in_hand = true
+    weigh(mut g)
+}
+priv fn throw_it(mut g: Game, i: u64) {
+    if thrown(mut g, i) { return }
+    let p = g.player
+    let crumb = i == CRUMB.to_u64()
+    let w = if crumb { 0.02 } else { g.items[i].weight }
+    let v = if i == SPOON.to_u64() { 3.6 } else { 3.0 / (1.0 + 4.5 * w) }
+    let up = clamp(p.pitch + 0.28, -1.2, 1.2).sin()
+    let along = (1.0 - up * up).sqrt()
+    let f = ahead(p)
+    let at = Vec3 { x: p.at.x + f.x * 0.1 - f.z * 0.05, y: p.at.y + 0.17, z: p.at.z + f.z * 0.1 + f.x * 0.05 }
+    let away = Vec3 { x: f.x * v * along, y: v * up, z: f.z * v * along }
+    if crumb {
+        g.body.crumb = Loose { at, vx: away.x, vy: away.y, vz: away.z, flying: true }
+        g.body.crumb_out = false
+    } else {
+        drop_at(mut g, i, at, away)
+    }
+    emit(mut g.tale, .Throw, p.at, 0.02, Detail { weight: w })
+}
+priv fn loot(mut g: Game, a: Act, was: f64, wish: Wish) {
+    let i = a.food.to_u64()
+    let it = g.items[i]
+    let p = g.player.at
+    let about = Detail { food: a.food.to_i32(), weight: it.weight }
+    if wish.run && (wish.x != 0.0 || wish.z != 0.0) && a.t < OVER {
+        if it.in_hand {
+            let f = ahead(g.player)
+            drop_at(mut g, i, Vec3 { x: p.x + f.x * 0.09, y: p.y + 0.06, z: p.z + f.z * 0.09 }, Vec3 { x: 0.0, y: 0.0, z: 0.0 })
+        }
+        drop_all(mut g)
+        return
+    }
+    if was < GRIP && a.t >= GRIP {
+        g.items[i].in_hand = true
+        g.taken += 1
+        sound(mut g, .Take, it.at, TRAITS[i].take, about)
+    }
+    if was < INSIDE && a.t >= INSIDE && !g.body.has_sack {
+        drop_at(mut g, i, Vec3 { y: p.y + 0.04, ..p }, Vec3 { x: 0.0, y: 0.0, z: 0.0 })
+    } else if was < INSIDE && a.t >= INSIDE {
+        put_in(mut g, a.food)
+        sound(mut g, .Stow, p, 0.06 + 0.12 * it.weight, about)
+    }
+    if g.player.purse.next && a.t >= 0.9 { g.player.act.kind = .None }
+}
+/// What the hands do, step by step. Until the food is off the table he can
+/// still change his mind and run.
+priv fn act(mut g: Game, dt: f64, wish: Wish) {
+    let a = g.player.act
+    let was = a.t
+    a.t = std.f64.min(1.0, was + dt * haste(g) / a.time)
+    g.player.act.t = a.t
+    let i = a.food.to_u64()
+    match a.kind {
+        .Loot => loot(mut g, a, was, wish),
+        .Full => {
+            if wish.x != 0.0 || wish.z != 0.0 { g.player.act.kind = .None }
+            if was < 0.5 && a.t >= 0.5 { sound(mut g, .Rummage, g.player.at, 0.05, Detail { food: a.food.to_i32() }) }
+            if a.t >= 1.0 { refuse(mut g, a.food) }
+        }
+        .Lid => lift_lid(mut g, a, was)
+        .Out => lay_out(mut g, a, was, wish)
+        .Seize => {
+            if keeps_holding(mut g, a, wish) { return }
+            if was < 0.7 && a.t >= 0.7 {
+                g.player.carrying = a.food.to_i32()
+                g.items[i].held = true
+                g.taken += 1
+                let it = g.items[i]
+                seized(mut g, i)
+                sound(mut g, .Take, it.at, TRAITS[i].take, Detail { food: a.food.to_i32(), weight: it.weight })
+            }
+        }
+        .Throw => {
+            if was < OUT && a.t >= OUT {
+                if a.food == CRUMB {
+                    g.body.crumbs -= 1
+                    g.body.crumb_out = true
+                } else {
+                    pull_out(mut g, a.food)
+                    off_the_belt(mut g, a.food)
+                }
+            }
+            if was < AWAY && a.t >= AWAY { throw_it(mut g, i) }
+        }
+        .None => {}
+    }
+    if a.t >= 1.0 { g.player.act.kind = .None }
+}
+
+/// On the end of his arm: it follows when it has to.
+priv fn follow(mut g: Game, mut it: Item, dt: f64) {
+    let p = g.player.at
+    let dx = p.x - it.at.x
+    let dz = p.z - it.at.z
+    let d = flat(dx, dz)
+    it.vx = 0.0
+    it.vz = 0.0
+    if d > 0.2 {
+        let v = std.f64.min(0.7, (d - 0.2) / dt)
+        it.vx = dx / d * v
+        it.vz = dz / d * v
+    }
+    if d > 0.02 {
+        let off = (0.0 - dz).atan2(dx) - it.turn
+        it.turn += off.sin().atan2(off.cos()) * std.f64.min(1.0, dt * 5.0)
+    }
+    // Caught on something: he loses his grip.
+    if d > 0.36 || (p.y - it.at.y).abs() > 0.42 {
+        it.held = false
+        it.asleep = false
+        g.player.carrying = -1
+    }
+}
+/// It ran into something on its way. v: how fast.
+priv fn bump(mut g: Game, mut it: Item, v: f64, wall: Solid) {
+    if v > 0.08 && kind_in_hand(g) != .Sausages && g.clock - it.knocked > 0.35 {
+        it.knocked = g.clock
+        sound(mut g, .Knock, it.at, clamp(v * (0.25 + 0.6 * it.weight), 0.03, 0.8), Detail { surface: wall.surface, weight: it.weight })
+    }
+}
+priv fn come_down(mut g: Game, mut it: Item, floor: f64) {
+    let v = 0.0 - it.vy
+    let w = it.weight
+    let small = w < 0.2
+    it.at.y = floor
+    it.vy = 0.0
+    if v > 0.35 {
+        let surface = surface_at(it.at.x, floor, it.at.z)
+        let soft = if surface is .Cloth | .Fur { 0.35 } else { 1.0 }
+        let loud = clamp(v * (if small { 0.16 } else { 0.1 + 0.32 * w }), 0.0, 1.5) * soft
+        sound(mut g, if small { .Bounce } else { .Knock }, it.at, loud, Detail { surface, weight: w, fall: true })
+        it.vy = if small { v * 0.35 } else if v > 1.5 { v * 0.08 } else { 0.0 }
+    }
+}
+priv fn move_item(mut g: Game, i: u64, dt: f64) {
+    let it = g.items[i]
+    if it.home || it.in_hand || it.bagged || (it.asleep && !it.held) { return }
+    if it.held && TRAITS[i].hold == .Arms {
+        hold_up(mut g, i)
+        return
+    }
+    if it.held { follow(mut g, mut it, dt) }
+    it.vy -= 9.8 * dt
+    let turn_by = it.vx - it.vz
+    let start = it.at
+    it.at.x += it.vx * dt
+    if hit(it.at, 0.03, 0.05, 0.012) is .Some(wall) {
+        it.at.x = start.x
+        let v = it.vx.abs()
+        it.vx *= 0.0 - spring(i)
+        bump(mut g, mut it, v, wall)
+    }
+    it.at.z += it.vz * dt
+    if hit(it.at, 0.03, 0.05, 0.012) is .Some(wall) {
+        it.at.z = start.z
+        let v = it.vz.abs()
+        it.vz *= 0.0 - spring(i)
+        bump(mut g, mut it, v, wall)
+    }
+    let inside = walls(it.at, 0.03)
+    if inside.x != it.at.x { it.vx *= -0.3 }
+    if inside.z != it.at.z { it.vz *= -0.3 }
+    it.at = inside
+    it.at.y += it.vy * dt
+    let floor = ground_at(it.at.x, start.y + 0.012, it.at.z, if it.dragging { 0.055 } else { 0.01 })
+    if it.at.y <= floor {
+        if TRAITS[i].kind == .Plain { come_down(mut g, mut it, floor) } else { land_food(mut g, mut it, i, floor) }
+        if !it.held {
+            let grip = (dt * slowed(i, it)).exp()
+            it.vx *= grip
+            it.vz *= grip
+            it.turn += turn_by * dt * 3.0
+            if flat(it.vx, it.vz) < 0.01 && it.vy == 0.0 {
+                it.asleep = true
+                it.vx = 0.0
+                it.vz = 0.0
+            }
+        }
+    }
+    g.items[i] = it
+}
+/// The ham leaves fat behind, the loaf crumbs.
+priv fn drip(mut g: Game) {
+    let fat = is_dragging(g) && kind_in_hand(g) == .Plain
+    if g.gone < (if fat { 0.16 } else { 0.45 }) { return }
+    let crumbs = false
+    for i in 0..g.player.bagged { if g.player.bag[i.to_u64()] == LOAF { crumbs = true } }
+    if !fat && !crumbs { return }
+    g.gone = 0.0
+    let from = if fat { g.items[g.player.carrying.to_u64()].at } else { g.player.at }
+    let x = from.x + (dice(mut g.tale) - 0.5) * 0.03
+    let z = from.z + (dice(mut g.tale) - 0.5) * 0.03
+    let at = Vec3 { x, y: ground_at(from.x, g.player.at.y + 0.02, from.z, 0.02), z }
+    g.trail.marks[(g.trail.dropped % 160).to_u64()] = Mark { at, fat }
+    g.trail.dropped += 1
+    if fat { emit(mut g.tale, .Drip, at, 0.02, Detail {}) }
+}
+
+priv fn soften(x: f64) -> f64 { x * x * (3.0 - 2.0 * x) }
+priv fn go_on_climbing(mut g: Game, dt: f64, w: f64) {
+    let c = g.player.climb
+    c.t += dt / c.time
+    let u = unit(c.t)
+    let down = !c.hop && c.to.y < c.from.y - 0.05
+    let at = toward(c.from, c.to, if c.hop { u } else if down { soften(unit(u / 0.3)) } else { soften(unit((u - 0.5) / 0.5)) })
+    let up = if c.hop { u * u } else if down { unit((u - 0.16) / 0.84) } else { soften(unit(u / 0.72)) }
+    at.y = c.from.y + (c.to.y - c.from.y) * up + (if c.hop { 0.12 * u * (1.0 - u) } else { 0.0 })
+    c.on = c.t < 1.0
+    g.player.climb = c
+    g.player.at = at
+    g.player.vx = 0.0
+    g.player.vy = 0.0
+    g.player.vz = 0.0
+    g.player.speed = 0.12
+    g.player.still = 0.0
+    if !c.on && c.hop {
+        let surface = surface_at(at.x, at.y, at.z)
+        sound(mut g, .Land, at, 0.07 * (1.0 + 2.0 * w) * loudness(surface), Detail { surface, weight: w })
+    }
+}
+priv fn body_depth(at: Vec3, height: f64) -> f64 { depth(at, BODY_RADIUS, height, 0.02) }
+priv fn body_hits(at: Vec3, height: f64) -> Option<Solid> { hit(at, BODY_RADIUS, height, 0.02) }
+
+/// This step has taken him from firm ground out over a long drop.
+priv fn over_drop(was: Vec3, p: Vec3) -> bool { p.y - ground_at(p.x, p.y, p.z, 0.0) > 0.26 && ground_at(was.x, p.y, was.z, 0.02) > p.y - 0.02 }
+/// At a walk he stops at a long drop, until he means it. A gap he can step over
+/// he does, to something not much lower. True: he is on his way over one.
+priv fn mind_the_edge(mut g: Game, dt: f64, was: Vec3, way: Vec3, run: bool) -> bool {
+    let p = g.player.at
+    if !over_drop(was, p) { return false }
+    g.edge += dt
+    if g.edge > 0.1 {
+        for i: u64 in 0..12 {
+            let d = 0.05 + 0.01 * i.to_f64()
+            let to = Vec3 { x: p.x + way.x * d, y: 0.0, z: p.z + way.z * d }
+            to.y = ground_at(to.x, p.y + 0.001, to.z, -0.02)
+            let shut = hit(to, 0.03, BODY_HEIGHT, 0.02) is .Some(_)
+            if p.y - to.y <= 0.26 && !shut {
+                g.player.climb = Climb { from: Vec3 { y: p.y, ..was }, to, t: 0.0, time: 0.34, on: true, hop: true }
+                g.player.at = Vec3 { y: p.y, ..was }
+                g.edge = 0.0
+                return true
+            }
+        }
+    }
+    if g.edge < (if run { 0.12 } else { 0.55 }) {
+        g.player.at = Vec3 { y: p.y, ..was }
+        g.player.vx = 0.0
+        g.player.vz = 0.0
+    }
+    false
+}
+/// What stands in his way, this far ahead.
+priv fn in_the_way(p: Vec3, way: Vec3, d: f64, height: f64) -> Option<Solid> { body_hits(Vec3 { x: p.x + way.x * d, y: p.y, z: p.z + way.z * d }, height) }
+priv fn no_room(at: Vec3) -> bool { hit(at, 0.03, BODY_HEIGHT, 0.02) is .Some(_) }
+/// Up onto anything about as high as himself. True: he has started.
+priv fn climb_up(mut g: Game, dt: f64, way: Vec3, wants: bool, w: f64, heavy: bool) -> bool {
+    let p = g.player.at
+    let found: Option<Solid> = .None
+    if wants {
+        found = in_the_way(p, way, 0.014, tall(g.body))
+        if !(found is .Some(_)) && g.edge > 0.0 { found = in_the_way(p, way, 0.07, tall(g.body)) }
+        if !(found is .Some(_)) && climbs(g) > CLIMB { found = in_the_way(p, way, 0.045, climbs(g) - 0.03) }
+    }
+    let .Some(wall) = found else {
+        g.pushing = std.f64.max(0.0, g.pushing - dt * 2.0)
+        return false
+    }
+    g.pushing += dt
+    if g.pushing <= 0.14 || !g.player.grounded { return false }
+    let b = wall.shape
+    let high = b.max.y - p.y
+    let to = Vec3 {
+        x: clamp(p.x + way.x * 0.085, b.min.x + 0.015, b.max.x - 0.015),
+        y: b.max.y,
+        z: clamp(p.z + way.z * 0.085, b.min.z + 0.015, b.max.z - 0.015),
+    }
+    if wall.surface is .None || high <= 0.02 || high > (if wall.grip { HANGING } else { climbs(g) }) || (heavy && high >= 0.06) || flat(to.x - p.x, to.z - p.z) >= 0.16 { return false }
+    if no_room(to) {
+        let side = Vec3 { x: clamp(p.x, b.min.x + 0.015, b.max.x - 0.015), ..to }
+        if no_room(side) || flat(side.x - p.x, side.z - p.z) < 0.03 { side = Vec3 { x: to.x, y: to.y, z: clamp(p.z, b.min.z + 0.015, b.max.z - 0.015) } }
+        if no_room(side) || flat(side.x - p.x, side.z - p.z) < 0.03 { return false }
+        to = side
+    }
+    g.player.climb = Climb { from: p, to, t: 0.0, time: (0.55 + (if wall.grip { 7.5 * high } else { climb_time(g, high) })) * (1.0 + 0.5 * w), on: true, hop: false }
+    g.pushing = 0.0
+    emit(mut g.tale, .Grab, to, 0.03, Detail { surface: wall.surface })
+    sound(mut g, .Climb, p, (if wall.grip { 0.025 } else if high > CLIMB { 0.07 } else { 0.05 }) * (1.0 + w) * loudness(wall.surface), Detail { surface: wall.surface })
+    true
+}
+priv fn fall(mut g: Game, dt: f64, w: f64) {
+    let from = g.player.at.y
+    g.player.vy -= 9.8 * dt
+    g.player.at.y += g.player.vy * dt
+    let p = g.player.at
+    let floor = ground_at(p.x, from + 0.021, p.z, 0.02)
+    if p.y > floor {
+        if p.y - floor > 0.012 {
+            g.player.grounded = false
+            g.edge = 0.0
+        }
+        return
+    }
+    let v = 0.0 - g.player.vy
+    g.player.at.y = floor
+    g.player.vy = 0.0
+    if !g.player.grounded && v > 0.5 {
+        let surface = surface_at(p.x, floor, p.z)
+        let loud = (v - 0.4) * 0.17 * (1.0 + w) * std.f64.min(1.4, loudness(surface).pow(0.7))
+        sound(mut g, .Land, Vec3 { y: floor, ..p }, clamp(loud, 0.02, 1.2), Detail { surface, weight: w })
+        jolt(mut g, v)
+        if v > 2.6 { g.player.stunned = 0.9 }
+    }
+    g.player.grounded = true
+}
+priv fn footstep(mut g: Game, w: f64, run: bool, heavy: bool, hurry: bool) {
+    g.stride = 0.0
+    g.player.foot = 0.0 - g.player.foot
+    let p = g.player.at
+    let surface = surface_at(p.x, p.y, p.z)
+    // Down he feels for every step before he puts his weight on it.
+    let soft = 1.0 - (if run { 0.5 } else { 0.65 }) * g.body.low
+    let loud = (if run { 0.4 * loudness(surface).pow(0.6) } else { 0.055 * loudness(surface) }) * (1.0 + 0.9 * w) * soft * tread_of(g)
+    emit(mut g.tale, .Step, p, loud, Detail { surface, weight: w, run })
+    if heavy {
+        let it = g.items[g.player.carrying.to_u64()].at
+        loud += scrape_of(g, surface_at(it.x, it.y, it.z)) * (if hurry { 1.9 } else { 1.0 })
+    }
+    loud += rattle(mut g, p)
+    loud += rub(mut g, p, run)
+    hush(mut g, loud, p)
+}
+/// How fast he goes at most.
+priv fn pace(g: Game, wish: Wish, w: f64, heavy: bool) -> f64 {
+    let slow = if g.player.stunned > 0.0 { 0.15 } else { 1.0 }
+    if g.player.act.kind is .Loot | .Seize | .Full | .Lid | .Out && !(g.player.act.kind == .Loot && g.player.act.t > INSIDE) { return 0.0 }
+    if heavy { return slow * pull(g) * (if wish.run { 0.19 } else { 0.12 }) * (1.0 - 0.35 * g.player.load) }
+    let down = g.body.low * (if wish.run { 0.42 } else { 0.45 })
+    slow * hindered(g) * grip_of(g, wish.run) * (1.0 - down) * (if wish.run { 0.62 * (1.0 - 0.45 * w) } else { 0.21 * (1.0 - 0.35 * w) })
+}
+priv fn move_player(mut g: Game, dt: f64, wish: Wish) {
+    let w = carried(g) + 0.8 * g.player.load
+    let heavy = is_dragging(g)
+    g.player.yaw = wish.yaw
+    g.player.stunned = std.f64.max(0.0, g.player.stunned - dt)
+    if g.player.climb.on {
+        bend_down(mut g.body, dt, g.player, Vec3 { x: 0.0, y: 0.0, z: 0.0 }, false, false)
+        go_on_climbing(mut g, dt, w)
+        return
+    }
+    let creep = in_way(g.player.at)
+    let run = wish.run && !heavy && !creep
+    let top = pace(g, Wish { run: wish.run && !creep, ..wish }, w, heavy) * (if creep { 0.8 } else { 1.0 })
+    let size = flat(wish.x, wish.z)
+    let wants = size > 0.1
+    let mx = wish.x / std.f64.max(1.0, size)
+    let mz = wish.z / std.f64.max(1.0, size)
+    let sin = wish.yaw.sin()
+    let cos = wish.yaw.cos()
+    let wx = (mx * cos + mz * sin) * top
+    let wz = (mz * cos - mx * sin) * top
+    let len = flat(wx, wz)
+    let way = if len > 0.0 { Vec3 { x: wx / len, y: 0.0, z: wz / len } } else { Vec3 { x: 0.0, y: 0.0, z: 0.0 } }
+    let f = 1.0 - (dt * (if !g.player.grounded { -1.5 } else if run { -8.0 } else { -12.0 })).exp()
+    g.player.vx += (wx - g.player.vx) * f
+    g.player.vz += (wz - g.player.vz) * f
+    bend_down(mut g.body, dt, g.player, way, wants, wish.low)
+    let was = g.player.at
+    // A climb can end closer to a wall than he is wide. Then he may only move out of it.
+    let deep = body_depth(was, tall(g.body)) + 0.000001
+    g.player.at.x += g.player.vx * dt
+    if body_depth(g.player.at, tall(g.body)) > deep {
+        g.player.at.x = was.x
+        run_into(mut g, g.player.vx.abs())
+        g.player.vx = 0.0
+    }
+    g.player.at.z += g.player.vz * dt
+    if body_depth(g.player.at, tall(g.body)) > deep {
+        g.player.at.z = was.z
+        run_into(mut g, g.player.vz.abs())
+        g.player.vz = 0.0
+    }
+    if g.player.grounded {
+        if on_the_line(mut g, way, wants, w) { return }
+        if !wants {
+            g.edge = 0.0
+            if over_drop(was, g.player.at) {
+                g.player.at = was
+                g.player.vx = 0.0
+                g.player.vz = 0.0
+            }
+        } else if mind_the_edge(mut g, dt, was, way, run) {
+            return
+        }
+    }
+    g.player.at = walls(g.player.at, BODY_RADIUS)
+    if climb_up(mut g, dt, way, wants, w, heavy || arms_full(g)) { return }
+    fall(mut g, dt, w)
+    let p = g.player.at
+    let gone = flat(p.x - was.x, p.z - was.z)
+    g.player.speed += (gone / dt - g.player.speed) * std.f64.min(1.0, dt * 14.0)
+    g.player.still = if g.player.speed < 0.03 { g.player.still + dt } else { 0.0 }
+    if !g.player.grounded { return }
+    g.stride += gone
+    g.gone += gone
+    drip(mut g)
+    if g.stride > (if run { 0.15 } else if heavy { 0.055 } else { 0.085 - 0.03 * g.body.low }) { footstep(mut g, w, run, heavy, wish.run) }
+}
+
+/// The fire breathes, and now and then a knot goes off. It hisses first.
+priv fn tend(mut g: Game, dt: f64) {
+    g.crack_in -= dt * (0.25 + 0.75 * g.night.fuel)
+    if g.crack_in < 0.7 && !g.hissed {
+        g.hissed = true
+        emit(mut g.tale, .Hiss, FIRE, 0.3, Detail {})
+    }
+    if g.crack_in <= 0.0 {
+        emit(mut g.tale, .Crack, FIRE, 0.9, Detail {})
+        g.cover = 0.2
+        g.crack = 1.0
+        g.hissed = false
+        g.crack_in = if dice(mut g.tale) < 0.2 { 1.1 } else { 5.0 + 7.0 * dice(mut g.tale) }
+    }
+    g.cover = std.f64.max(0.0, g.cover - dt * 0.17)
+    g.crack = std.f64.max(0.0, g.crack - dt * 1.8)
+}
+/// How bright it burns at this moment.
+priv fn flame(t: f64, crack: f64) -> f64 {
+    let slow = 0.09 * (t * 2.1 + (t * 0.7).sin() * 2.0).sin()
+    let quick = 0.06 * (t * 7.3 + 1.7 * (t * 3.1).sin()).sin()
+    let flutter = 0.04 * (t * 17.1 + 3.0 * (t * 5.3).sin()).sin()
+    0.95 + slow + quick + flutter + 0.22 * crack
+}
+
+/// The nearest food that he could take, in front of him.
+priv fn within_reach(g: Game) -> i32 {
+    let p = g.player.at
+    let f = ahead(g.player)
+    let best = 9.0
+    let near: i32 = -1
+    for i in 0..g.items.len() {
+        let it = g.items[i]
+        let free = !(it.home || it.held || it.in_hand || it.bagged) && (g.body.has_sack || it.dragging)
+        let dx = it.at.x - p.x
+        let dz = it.at.z - p.z
+        let d = std.f64.max(0.0, flat(dx, dz) - 0.3 * FOOD[i].long)
+        let behind = dx * f.x + dz * f.z < -0.02 && d > 0.05
+        if free && !behind && d <= 0.12 && (it.at.y - p.y).abs() <= 0.16 && d < best {
+            best = d
+            near = i.to_i32()
+        }
+    }
+    near
+}
+/// How much the one who walks frightens him.
+priv fn threat(g: Game) -> f64 {
+    let w = g.walker
+    0.75 * unit(1.0 - flat(w.at.x - g.player.at.x, w.at.z - g.player.at.z) / 1.9) + (if w.mood is .Rouse | .Chase | .Reach { 0.35 } else { 0.0 })
+}
+priv fn dread(mut g: Game, dt: f64) {
+    let d = 9.0
+    for h in g.monster.hands { if h.out > 0.2 { d = std.f64.min(d, apart(h.at, g.player.at)) } }
+    let mood = match g.monster.state { .Reach => 0.45, .Stir => 0.2, _ => 0.0 }
+    let want = unit(0.25 * g.monster.wake + mood + 0.5 * unit(1.0 - d / 0.7) + threat(g))
+    g.player.fear += clamp(want - g.player.fear, dt * -0.2, dt * 1.6)
+}
+
+priv fn new_player() -> Player {
+    let o = Vec3 { x: 0.0, y: 0.0, z: 0.0 }
+    Player {
+        at: START, vx: 0.0, vy: 0.0, vz: 0.0,
+        speed: 0.0, still: 0.0, fear: 0.0, light: 0.0, stunned: 0.0, load: 0.0, yaw: 0.0, pitch: 0.0, foot: 1.0,
+        climb: Climb { from: o, to: o, t: 0.0, time: 1.0, on: false, hop: false },
+        act: Act { from: o, turn: 0.0, t: 0.0, time: 1.0, food: 0, kind: .None },
+        bag: [0; 26], bagged: 0, carrying: -1, grounded: true, purse: new_purse(),
+    }
+}
+priv fn new_item(i: u64) -> Item {
+    let f = FOOD[i]
+    Item {
+        at: f.at, vx: 0.0, vy: 0.0, vz: 0.0, turn: 0.0, weight: f.weight, knocked: -1.0,
+        held: false, home: false, asleep: true, dragging: f.drag, in_hand: false, bagged: false,
+    }
+}
+priv fn again(mut g: Game) {
+    g.player = Player { still: g.player.still, fear: g.player.fear, purse: start_over(g.player.purse), ..new_player() }
+    // A sack that he left out there still lies there.
+    let old = g.body
+    g.body = new_body()
+    if !old.has_sack { g.body = Body { crumbs: old.crumbs, sack: old.sack, inside: old.inside, left: old.left, left_in: old.left_in, has_sack: false, ..g.body } }
+    g.mode = .Play
+    g.since = 0.0
+    g.fresh = true
+}
+/// Everything he has with him is safe.
+priv fn bring_home(mut g: Game) {
+    let weight = carried(g) + g.player.load
+    if g.player.carrying >= 0 {
+        g.player.bag[g.player.bagged.to_u64()] = g.player.carrying.to_u32()
+        g.player.bagged += 1
+        g.player.carrying = -1
+    }
+    let last: i32 = 0
+    g.player.purse.trip = 0
+    for i in 0..g.player.bagged {
+        let food = g.player.bag[i.to_u64()]
+        g.items[food.to_u64()].held = false
+        g.items[food.to_u64()].bagged = false
+        g.items[food.to_u64()].home = true
+        g.stash[g.stashed.to_u64()] = food
+        g.stashed += 1
+        last = food.to_i32()
+        bank(mut g.player.purse, food.to_u64())
+    }
+    g.player.bagged = 0
+    g.player.load = 0.0
+    g.mode = .Home
+    g.since = 0.0
+    emit(mut g.tale, .Home, g.player.at, 0.2, Detail { food: last, weight })
+    comes_home(mut g)
+}
+
+/// The cord comes off his shoulder. A moment later the sack lies behind him.
+priv fn slip_off(mut g: Game) {
+    if g.body.has_sack && g.body.slip == 0.0 && g.player.act.kind == .None && !g.player.climb.on { g.body.slip = 0.0001 }
+}
+priv fn let_fall(mut g: Game) {
+    let p = g.player
+    g.body.has_sack = false
+    g.body.slip = 0.0
+    g.body.left = p.bag
+    g.body.left_in = p.bagged
+    g.goods.rough = p.speed > 0.3
+    g.body.inside = p.load
+    g.player.bagged = 0
+    g.player.load = 0.0
+    let f = ahead(p)
+    let at = Vec3 { x: p.at.x - f.x * 0.03, y: p.at.y + 0.06, z: p.at.z - f.z * 0.03 }
+    g.body.sack = Loose { at, vx: p.vx * 0.4, vy: 0.0, vz: p.vz * 0.4, flying: true }
+}
+priv fn put_on(mut g: Game) {
+    g.player.bag = g.body.left
+    g.player.bagged = g.body.left_in
+    g.body.left_in = 0
+    g.body.inside = 0.0
+    g.body.has_sack = true
+    g.body.sack.flying = false
+    weigh(mut g)
+    sound(mut g, .Stow, g.player.at, 0.05 + 0.08 * g.player.load, Detail { weight: g.player.load })
+}
+priv fn mind_the_body(mut g: Game, dt: f64, wish: Wish) {
+    let p = g.player
+    let gasp = breathe(mut g.body, dt, p, wish.low && !p.climb.on, p.load)
+    if gasp > 0.0 { sound(mut g, .Gasp, Vec3 { y: p.at.y + 0.08, ..p.at }, gasp, Detail {}) }
+    if g.body.slip > 0.0 {
+        g.body.slip += dt / 0.28
+        if g.body.slip >= 1.0 { let_fall(mut g) }
+    }
+    let down = fly(mut g.body.sack, dt)
+    if down > 0.3 {
+        sack_lands(mut g, down)
+        let w = g.body.inside
+        let at = g.body.sack.at
+        sound(mut g, .Sack, at, clamp(down * (0.12 + 0.2 * w), 0.05, 0.6), Detail { surface: surface_at(at.x, at.y, at.z), weight: w })
+    }
+    let flew = g.body.crumb.flying
+    let land = fly(mut g.body.crumb, dt)
+    let at = g.body.crumb.at
+    if land > 0.3 {
+        let surface = surface_at(at.x, at.y, at.z)
+        let soft = if surface is .Cloth | .Fur { 0.35 } else { 1.0 }
+        sound(mut g, .Bounce, at, clamp(land * 0.12, 0.02, 0.35) * soft, Detail { surface, weight: 0.02, fall: true })
+    }
+    // Where it lies it can be found, like the crumbs of the loaf.
+    if flew && !g.body.crumb.flying {
+        g.trail.marks[(g.trail.dropped % 160).to_u64()] = Mark { at, fat: false }
+        g.trail.dropped += 1
+    }
+}
+
+priv fn play(mut g: Game, dt: f64, wish: Wish) {
+    g.player.pitch = wish.pitch
+    move_player(mut g, dt, wish)
+    if wish.take { g.near = within_reach(g) }
+    if wish.take && g.player.purse.looking && g.keep.over >= 0 { take_out(mut g) } else if wish.take && !(wish.run && g.player.speed > 0.1) { take(mut g) }
+    if wish.drop { slip_off(mut g) }
+    mind_the_body(mut g, dt, wish)
+    mind_the_goods(mut g, dt)
+    if wish.toss && holds_fire(g) { flick(mut g, 1.0) } else if wish.toss && !g.player.purse.looking { toss(mut g) }
+    if g.player.act.kind != .None { act(mut g, dt, wish) }
+    mind_the_purse(mut g, dt, wish)
+    mind_the_keep(mut g, dt, wish)
+    g.near = within_reach(g)
+    go_on(mut g, wish)
+    for i in 0..g.items.len() { move_item(mut g, i, dt) }
+    let p = g.player
+    g.player.light = lit(g, p.at)
+    let prey = Prey { at: p.at, vx: p.vx, vz: p.vz, speed: p.speed, burden: p.load + carried(g), low: g.body.low, breath: breath_noise(g.body, p.fear), light: g.player.light }
+    step_monster(mut g.monster, mut g.tale, g.trail, dt, prey)
+    let q = quarry(g)
+    g.player.light = std.f64.max(g.player.light, lamp_at(Vec3 { y: p.at.y + 0.1, ..p.at }, thief.walker.lantern(g.walker)))
+    walk_him(mut g, dt, q)
+    dread(mut g, dt)
+    if g.monster.grabbed || g.walker.grabbed {
+        g.mode = .Caught
+        g.since = 0.0
+        emit(mut g.tale, .Caught, p.at, 1.0, Detail {})
+        drop_all(mut g)
+        g.player.act.kind = .None
+        release(mut g)
+        grabbed(mut g)
+    } else if at_home(p.at) && (p.carrying >= 0 || p.bagged > 0) && p.act.kind == .None {
+        bring_home(mut g)
+    } else {
+        mind_the_night(mut g, dt, wish)
+    }
+}
+priv fn be_held(mut g: Game, dt: f64) {
+    let h = if g.walker.grabbed {
+        // In the other one's hand: up from the floor to before his face.
+        let w = g.walker
+        let up = ease((g.since - 0.4) / 1.6)
+        let s = w.yaw.sin()
+        let c = w.yaw.cos()
+        let face = Vec3 { x: w.at.x - 0.86 * s + 0.05 * c, y: 1.3, z: w.at.z - 0.86 * c - 0.05 * s }
+        g.walker.palm = toward(w.lock, face, up)
+        g.walker.grip = 1.0
+        g.walker.look = g.walker.palm
+        g.walker.palm
+    } else {
+        carry(mut g.monster, dt, g.since)
+    }
+    g.player.at = Vec3 { y: h.y - 0.1, ..h }
+    g.player.speed = 0.0
+    g.player.fear = 1.0
+}
+/// He looks for a thief who is gone.
+priv fn be_home(mut g: Game, dt: f64) {
+    let away = Prey { at: Vec3 { z: 2.3, ..g.player.at }, vx: g.player.vx, vz: g.player.vz, speed: 0.0, burden: 0.0 }
+    step_monster(mut g.monster, mut g.tale, g.trail, dt, away)
+    let q = quarry(g)
+    walk_him(mut g, dt, q)
+    if g.since > 3.4 { again(mut g) }
+}
+priv fn tick(mut g: Game, dt: f64, wish: Wish) {
+    g.clock += dt
+    g.since += dt
+    if g.night.how == .None { pass(mut g, dt) }
+    tend(mut g, dt)
+    match g.mode {
+        .Play => play(mut g, dt, wish),
+        .Home => {
+            recount(mut g)
+            be_home(mut g, dt)
+        }
+        .Caught => {
+            be_held(mut g, dt)
+            after_grab(mut g, wish)
+        }
+        .Jar => be_under(mut g, dt, wish),
+        .Day => be_lit(mut g),
+        .Over => be_over(mut g, dt, wish),
+    }
+}
+
+pub fn new_game(seed: u32) -> Game {
+    let g = empty_game(seed)
+    for i in 0..g.items.len() { g.items[i] = new_item(i) }
+    g.walker = thief.walker.new_walker(seed, stock(g))
+    g
+}
+priv fn empty_game(seed: u32) -> Game {
+    let nowhere = Vec3 { x: 0.0, y: 0.0, z: 0.0 }
+    let quiet = Event { at: nowhere, loud: 0.0, about: Detail {}, kind: .Step }
+    let tale = Tale { events: [quiet; 48], count: 0, seed: if seed == 0 { 1 } else { seed } }
+    let luck = dice(mut tale)
+    Game {
+        since: 0.0, fire: 1.0, crack: 0.0, cover: 0.0,
+        rest: 0.0, clock: 0.0, crack_in: 5.0, stride: 0.0, gone: 0.0, pushing: 0.0, edge: 0.0,
+        player: new_player(), monster: new_monster(luck),
+        items: [new_item(0); 26],
+        trail: Trail { marks: [Mark { at: nowhere, fat: false }; 160], dropped: 0, swept: 0 },
+        tale, stash: [0; 26], stashed: 0, near: -1, taken: 0, mode: .Play, fresh: false, hissed: false,
+        body: new_body(), walker: thief.walker.new_walker(seed, 4), goods: new_goods(), night: new_night(seed), keep: new_keep(),
+    }
+}
+
+@export("state_bytes")
+pub fn state_bytes() -> u32 { std.mem.size_of<Game>().to_u32() }
+
+@export("start")
+pub fn start(mut g: Game, seed: u32) { g = new_game(seed) }
+
+/// A noise from outside of the rules, for trying him out.
+@export("hear")
+pub fn hear(mut g: Game, loud: f64, x: f64, y: f64, z: f64) { hush(mut g, loud, Vec3 { x, y, z }) }
+
+/// Only the thief moves, nobody hears him. For checking the house: tests/walk.mjs.
+@export("walk")
+pub fn walk(mut g: Game, x: f64, z: f64, yaw: f64, run: bool) {
+    g.tale.count = 0
+    g.clock += STEP
+    g.mode = .Home
+    move_player(mut g, STEP, Wish { x, z, yaw, pitch: 0.0, run, take: false, toss: false, low: false, drop: false })
+    g.mode = .Play
+}
+@export("light")
+pub fn light(x: f64, y: f64, z: f64) -> f64 { light_at(Vec3 { x, y, z }) }
+
+/// Any frame rate gives the same game: whole steps, what is left waits. Says how
+/// many steps it took. A click counts once.
+@export("update")
+pub fn update(mut g: Game, dt: f64, x: f64, z: f64, yaw: f64, pitch: f64, run: bool, take: bool, toss: bool, low: bool, drop: bool, hold: bool, look: bool, over: i32, use_belt: u32) -> u32 {
+    advance(mut g, dt, Wish { x, z, yaw, pitch, run, take, toss, low, drop, hold, look, over, use_belt })
+}
+priv fn advance(mut g: Game, dt: f64, wish: Wish) -> u32 {
+    g.tale.count = 0
+    g.rest = std.f64.min(g.rest + dt, 0.1)
+    let steps: u32 = 0
+    let from = g.player.yaw
+    let turned = (wish.yaw - from).sin().atan2((wish.yaw - from).cos())
+    let all = std.f64.max(1.0, (g.rest / STEP).floor())
+    while g.rest >= STEP {
+        g.rest -= STEP
+        let first = steps == 0
+        tick(mut g, STEP, Wish { yaw: wish.yaw - turned * std.f64.max(0.0, 1.0 - (steps + 1).to_f64() / all), take: wish.take && first, toss: wish.toss && first, drop: wish.drop && first, use_belt: if first { wish.use_belt } else { 0 }, ..wish })
+        steps += 1
+    }
+    if steps > 0 { g.fire = flame(g.clock, g.crack) }
+    steps
+}

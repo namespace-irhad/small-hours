@@ -1,0 +1,846 @@
+/// The mind of the second monster: the one who is awake and walks.
+///
+/// His own steps cover small sounds, so he is deaf to them while he walks and
+/// hears nearly everything when he stops. He shows each change before it counts:
+/// he stops and turns an ear before he comes, he straightens up and growls before
+/// he goes for the thief, and his hand is on its way for a second and a half.
+namespace thief.walker
+
+// What such a body can do: next/walker/INTERFACE.md.
+const STROLL: f64 = 0.45
+const HURRY: f64 = 0.75
+const GAIN: f64 = 0.34
+const TURN: f64 = 0.75
+const TURN_GAIN: f64 = 1.2
+
+// How long until an act counts, and how long he needs to get out of it.
+const DOWN: f64 = 3.6
+const LANDS: f64 = 1.8
+/// The last of it, when the hand cannot change its mind any more.
+const DROPS: f64 = 0.45
+
+const HUSH: f64 = 0.013
+const STIRS: f64 = 0.22
+const COMES: f64 = 0.55
+const SUDDEN: f64 = 0.09
+/// Small sounds as near together as this seem to be the same thing to him. The
+/// third time he listens to it he goes to look. Then he knows the place, and
+/// for so many calm seconds he does not stop for it again.
+const SAME: f64 = 1.3
+const THIRD: f64 = 2.4
+const FORGETS: f64 = 60.0
+const KNOWN: f64 = 40.0
+/// So near to him that he does not leave it at that.
+const CLOSE: f64 = 0.06
+const FAR: f64 = 3.4
+/// How much a breath beside his ear tells him.
+const BREATH: f64 = 75.0
+
+const LARDER: thief.Vec3 = thief.Vec3 { x: -5.85, y: 0.9, z: 3.1 }
+
+/// The next number between 0 and 1. His own dice: the first monster's nights stay the same.
+priv fn roll(mut w: Walker) -> f64 {
+    let s = w.seed.wrapping_add(0x6d2b79f5)
+    w.seed = s
+    let t = (s ^ (s >> 15)).wrapping_mul(s | 1)
+    t = t ^ t.wrapping_add((t ^ (t >> 7)).wrapping_mul(t | 61))
+    (t ^ (t >> 14)).to_f64() / 4294967296.0
+}
+priv fn between(mut w: Walker, a: f64, b: f64) -> f64 { a + (b - a) * roll(mut w) }
+priv fn sign(mut w: Walker, kind: Noise, at: thief.Vec3, loud: f64) {
+    if w.count.to_u64() < w.signs.len() {
+        w.signs[w.count.to_u64()] = Sign { at, loud, kind }
+        w.count += 1
+    }
+}
+
+priv fn place_of(s: Stop) -> thief.Vec3 {
+    match s {
+        .Window => thief.Vec3 { x: -6.2, y: 0.0, z: -1.55 },
+        .Bed => thief.Vec3 { x: -5.7, y: 0.0, z: -2.3 },
+        .Trapdoor => thief.Vec3 { x: -3.1, y: 0.0, z: -2.8 },
+        .Kitchen => thief.Vec3 { x: -3.17, y: 0.0, z: 0.96 },
+        .Front => thief.Vec3 { x: -3.2, y: 0.0, z: 3.15 },
+        .Pantry => thief.Vec3 { x: -5.0, y: 0.0, z: 2.6 },
+    }
+}
+priv fn view_of(s: Stop) -> thief.Vec3 {
+    match s {
+        .Window => thief.Vec3 { x: -7.1, y: 1.5, z: -1.65 },
+        .Bed => thief.Vec3 { x: -5.8, y: 0.5, z: -3.2 },
+        .Trapdoor => thief.Vec3 { x: -3.0, y: 0.0, z: -3.6 },
+        .Kitchen => thief.Vec3 { x: -1.0, y: 0.8, z: 1.15 },
+        .Front => thief.Vec3 { x: -3.1, y: 1.2, z: 4.0 },
+        .Pantry => LARDER,
+    }
+}
+/// Where he goes from here: how likely, in the order of Stop.
+priv fn odds(s: Stop) -> [f64; 6] {
+    match s {
+        .Window => [0.0, 0.1, 0.2, 0.4, 0.0, 0.3],
+        .Bed => [0.35, 0.0, 0.15, 0.3, 0.0, 0.2],
+        .Trapdoor => [0.15, 0.0, 0.0, 0.55, 0.0, 0.3],
+        .Kitchen => [0.2, 0.05, 0.0, 0.0, 0.15, 0.6],
+        .Front => [0.4, 0.1, 0.1, 0.0, 0.0, 0.4],
+        .Pantry => [0.4, 0.2, 0.1, 0.2, 0.1, 0.0],
+    }
+}
+priv fn next_stop(mut w: Walker) -> Stop {
+    // Somebody was here: back to the food sooner.
+    if thief.PANTRY_OPEN && w.wary > 1.0 && w.stop != .Pantry && roll(mut w) < 0.4 { return .Pantry }
+    let all: [Stop; 6] = [.Window, .Bed, .Trapdoor, .Kitchen, .Front, .Pantry]
+    let chance = odds(w.stop)
+    let left = roll(mut w)
+    for i: u64 in 0..6 {
+        left -= chance[i]
+        if left < 0.0 { return if all[i] == .Pantry && !thief.PANTRY_OPEN { .Trapdoor } else { all[i] } }
+    }
+    .Window
+}
+
+pub fn new_walker(seed: u32, stock: u32) -> Walker {
+    let o = thief.Vec3 { x: 0.0, y: 0.0, z: 0.0 }
+    let w = Walker {
+        at: place_of(.Window), yaw: std.f64.PI / 2.0, speed: 0.0, turning: 0.0,
+        look: view_of(.Window), gaze: view_of(.Window), palm: o, grip: 0.0, alert: 0.0,
+        since: 0.0, held: 0.0, busy: 0.0, span: 0.0, restless: 20.0,
+        unease: 0.0, wary: 0.0, notice: 0.0, scent: 0.0, cover: 0.0, nose_in: 0.0,
+        goal: o, heard: o, seen: o, lock: o,
+        signs: [Sign { at: o, loud: 0.0, kind: .Hark }; 8], count: 0, seed,
+        mood: .Pause, act: .None, stop: .Window,
+        hide: -1, bends: 0, looked: 0, followed: 0, stock,
+        has_heard: false, guarded: false, sure: false, called: false, sees: false, locked: false, felt: false, grabbed: false, robbed: false,
+    }
+    // The night begins anywhere on his round.
+    let all: [Stop; 6] = [.Window, .Bed, .Trapdoor, .Kitchen, .Front, .Pantry]
+    w.stop = all[(roll(mut w) * (if thief.PANTRY_OPEN { 5.99 } else { 4.99 })).to_u64()]
+    w.at = place_of(w.stop)
+    w.gaze = view_of(w.stop)
+    w.yaw = heading(w.at, w.gaze)
+    w.span = between(mut w, 3.0, 12.0)
+    w
+}
+
+priv fn heading(a: thief.Vec3, b: thief.Vec3) -> f64 { (a.x - b.x).atan2(a.z - b.z) }
+/// A point ahead of him, and to his right.
+priv fn front(w: Walker, on: f64, right: f64, y: f64) -> thief.Vec3 {
+    let s = w.yaw.sin()
+    let c = w.yaw.cos()
+    thief.Vec3 { x: w.at.x - s * on + c * right, y, z: w.at.z - c * on - s * right }
+}
+/// How far he is into what he does with his body, 0..1.
+priv fn deep(w: Walker) -> f64 { if w.act == .Peer { thief.ease(w.held / DOWN) } else { 0.0 } }
+pub fn eye(w: Walker) -> thief.Vec3 {
+    let d = deep(w)
+    front(w, 0.2 + 0.5 * d, 0.0, 1.72 - 1.25 * d)
+}
+pub fn lantern(w: Walker) -> thief.Vec3 {
+    let d = deep(w)
+    front(w, 0.3 + 0.25 * d, -0.28, 0.85 - 0.6 * d)
+}
+
+/// Calm enough to be surprised by something.
+pub fn calm(w: Walker) -> bool { w.mood is .Round | .Pause | .Settle | .Sniff | .Missed }
+priv fn sure_of(w: Walker, q: Quarry) -> bool { w.sees || (q.bait && w.wary > 2.85 && thief.flat(w.seen.x - q.sack.x, w.seen.z - q.sack.z) < 0.9) }
+priv fn hunts(w: Walker) -> bool { w.mood is .Rouse | .Chase | .Reach }
+priv fn dozes(w: Walker) -> bool { w.mood == .Pause && w.stop == .Window }
+
+priv fn turn_to(mut w: Walker, mood: Mood) {
+    w.mood = mood
+    w.since = 0.0
+    w.bends = if mood is .Bend | .Look { w.bends } else { 0 }
+}
+priv fn pose(mut w: Walker, act: Act) {
+    if w.act == act { return }
+    w.busy = match w.act { .None => 0.0, .Listen | .Sniff => 0.8, .Peer => 2.8, .Reach => 1.6 }
+    w.act = act
+    w.held = 0.0
+}
+
+// His legs.
+
+priv fn slow_down(mut w: Walker, dt: f64) {
+    w.speed = std.f64.max(0.0, w.speed - GAIN * dt)
+    w.turning -= thief.clamp(w.turning, -TURN_GAIN * dt, TURN_GAIN * dt)
+}
+/// Stands on both feet with nothing left of the last act.
+priv fn ready(mut w: Walker, dt: f64) -> bool {
+    slow_down(mut w, dt)
+    w.speed == 0.0 && w.turning == 0.0 && w.busy <= 0.0
+}
+/// Turns, by no more than he can. How much is left.
+priv fn steer(mut w: Walker, dt: f64, yaw: f64) -> f64 {
+    let d = yaw - w.yaw
+    let off = d.sin().atan2(d.cos())
+    let most = std.f64.min(TURN, std.f64.min(1.4 * off.abs().sqrt(), 3.0 * off.abs()))
+    let want = if off < 0.0 { 0.0 - most } else { most }
+    w.turning += thief.clamp(want - w.turning, -TURN_GAIN * dt, TURN_GAIN * dt)
+    off.abs()
+}
+/// Turns to a place on the spot. True once he faces it.
+priv fn face(mut w: Walker, dt: f64, p: thief.Vec3) -> bool {
+    if w.act != .None || w.busy > 0.0 || w.speed > 0.0 {
+        pose(mut w, .None)
+        slow_down(mut w, dt)
+        return false
+    }
+    if thief.flat(p.x - w.at.x, p.z - w.at.z) < 0.15 { return ready(mut w, dt) }
+    let d = heading(w.at, p) - w.yaw
+    if d.sin().atan2(d.cos()).abs() < 0.12 && w.turning.abs() < 0.12 { return ready(mut w, dt) }
+    steer(mut w, dt, heading(w.at, p))
+    false
+}
+/// One step of the way there. True once he stands on it.
+priv fn go(mut w: Walker, dt: f64, goal: thief.Vec3, top: f64) -> bool {
+    pose(mut w, .None)
+    if w.busy > 0.0 {
+        slow_down(mut w, dt)
+        return false
+    }
+    let l = leg(w.at, goal)
+    let d = thief.flat(l.to.x - w.at.x, l.to.z - w.at.z)
+    if l.last && (d < 0.05 || (d < 0.16 && w.speed < 0.06)) {
+        slow_down(mut w, dt)
+        return w.speed == 0.0
+    }
+    let yaw = heading(w.at, l.to)
+    let off = steer(mut w, dt, yaw)
+    // Forward only. For a sharp turn he stands still first.
+    // Fast only where it goes straight on: he takes his turns wide.
+    let most = if off > 0.15 || (!l.last && d < 0.6) || (w.at.x > -3.6 && w.at.z > 0.3 && w.at.z < 2.0) { std.f64.min(top, STROLL) } else { top }
+    let along = if off > (if w.speed < 0.05 { 0.3 } else { 0.9 }) { 0.0 } else { most * (1.0 - 0.75 * off / 0.9) }
+    let end = if l.last { 0.0 } else { 0.06 }
+    let want = std.f64.min(along, (end + 2.0 * 0.3 * std.f64.max(0.0, d - 0.03)).sqrt())
+    w.speed += thief.clamp(want - w.speed, -GAIN * dt, GAIN * dt)
+    false
+}
+
+// His ears, his nose, his eyes.
+
+/// Where he thinks a sound came from: the further away, the less exactly.
+priv fn guess(mut w: Walker, at: thief.Vec3) -> thief.Vec3 {
+    let off = std.f64.min(1.2, 0.13 * way(at, w.at).long)
+    let a = 2.0 * std.f64.PI * roll(mut w)
+    let r = off * roll(mut w)
+    thief.Vec3 { x: at.x + r * a.cos(), y: at.y, z: at.z + r * a.sin() }
+}
+/// The room a sound seems to come from. Out of a wall it is the room he is in.
+priv fn room_for(w: Walker, p: thief.Vec3) -> Room {
+    let r = room_of(p.x, p.z)
+    if r == .Walls { room_of(w.at.x, w.at.z) } else { r }
+}
+priv fn go_and_look(mut w: Walker) {
+    w.goal = before(w.heard, room_for(w, w.heard))
+    w.wary = std.f64.min(3.0, w.wary + 0.5)
+    w.called = false
+    turn_to(mut w, .Search)
+}
+/// `lock` is only his hand's while he reaches. Between that it remembers the place
+/// he listened to last. y: how often, fading. Below 0: he looked there, how long he leaves it.
+priv fn again(mut w: Walker, at: thief.Vec3) {
+    let same = w.lock.y > 0.0 && thief.flat(at.x - w.lock.x, at.z - w.lock.z) < SAME
+    w.lock = thief.Vec3 { y: if same { w.lock.y + 1.0 } else { 1.0 }, ..at }
+}
+priv fn knows(w: Walker, at: thief.Vec3) -> bool {
+    w.lock.y < 0.0 && thief.flat(at.x - w.lock.x, at.z - w.lock.z) < SAME
+}
+/// Every sound of the thief and of what he throws comes through here too. cover:
+/// what else is loud at that moment, the fire for example.
+pub fn hear(mut w: Walker, loud: f64, at: thief.Vec3, cover: f64) {
+    let left = arrives(loud, at, eye(w)) * (if dozes(w) { 0.7 } else { 1.0 }) - cover - w.cover
+    if left <= HUSH { return }
+    let keen = 1.0 + 0.25 * w.wary
+    if hunts(w) {
+        if !w.sees { w.seen = guess(mut w, at) }
+        return
+    }
+    let loudest = left > SUDDEN
+    if calm(w) && left < CLOSE && knows(w, at) { return }
+    w.unease = std.f64.min(1.0, w.unease + (left - HUSH) * 4.0 * keen)
+    if calm(w) {
+        if w.unease < STIRS && !loudest { return }
+        w.heard = guess(mut w, at)
+        w.has_heard = true
+        w.sure = loudest
+        w.span = 4.0
+        // He has been fooled before: this time he comes at once.
+        if loudest && w.wary > 1.5 {
+            go_and_look(mut w)
+            return
+        }
+        again(mut w, at)
+        turn_to(mut w, .Listen)
+        sign(mut w, .Hark, eye(w), 0.1)
+        return
+    }
+    if left < 0.02 { return }
+    w.heard = guess(mut w, at)
+    w.has_heard = true
+    match w.mood {
+        .Listen => { if w.unease > COMES || loudest { w.sure = true } }
+        .Search => { w.goal = before(w.heard, room_for(w, w.heard)) }
+        .Look | .Track => { if left > 0.06 { go_and_look(mut w) } }
+        _ => {}
+    }
+}
+/// What the one in the kitchen does tells him something. He knows the snoring.
+pub fn overhear(mut w: Walker, tale: thief.Tale) {
+    if hunts(w) || w.called { return }
+    for i in 0..tale.count {
+        let e = tale.events[i.to_u64()]
+        let shout = e.kind is .Grunt | .Slap
+        if (shout || e.kind == .Wake) && arrives(2.0 * e.loud, e.at, eye(w)) > 0.02 && (calm(w) || shout) {
+            w.heard = e.at
+            w.has_heard = true
+            w.called = shout
+            w.sure = shout
+            w.span = if shout { 2.5 } else { 4.5 }
+            w.wary = std.f64.min(3.0, w.wary + 0.5)
+            turn_to(mut w, .Listen)
+            return
+        }
+    }
+}
+/// And the other way round: his growl reaches the one who sleeps.
+pub fn warn(w: Walker, mut m: thief.Monster, mut tale: thief.Tale, cover: f64) {
+    for i in 0..w.count {
+        let s = w.signs[i.to_u64()]
+        if s.kind is .Growl | .Groan {
+            // heard_at knows only the open kitchen, so what comes through the door is put in as if from there.
+            let left = arrives(s.loud, s.at, thief.HEAD)
+            let door = thief.Vec3 { x: -2.0, y: 1.0, z: 1.4 }
+            thief.listen_to(mut m, mut tale, left / thief.heard_at(1.0, door), door, cover)
+        }
+    }
+}
+
+/// Fat and crumbs on the floor. Each one only once, and only what lies near his feet.
+priv fn newest_mark(w: Walker, trail: thief.Trail, at: thief.Vec3, r: f64) -> i64 {
+    let kept = std.num.min(trail.dropped - std.num.min(trail.swept, trail.dropped), 160)
+    for i in 0..kept {
+        let n = trail.dropped - 1 - i
+        if n < w.followed { return -1 }
+        let wide = trail.marks[(n % 160).to_u64()].wide
+        let mark = trail.marks[(n % 160).to_u64()].at
+        if mark.y < 0.05 && room_of(mark.x, mark.z) != .Walls && thief.flat(mark.x - at.x, mark.z - at.z) < r + wide { return n.to_i64() }
+    }
+    -1
+}
+priv fn smell(mut w: Walker, dt: f64, q: Quarry, trail: thief.Trail) {
+    let near = way(q.at, w.at)
+    let inside = room_of(q.at.x, q.at.z) == .Walls
+    let air = (0.03 + 0.3 * q.burden) * (0.5f64).pow(near.doors.to_f64()) / (1.0 + thief.square(near.long / 1.1)) * (if inside { 0.15 } else { 1.0 })
+    w.scent = thief.clamp(w.scent + dt * (if air > 0.012 { air } else { -0.05 }), 0.0, 1.0)
+    if !(w.mood is .Round | .Pause) || dozes(w) { return }
+    w.nose_in -= dt
+    if w.nose_in > 0.0 { return }
+    w.nose_in = 0.25
+    let n = newest_mark(w, trail, w.at, 0.6)
+    if n >= 0 {
+        w.followed = n.to_u32() + 1
+        w.goal = trail.marks[(n.to_u32() % 160).to_u64()].at
+        turn_to(mut w, .Track)
+    } else if w.scent > 0.45 {
+        w.heard = guess(mut w, q.at)
+        w.has_heard = true
+        turn_to(mut w, .Sniff)
+    }
+}
+
+/// Looks for the thief. He sees badly: only near, and mostly what moves in his light.
+priv fn sight(mut w: Walker, dt: f64, q: Quarry) {
+    let e = eye(w)
+    let at = thief.Vec3 { y: q.at.y + 0.1 - 0.045 * q.low, ..q.at }
+    let d = thief.apart(e, at)
+    let to = heading(e, at) - heading(e, w.gaze)
+    let aside = to.sin().atan2(to.cos()).abs() * 180.0 / std.f64.PI
+    let peers = w.act == .Peer && w.held > DOWN && w.hide >= 0 && thief.flat(HIDES[w.hide.to_u64()].at.x - at.x, HIDES[w.hide.to_u64()].at.z - at.z) < 0.5
+    // Bent down he has it before his face. What is right at his feet he does not see.
+    let off = if peers { 0.0 } else if thief.flat(at.x - w.at.x, at.z - w.at.z) < 0.3 { 90.0 } else { aside }
+    let clear = open_between(e, at) && (!q.covered || peers)
+    let rate = 0.0
+    if clear && d < FAR && off < 50.0 {
+        let cone = if off < 18.0 { 1.0 } else { 1.0 - 0.8 * (off - 18.0) / 32.0 }
+        let lit = std.f64.max(q.light * 0.7, 1.0 / (1.0 + thief.square(thief.apart(lantern(w), at) / 1.15)))
+        let moving = std.f64.min(2.0, q.speed / 0.21)
+        let still = if peers { 0.42 + 0.3 * q.burden } else { 0.05 }
+        rate = cone * lit * (1.0 - 0.8 * d / FAR) * (still + 1.15 * moving) * (1.0 - (if peers { 0.75 } else { 0.4 }) * q.low)
+    }
+    // He holds his own breath to hear another. Close by, a small one is enough.
+    if (w.act == .Peer && w.held > DOWN - 0.8) || (w.act == .Listen && w.held > 0.9) {
+        rate += BREATH * q.breath / (1.0 + thief.square(d / 0.5)) * (if room_of(at.x, at.z) == .Walls { 0.5 } else { 1.0 })
+    }
+    let quick = if hunts(w) { 3.0 } else { 1.0 + 0.2 * w.wary }
+    w.notice = thief.clamp(w.notice + dt * (if rate > 0.035 { 1.5 * rate * quick } else { -0.3 }), 0.0, 1.2)
+    w.sees = rate > 0.035 && w.notice > 0.6
+    if w.sees { w.seen = q.at }
+    if rate > 0.035 && w.notice >= 1.0 && w.mood == .Reach && w.wary < 2.8 {
+        // His hand is there already. He growls, and the hand still waits a moment.
+        w.wary = 3.0
+        if !w.locked { w.span = std.f64.max(w.span, w.held + 0.8) }
+        sign(mut w, .Growl, e, 3.0)
+    }
+    let deep = room_of(at.x, at.z) == .Walls && thief.flat(at.x - w.at.x, at.z - w.at.z) > 1.05
+    if rate > 0.035 && w.notice >= 1.0 && !hunts(w) && !deep {
+        w.wary = 3.0
+        w.guarded = false
+        turn_to(mut w, .Rouse)
+        sign(mut w, .Growl, e, 3.0)
+    }
+}
+
+// What he does in each mood.
+
+priv fn on_round(mut w: Walker, dt: f64) {
+    w.look = leg(w.at, place_of(w.stop)).to
+    w.look.y = 1.0
+    if go(mut w, dt, place_of(w.stop), STROLL) {
+        turn_to(mut w, .Pause)
+        let long = match w.stop {
+            .Window => between(mut w, 9.0, 17.0),
+            .Bed | .Front => between(mut w, 3.5, 6.0),
+            .Trapdoor | .Kitchen => between(mut w, 4.5, 8.0),
+            .Pantry => between(mut w, 6.0, 9.0),
+        }
+        w.span = long * (1.0 - 0.15 * w.wary)
+        return
+    }
+    // Now and then he stops without a reason. Nobody can count on his steps.
+    w.restless -= dt
+    if w.restless < 0.0 && w.speed > 0.4 {
+        w.restless = between(mut w, 18.0, 40.0) / (1.0 + 0.5 * w.wary)
+        w.has_heard = false
+        w.sure = false
+        w.span = between(mut w, 3.5, 5.0)
+        turn_to(mut w, .Listen)
+        sign(mut w, .Hark, eye(w), 0.1)
+    }
+}
+priv fn on_pause(mut w: Walker, dt: f64, stock: u32) {
+    w.look = view_of(w.stop)
+    if w.since > w.span {
+        // He turns to where he will go, and only then goes.
+        w.stop = next_stop(mut w)
+        turn_to(mut w, .Round)
+        return
+    }
+    if w.act == .None && !face(mut w, dt, w.look) { return }
+    if w.stop != .Pantry { return }
+    if w.since < w.span - 1.5 { pose(mut w, .Sniff) }
+    if w.act == .Sniff && w.held > 2.5 {
+        if stock < w.stock {
+            w.wary = std.f64.min(3.0, w.wary + 0.3)
+            robbed_of(mut w, LARDER)
+        }
+        w.stock = stock
+    }
+}
+priv fn on_listen(mut w: Walker, dt: f64) {
+    if w.act != .Listen {
+        if ready(mut w, dt) { pose(mut w, .Listen) }
+        return
+    }
+    if w.has_heard { w.look = w.heard }
+    if w.held > w.span || (w.sure && w.held > 2.0) {
+        if w.sure {
+            go_and_look(mut w)
+        } else if w.has_heard && w.lock.y > THIRD {
+            // Not alarmed, he only wants to see what it is.
+            let wary = w.wary
+            go_and_look(mut w)
+            w.wary = wary
+        } else {
+            turn_to(mut w, .Settle)
+        }
+    }
+}
+priv fn on_sniff(mut w: Walker, dt: f64) {
+    w.look = w.heard
+    if w.act != .Sniff {
+        if ready(mut w, dt) {
+            pose(mut w, .Sniff)
+            sign(mut w, .Snuffle, eye(w), 0.2)
+        }
+        return
+    }
+    if w.held > 4.5 {
+        if w.scent > 0.45 { go_and_look(mut w) } else { turn_to(mut w, .Settle) }
+        w.scent = 0.0
+    }
+}
+/// From one drop to the next, bent over them, to where they end.
+priv fn on_track(mut w: Walker, dt: f64, trail: thief.Trail) {
+    w.look = w.goal
+    let from = standing(w.goal, room_for(w, w.goal))
+    let near = thief.flat(w.goal.x - w.at.x, w.goal.z - w.at.z) < 0.5
+    if !near && !go(mut w, dt, from, 0.36) { return }
+    let n = newest_mark(w, trail, w.goal, 0.9)
+    if n >= 0 {
+        w.followed = n.to_u32() + 1
+        w.goal = trail.marks[(n.to_u32() % 160).to_u64()].at
+        return
+    }
+    w.heard = w.goal
+    w.has_heard = true
+    turn_to(mut w, .Look)
+    w.wary = std.f64.min(3.0, w.wary + 0.4)
+}
+/// Holds his hand into the doorway before he goes in. Once each time. He does it
+/// for what he only heard too: the hand and his light show it from far away.
+priv fn bars(mut w: Walker, p: thief.Vec3) -> bool {
+    if w.guarded { return false }
+    let .Some(door) = gate(w, p) else { return false }
+    if room_of(p.x, p.z) == .Kitchen && w.at.z > 1.05 { return false }
+    if thief.flat(door.x - w.at.x, door.z - w.at.z) - w.speed * w.speed / (2.0 * GAIN) > (if room_of(p.x, p.z) == .Kitchen { 0.88 } else { 0.8 }) { return false }
+    w.guarded = true
+    w.seen = p
+    turn_to(mut w, .Reach)
+    true
+}
+priv fn on_search(mut w: Walker, dt: f64) {
+    w.look = w.heard
+    let heard = w.heard
+    if w.sure && bars(mut w, heard) { return }
+    if go(mut w, dt, w.goal, if w.sure || w.wary > 1.0 { HURRY } else { STROLL }) { turn_to(mut w, .Look) }
+}
+/// The nearest place to bend down to that he has not looked into yet.
+priv fn next_hide(w: Walker) -> i32 {
+    let best = 2.0
+    let found: i32 = -1
+    let room = room_of(w.at.x, w.at.z)
+    for i in 0..HIDES.len() {
+        let h = HIDES[i]
+        let d = thief.flat(h.at.x - w.heard.x, h.at.z - w.heard.z)
+        if h.room == room && (w.looked >> i.to_u32()) & 1 == 0 && d < best {
+            best = d
+            found = i.to_i32()
+        }
+    }
+    found
+}
+priv fn on_look(mut w: Walker, dt: f64) {
+    if w.since < 0.1 && w.bends == 0 { w.looked = 0 }
+    // To one side of it, to the other, and back.
+    let side = 0.9 * (w.since * 1.3).sin()
+    let h = heading(w.at, w.heard) + side
+    w.look = thief.Vec3 { x: w.at.x - h.sin(), y: 0.2, z: w.at.z - h.cos() }
+    face(mut w, dt, w.heard)
+    if w.since < 3.5 + 0.6 * w.wary { return }
+    let hide = next_hide(w)
+    if hide >= 0 && w.bends < 1 + (w.wary / 1.4).to_u32() {
+        w.hide = hide
+        w.looked = w.looked | (1u32 << hide.to_u32())
+        w.bends += 1
+        turn_to(mut w, .Bend)
+    } else {
+        w.lock = thief.Vec3 { y: 0.0 - KNOWN / FORGETS, ..w.heard }
+        turn_to(mut w, .Settle)
+    }
+}
+priv fn on_bend(mut w: Walker, dt: f64) {
+    let h = HIDES[w.hide.to_u64()]
+    w.look = h.at
+    if w.act != .Peer {
+        let spot = bending(h.at, h.room)
+        let there = thief.flat(spot.x - w.at.x, spot.z - w.at.z) < 0.17 && w.speed == 0.0
+        if there {
+            if face(mut w, dt, h.at) { pose(mut w, .Peer) }
+        } else {
+            go(mut w, dt, spot, 0.36)
+        }
+        return
+    }
+    if w.held > DOWN + 1.7 {
+        pose(mut w, .None)
+        turn_to(mut w, .Look)
+        // He has looked around already: the next one, or enough.
+        w.since = 2.0
+    }
+}
+priv fn on_rouse(mut w: Walker, dt: f64) {
+    w.look = w.seen
+    face(mut w, dt, w.seen)
+    if w.since > 1.1 { turn_to(mut w, .Chase) }
+}
+priv fn on_chase(mut w: Walker, dt: f64, q: Quarry) {
+    w.look = w.seen
+    let room = room_of(w.seen.x, w.seen.z)
+    // Where the thief will be when the hand is down. He has to stand by then.
+    let p = ahead_of(w, q, 1.2)
+    let d = thief.flat(p.x - w.at.x, p.z - w.at.z) - w.speed * w.speed / (2.0 * GAIN)
+    let far = if at_bed(w.at) && p.z < w.at.z { 1.03 } else { 0.8 }
+    if sure_of(w, q) && open_between(w.at, p) && past_leaf(w.at, p) && d < far {
+        turn_to(mut w, .Reach)
+        return
+    }
+    // The thief is behind a doorway that he can shut with his hand. He waits
+    // there first. In the pantry and the bedroom there is a hole to get out by.
+    let seen = w.seen
+    if bars(mut w, seen) { return }
+    let there = go(mut w, dt, before(w.seen, if room == .Walls { room_for(w, w.seen) } else { room }), HURRY)
+    // Not nearer than this, for the furniture: then with a long arm.
+    if there && sure_of(w, q) && past_leaf(w.at, w.seen) && thief.flat(w.seen.x - w.at.x, w.seen.z - w.at.z) < 1.12 {
+        turn_to(mut w, .Reach)
+        return
+    }
+    if (there && !w.sees) || w.since > 12.0 {
+        w.heard = w.seen
+        w.has_heard = true
+        w.looked = 0
+        turn_to(mut w, .Look)
+        // He knows that it is close: down to the nearest place at once.
+        w.since = 2.5
+    }
+}
+/// As far as his hand gets from where he stands.
+priv fn within(w: Walker, p: thief.Vec3) -> thief.Vec3 {
+    let dx = p.x - w.at.x
+    let dz = p.z - w.at.z
+    let s = w.yaw.sin()
+    let c = w.yaw.cos()
+    front(w, thief.clamp(0.0 - dx * s - dz * c, 0.25, if at_bed(w.at) { 1.23 } else { 1.0 }), thief.clamp(dx * c - dz * s, -0.5, 0.5), thief.clamp(p.y + 0.04, 0.0, 1.6))
+}
+/// Where the thief will be in so many seconds if he goes on like this.
+priv fn ahead_of(w: Walker, q: Quarry, seconds: f64) -> thief.Vec3 {
+    if !w.sees { return w.seen }
+    thief.Vec3 { x: w.seen.x + q.vx * seconds, y: w.seen.y, z: w.seen.z + q.vz * seconds }
+}
+priv fn in_hand(w: Walker, p: thief.Vec3) -> bool {
+    let q = within(w, p)
+    thief.flat(q.x - p.x, q.z - p.z) < 0.12
+}
+/// The doorway between him and a place, on the floor.
+priv fn gate(w: Walker, p: thief.Vec3) -> Option<thief.Vec3> {
+    let here = room_of(w.at.x, w.at.z)
+    let there = room_of(p.x, p.z)
+    if here != .Hall || there == .Hall { return .None }
+    if there == .Kitchen { return .Some(thief.Vec3 { x: -2.35, y: 0.0, z: 1.2 }) }
+    if there == .Pantry && !thief.PANTRY_OPEN { return .None }
+    let .Some(d) = door_of(there) else { return .None }
+    .Some(thief.Vec3 { x: d.x, y: 0.0, z: door_mid(d) })
+}
+/// The hand goes down over the thief, or into the doorway he has to come through,
+/// and hangs there. When he is under it, or about to be, it drops: that takes
+/// half a second, and who turns aside gets away. After three times he gives up.
+priv fn on_reach(mut w: Walker, dt: f64, q: Quarry) {
+    w.look = w.seen
+    let p = ahead_of(w, q, DROPS)
+    let door = gate(w, w.seen)
+    let aim = if in_hand(w, p) { p } else { door ?? p }
+    if w.act != .Reach {
+        if w.speed == 0.0 && thief.flat(aim.x - w.at.x, aim.z - w.at.z) > 1.3 || w.since > 6.0 {
+            turn_to(mut w, .Chase)
+        } else if (if in_hand(w, aim) { ready(mut w, dt) } else { face(mut w, dt, aim) }) {
+            pose(mut w, .Reach)
+            w.span = LANDS - DROPS
+            w.locked = false
+            w.felt = false
+            w.grip = 0.0
+            w.palm = front(w, 0.25, 0.3, 0.8)
+        }
+        return
+    }
+    if w.felt {
+        w.grip = thief.unit(w.grip + dt * 3.0)
+        if w.held < w.span + 0.5 { return }
+        if w.bends >= 3 {
+            pose(mut w, .None)
+            turn_to(mut w, .Chase)
+        }
+        w.felt = false
+        w.locked = false
+        w.span = w.held + 0.1
+        return
+    }
+    if !w.locked {
+        w.grip = std.f64.max(0.0, w.grip - dt * 3.0)
+        let late = w.held - w.span
+        if late > 0.0 && sure_of(w, q) && w.wary > 2.7 && in_hand(w, p) {
+            w.locked = true
+            w.lock = within(w, p)
+            w.span = w.held + DROPS
+            return
+        }
+        let over = within(w, thief.Vec3 { y: aim.y + 0.12 + 0.25 * thief.unit(0.0 - late), ..aim })
+        w.palm = thief.toward(w.palm, over, std.f64.min(1.0, dt * 4.0))
+        if late > (if door is .Some(_) { 6.0 } else { 0.8 }) {
+            pose(mut w, .None)
+            turn_to(mut w, if w.wary < 3.0 && !w.sees { .Search } else { .Chase })
+        }
+        return
+    }
+    let left = w.span - w.held
+    w.palm = thief.toward(w.palm, w.lock, thief.unit(dt / std.f64.max(dt, left)))
+    if left > 0.0 { return }
+    w.felt = true
+    w.bends += 1
+    sign(mut w, .Pat, w.palm, 0.5)
+    let there = room_of(q.at.x, q.at.z) != .Walls
+    if there && thief.flat(q.at.x - w.palm.x, q.at.z - w.palm.z) < 0.16 && (q.at.y - w.palm.y).abs() < 0.2 && !thief.blocked(w.palm, thief.Vec3 { y: q.at.y + 0.06, ..q.at }, false) {
+        w.grabbed = true
+        sign(mut w, .Seize, w.palm, 0.8)
+    }
+}
+/// A sack that smells of his own food. He bends down to it, and it all goes back.
+priv fn on_sack(mut w: Walker, dt: f64, q: Quarry) {
+    w.look = q.sack
+    if w.act != .Peer {
+        if !q.bait || w.since > 14.0 {
+            turn_to(mut w, .Look)
+            return
+        }
+        if thief.flat(w.goal.x - w.at.x, w.goal.z - w.at.z) < 0.17 && w.speed == 0.0 {
+            if face(mut w, dt, q.sack) { pose(mut w, .Peer) }
+        } else {
+            go(mut w, dt, w.goal, HURRY)
+        }
+        return
+    }
+    if !q.bait {
+        pose(mut w, .None)
+        turn_to(mut w, .Look)
+        return
+    }
+    if w.held < DOWN + 2.3 { return }
+    // He takes it with him, see night_walker.blood.
+    w.robbed = true
+    w.wary = std.f64.min(w.wary, 2.0)
+    w.notice = 0.0
+}
+/// A place on the shelf is empty. He takes his time to understand it.
+/// Not only the larder: any place where something of his is gone.
+pub fn robbed_of(mut w: Walker, place: thief.Vec3) {
+    w.goal = place
+    w.wary = std.f64.min(3.0, w.wary + 1.2)
+    sign(mut w, .Groan, eye(w), 1.5)
+    turn_to(mut w, .Missed)
+}
+/// A flame right before his eyes. As long as this is called he sees nothing, and what he was about to do he lets be.
+pub fn dazzle(mut w: Walker) {
+    w.notice = 0.0
+    w.sees = false
+    if !hunts(w) { return }
+    w.locked = false
+    w.felt = false
+    w.grip = 0.0
+    pose(mut w, .None)
+    w.heard = w.seen
+    w.has_heard = true
+    w.sure = true
+    w.span = 5.5
+    turn_to(mut w, .Listen)
+    sign(mut w, .Groan, eye(w), 1.2)
+}
+priv fn on_missed(mut w: Walker, dt: f64) {
+    w.look = w.goal
+    if w.since < 5.0 {
+        if w.act != .Sniff && ready(mut w, dt) { pose(mut w, .Sniff) }
+        return
+    }
+    w.heard = w.goal
+    w.has_heard = true
+    turn_to(mut w, .Look)
+}
+priv fn on_settle(mut w: Walker, dt: f64) {
+    let on = front(w, 1.0, 0.0, 1.0)
+    w.look = on
+    if ready(mut w, dt) && w.act == .None && w.since > 2.5 {
+        w.has_heard = false
+        w.guarded = false
+        w.unease = 0.0
+        w.scent = 0.0
+        // What he smelled here he knows now. He goes on.
+        w.nose_in = 20.0
+        turn_to(mut w, .Round)
+    }
+    pose(mut w, .None)
+}
+
+pub fn step(mut w: Walker, dt: f64, q: Quarry, trail: thief.Trail, stock: u32) {
+    if w.grabbed { return }
+    w.since += dt
+    w.held += dt
+    w.busy = std.f64.max(0.0, w.busy - dt)
+    w.wary = std.f64.max(0.0, w.wary - dt / 70.0)
+    if calm(w) {
+        w.unease = std.f64.max(0.0, w.unease - 0.03 * dt)
+        w.lock.y -= thief.clamp(w.lock.y, 0.0 - dt / FORGETS, dt / FORGETS)
+    }
+    // His lame walk is loud in his own ears, and so is his snuffling.
+    let own = if w.act == .Sniff { 0.012 } else { 0.045 * std.f64.min(1.0, w.speed / 0.3) }
+    w.cover = std.f64.max(own, w.cover - 0.06 * dt)
+    smell(mut w, dt, q, trail)
+    let beside = hunts(w) && thief.flat(w.seen.x - q.sack.x, w.seen.z - q.sack.z) < 0.9
+    if q.bait && !beside && !(w.mood is .Sack | .Carry) && !w.locked && thief.apart(standing(q.sack, room_of(q.sack.x, q.sack.z)), q.sack) < 1.2 {
+        let near = way(q.sack, w.at)
+        let far = if hunts(w) { 2.6 } else { 1.3 }
+        if near.long < far && near.doors == 0 && room_of(q.sack.x, q.sack.z) != .Walls && w.act != .Peer {
+            w.goal = before(q.sack, room_of(q.sack.x, q.sack.z))
+            turn_to(mut w, .Sack)
+        }
+    }
+    match w.mood {
+        .Sack => on_sack(mut w, dt, q),
+        .Carry => on_carry(mut w, dt),
+        .Table => {}
+        .Round => on_round(mut w, dt),
+        .Pause => on_pause(mut w, dt, stock),
+        .Listen => on_listen(mut w, dt),
+        .Sniff => on_sniff(mut w, dt),
+        .Track => on_track(mut w, dt, trail),
+        .Search => on_search(mut w, dt),
+        .Look => on_look(mut w, dt),
+        .Bend => on_bend(mut w, dt),
+        .Rouse => on_rouse(mut w, dt),
+        .Chase => on_chase(mut w, dt, q),
+        .Reach => on_reach(mut w, dt, q),
+        .Missed => on_missed(mut w, dt),
+        .Settle => on_settle(mut w, dt),
+    }
+    let want = match w.mood {
+        .Round | .Pause | .Settle => 0.0,
+        .Listen | .Sniff | .Track | .Missed => 0.5,
+        .Search | .Look | .Bend | .Sack => 0.65,
+        .Carry | .Table => 0.2,
+        .Rouse | .Chase | .Reach => 1.0,
+    }
+    w.alert += thief.clamp(want - w.alert, -0.3 * dt, 1.2 * dt)
+    w.gaze = thief.toward(w.gaze, w.look, std.f64.min(1.0, dt * (1.6 + 1.6 * w.alert)))
+    w.yaw += w.turning * dt
+    w.at = front(w, w.speed * dt, 0.0, 0.0)
+    sight(mut w, dt, q)
+}
+
+/// What the body wants to know each frame, as next/walker/INTERFACE.md has it.
+@repr(C)
+pub struct Says { x: f64, z: f64, heading: f64, speed: f64, look: thief.Vec3, reach: thief.Vec3, grip: f64, alert: f64, act: Act, mood: Mood, grabbed: bool }
+pub fn says(w: Walker) -> Says {
+    Says { x: w.at.x, z: w.at.z, heading: w.yaw, speed: w.speed, look: w.look, reach: w.palm, grip: w.grip, alert: w.alert, act: w.act, mood: w.mood, grabbed: w.grabbed }
+}
+
+/// The walker without the rest of the game, to try him out: see walker.js.
+@repr(C)
+pub struct Alone { says: Says, w: Walker, trail: thief.Trail, rest: f64 }
+
+@export("walker_bytes")
+pub fn walker_bytes() -> u32 { std.mem.size_of<Alone>().to_u32() }
+@export("walker_start")
+pub fn walker_start(mut a: Alone, seed: u32) {
+    let w = new_walker(seed, 7)
+    let says = says(w)
+    let nothing = thief.Mark { at: w.goal, fat: false }
+    a = Alone { says, w, trail: thief.Trail { marks: [nothing; 160], dropped: 0, swept: 0 }, rest: 0.0 }
+}
+@export("walker_hear")
+pub fn walker_hear(mut a: Alone, loud: f64, x: f64, y: f64, z: f64) { hear(mut a.w, loud, thief.Vec3 { x, y, z }, 0.0) }
+@export("walker_update")
+pub fn walker_update(mut a: Alone, dt: f64, x: f64, y: f64, z: f64, vx: f64, vz: f64, burden: f64, light: f64, covered: bool, stock: u32) {
+    a.w.count = 0
+    a.rest = std.f64.min(a.rest + dt, 0.1)
+    let q = Quarry { at: thief.Vec3 { x, y, z }, vx, vz, speed: thief.flat(vx, vz), burden, light, covered }
+    while a.rest >= 1.0 / 120.0 {
+        a.rest -= 1.0 / 120.0
+        step(mut a.w, 1.0 / 120.0, q, a.trail, stock)
+    }
+    a.says = says(a.w)
+}

@@ -1,0 +1,63 @@
+/// For listen.patch. Copy next to walker.blood to run.
+namespace thief.walker
+
+/// Steps too small to alarm him, about 2 m away, until he stops for them. Then the thief freezes.
+fn small_step(mut c: Scene, x: f64) {
+    c.w.cover = 0.0
+    for _ in 0..40 { if calm(c.w) { hear(mut c.w, 0.075, at(x, -1.0), 0.0) } }
+}
+fn listening() -> Scene {
+    let c = standing_at(.Trapdoor)
+    c.w.restless = 9999.0
+    c
+}
+/// He has listened, given up and stands again where he stood.
+fn calms(mut c: Scene) -> bool {
+    if until(mut c, .Settle, 12.0, GONE) > 11.0 { return false }
+    if until(mut c, .Round, 6.0, GONE) > 5.0 { return false }
+    c.w.mood = .Pause
+    c.w.since = 0.0
+    c.w.span = 9999.0
+    true
+}
+test "one small sound, and a second, he only listens to" {
+    let c = listening()
+    small_step(mut c, -3.0)
+    assert c.w.mood == .Listen
+    assert calms(mut c)
+    small_step(mut c, -2.8)
+    assert c.w.mood == .Listen
+    assert calms(mut c)
+}
+test "the third time he listens first, then walks there, is not alarmed, and leaves it at that" {
+    let c = listening()
+    for x in [-3.0f64, -2.8] {
+        small_step(mut c, x)
+        assert calms(mut c)
+    }
+    small_step(mut c, -2.9)
+    let warned = until(mut c, .Search, 12.0, GONE)
+    assert warned > 4.0 && warned < 8.0
+    assert !c.w.sure && c.w.wary < 0.1
+    assert until(mut c, .Look, 20.0, GONE) < 20.0
+    assert until(mut c, .Round, 40.0, GONE) < 40.0
+    small_step(mut c, -2.9)
+    assert calm(c.w)
+    // Something loud there counts all the same.
+    hear(mut c.w, 1.0, at(-2.9, -1.0), 0.0)
+    assert c.w.mood == .Listen
+}
+test "small sounds from different places, or long after each other, do not add up" {
+    let c = listening()
+    for z in [-1.0f64, 1.0, -1.0, 1.0] {
+        c.w.cover = 0.0
+        for _ in 0..80 { if calm(c.w) { hear(mut c.w, 0.17, at(-3.0, z), 0.0) } }
+        assert calms(mut c)
+    }
+    let d = listening()
+    for _ in 0..4 {
+        small_step(mut d, -3.0)
+        assert calms(mut d)
+        wait(mut d, 45.0, GONE)
+    }
+}

@@ -1,0 +1,44 @@
+namespace thief.walker
+
+fn spot(x: f64, z: f64) -> thief.Vec3 { thief.Vec3 { x, y: 0.0, z } }
+/// He stands here and has a thief before him who does not move. Does he reach for him within two seconds?
+fn reaches(from: thief.Vec3, p: thief.Vec3) -> bool {
+    let nothing = thief.Mark { at: spot(1.35, 2.4), fat: false }
+    let trail = thief.Trail { marks: [nothing; 160], dropped: 0, swept: 0 }
+    let w = new_walker(3, 7)
+    w.at = from
+    w.gaze = p
+    w.yaw = heading(from, p)
+    w.seen = p
+    w.heard = p
+    w.sees = true
+    w.sure = true
+    w.notice = 2.0
+    w.wary = 3.0
+    turn_to(mut w, .Chase)
+    let q = Quarry { at: p, vx: 0.0, vz: 0.0, speed: 0.0, burden: 0.0, light: 1.0, covered: false }
+    for _ in 0..240 {
+        w.count = 0
+        w.at = from
+        step(mut w, 1.0 / 120.0, q, trail, 7)
+        if w.mood == .Reach { return true }
+    }
+    false
+}
+test "his arm does not go through the open door of the kitchen" {
+    assert !past_leaf(spot(-3.2, 1.5), spot(-2.45, 1.4))
+    assert !past_leaf(spot(-3.18, 1.2), spot(-2.5, 1.5))
+    assert past_leaf(spot(-3.18, 0.99), spot(-2.4, 1.3))
+    assert past_leaf(spot(-3.2, 1.5), spot(-3.0, 0.9))
+    assert past_leaf(spot(-3.2, 2.4), spot(-3.2, 0.9))
+}
+test "he reaches for who stands before him, on this side of the door only" {
+    assert reaches(spot(-3.2, 1.9), spot(-3.1, 2.4))
+    assert !reaches(spot(-3.21, 1.6), spot(-2.65, 1.35))
+}
+test "he bends down before the bed one step further back, and reaches as far under it as before" {
+    let hide = spot(-5.9, -2.9)
+    assert bending(hide, .Bedroom).z > -2.13
+    assert before(hide, .Bedroom).z < bending(hide, .Bedroom).z
+    assert reaches(bending(hide, .Bedroom), spot(-5.9, -2.98))
+}

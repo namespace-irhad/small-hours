@@ -1,0 +1,140 @@
+/// A night: how it goes on after coming home, under the jar, and to its end.
+namespace thief
+
+priv fn idle() -> Wish { Wish { x: 0.0, z: 0.0, yaw: 0.0, pitch: 0.0, run: false, take: false, toss: false } }
+priv fn pass_time(mut g: Game, seconds: f64, w: Wish) {
+    for _ in 0..(seconds * 120.0).to_u64() {
+        g.tale.count = 0
+        tick(mut g, STEP, w)
+    }
+}
+priv fn fill_sack(mut g: Game, foods: Vec<u32>) {
+    for f in foods { put_in(mut g, f) }
+}
+priv fn seized_now(mut g: Game) {
+    g.walker.grabbed = true
+    pass_time(mut g, 3.0, idle())
+}
+test "he eats the smallest piece that no cloth waits for, the rest is at stake" {
+    let g = new_game(5)
+    g.night.orders = [Order { one: 9, two: 6, done: false }, Order { one: 5, two: 1, done: false }]
+    fill_sack(mut g, [2, 9, 12])
+    pass_time(mut g, 0.1, idle())
+    assert g.mode == .Home
+    assert g.night.last == 12 && g.night.safe == 2 && g.night.haul == 11
+    pass_time(mut g, 4.0, idle())
+    assert g.mode == .Play && at_home(g.player.at) && g.night.how == .None
+}
+test "of a big piece he eats two mouthfuls, and the rest another time" {
+    let g = new_game(5)
+    fill_sack(mut g, [4])
+    pass_time(mut g, 4.0, idle())
+    assert g.night.safe == 2 && g.night.haul == 10 && g.night.eaten == 0
+    fill_sack(mut g, [2])
+    comes_home(mut g)
+    assert g.night.safe == 4 && g.night.last == 4 && g.night.eaten == 0
+}
+test "both outlines covered: safe, and worth half as much again" {
+    let g = new_game(5)
+    g.night.orders = [Order { one: 9, two: 6, done: false }, Order { one: 5, two: 1, done: false }]
+    fill_sack(mut g, [9, 6])
+    pass_time(mut g, 0.1, idle())
+    assert g.night.orders[0].done && g.night.safe == 13 && g.night.haul == 0
+}
+test "the wick has to be held, then the haul is safe" {
+    let g = new_game(5)
+    fill_sack(mut g, [2, 12])
+    pass_time(mut g, 4.0, idle())
+    g.player.at = Vec3 { x: 0.68, y: 0.0, z: 2.56 }
+    let yaw = (0.68f64 - 0.6142).atan2(2.56 - 2.5)
+    pass_time(mut g, 0.5, Wish { hold: true, yaw, ..idle() })
+    assert g.night.how == .None
+    pass_time(mut g, 0.5, Wish { hold: true, yaw, ..idle() })
+    assert g.night.how == .Slept && g.mode == .Over && g.night.safe == 7
+}
+test "the first grab: under the jar, the sack in the pantry, the haul still at home" {
+    let g = new_game(5)
+    fill_sack(mut g, [2, 12])
+    pass_time(mut g, 4.0, idle())
+    g.player.at = Vec3 { x: -3.0, y: 0.0, z: 1.0 }
+    fill_sack(mut g, [14])
+    seized_now(mut g)
+    assert g.mode == .Jar && g.night.how == .None && g.night.haul == 5
+    assert !g.body.has_sack && g.body.left_in == 1 && apart(g.body.sack.at, RETURNED) < 0.01
+}
+test "pushing in time throws the jar over, once. The second grab ends the night" {
+    let g = new_game(5)
+    fill_sack(mut g, [2, 12])
+    pass_time(mut g, 4.0, idle())
+    g.player.at = Vec3 { x: -3.0, y: 0.0, z: 1.0 }
+    seized_now(mut g)
+    pass_time(mut g, 28.0, idle())
+    assert g.mode == .Jar && !thief.walker.at_the_glass(g.walker)
+    for _ in 0..3000 {
+        if g.mode != .Jar { break }
+        g.tale.count = 0
+        tick(mut g, STEP, Wish { z: if g.night.rate >= 0.0 { -1.0 } else { 1.0 }, ..idle() })
+    }
+    assert g.mode == .Play && g.night.escaped && apart(g.player.at, JAR) < 0.02
+    seized_now(mut g)
+    assert g.mode == .Over && g.night.how == .Caught && g.night.lost == 5 && g.night.safe == 2
+}
+test "while his face is at the glass it does not rock" {
+    let g = new_game(5)
+    g.player.at = Vec3 { x: -3.0, y: 0.0, z: 1.0 }
+    seized_now(mut g)
+    for _ in 0..600 { tick(mut g, STEP, Wish { z: if g.night.rate >= 0.0 { -1.0 } else { 1.0 }, run: true, ..idle() }) }
+    assert thief.walker.at_the_glass(g.walker) && g.night.far < 0.1
+}
+test "full light takes him in a room, not in the wall and not at home" {
+    let g = new_game(5)
+    g.night.clock = 599.9
+    pass_time(mut g, 0.5, idle())
+    assert g.night.how == .Slept
+    let out = new_game(5)
+    out.night.clock = 599.9
+    out.player.at = Vec3 { x: 1.35, y: 0.0, z: 1.4 }
+    pass_time(mut out, 0.5, idle())
+    assert out.mode == .Day && out.night.how == .Light
+    pass_time(mut out, 3.0, idle())
+    assert out.mode == .Over
+    let wall = new_game(5)
+    wall.night.clock = 599.9
+    wall.player.at = Vec3 { x: -1.0, y: 0.0, z: 2.3 }
+    pass_time(mut wall, 0.5, idle())
+    assert wall.mode == .Play
+}
+test "a sack thrown down is carried to the pantry and can be stolen back" {
+    let g = new_game(5)
+    g.player.at = Vec3 { x: -3.0, y: 0.0, z: -0.6 }
+    g.walker.at = thief.Vec3 { x: -3.0, y: 0.0, z: -1.4 }
+    g.walker.yaw = std.f64.PI
+    g.walker.mood = .Round
+    g.walker.stop = .Kitchen
+    fill_sack(mut g, [2, 12])
+    let_fall(mut g)
+    g.player.at = Vec3 { x: 1.35, y: 0.0, z: 2.3 }
+    let carried_it = false
+    for _ in 0..60 {
+        pass_time(mut g, 1.0, idle())
+        if g.night.hauling { carried_it = true }
+        if g.night.put { break }
+    }
+    assert carried_it && g.night.put && apart(g.body.sack.at, RETURNED) < 0.01 && g.body.left_in == 2
+    g.player.at = Vec3 { x: RETURNED.x + 0.05, ..RETURNED }
+    pass_time(mut g, 0.05, Wish { take: true, ..idle() })
+    assert g.body.has_sack && g.player.bagged == 2
+}
+/// What he asks for in the morning, standing in his nook with his eyes on this candle.
+fn asked_at(x: f64, z: f64) -> u32 {
+    let g = new_game(5)
+    g.mode = .Over
+    g.night.how = .Slept
+    g.since = 1.0
+    g.player.at = Vec3 { x: 0.72, y: 0.0, z: 2.54 }
+    pass_time(mut g, 0.05, Wish { take: true, yaw: (0.72f64 - x).atan2(2.54 - z), ..idle() })
+    g.night.ask
+}
+test "in the morning E asks at the candle he looks at: the burning one or the new one behind it" {
+    assert asked_at(0.652, 2.425) == 2 && asked_at(0.6142, 2.5) == 1
+}

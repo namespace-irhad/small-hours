@@ -1,0 +1,178 @@
+namespace thief.walker
+
+const TICK: f64 = 1.0 / 120.0
+const GONE: Quarry = Quarry { at: thief.Vec3 { x: 1.35, y: 0.0, z: 2.4 }, vx: 0.0, vz: 0.0, speed: 0.0, burden: 0.0, light: 0.0, covered: true }
+
+struct Scene { w: Walker, trail: thief.Trail, stock: u32 }
+fn scene(seed: u32) -> Scene {
+    let nothing = thief.Mark { at: GONE.at, fat: false }
+    Scene { w: new_walker(seed, 7), trail: thief.Trail { marks: [nothing; 160], dropped: 0, swept: 0 }, stock: 7 }
+}
+/// He stands at this stop and has just begun to wait there.
+fn standing_at(s: Stop) -> Scene {
+    let c = scene(3)
+    c.w.stop = s
+    c.w.at = place_of(s)
+    c.w.gaze = view_of(s)
+    c.w.yaw = heading(c.w.at, c.w.gaze)
+    c.w.span = 60.0
+    c.w.mood = .Pause
+    c
+}
+fn wait(mut c: Scene, seconds: f64, q: Quarry) {
+    for _ in 0..(seconds * 120.0).to_u64() {
+        c.w.count = 0
+        step(mut c.w, TICK, q, c.trail, c.stock)
+    }
+}
+/// How long until he is in this mood. 99 if it takes too long.
+fn until(mut c: Scene, mood: Mood, most: f64, q: Quarry) -> f64 {
+    let t = 0.0
+    while t < most {
+        if c.w.mood == mood { return t }
+        wait(mut c, TICK, q)
+        t += TICK
+    }
+    99.0
+}
+fn at(x: f64, z: f64) -> thief.Vec3 { thief.Vec3 { x, y: 0.0, z } }
+fn thief_at(p: thief.Vec3, vx: f64, vz: f64) -> Quarry { Quarry { at: p, vx, vz, speed: thief.flat(vx, vz), burden: 0.0, light: 0.1, covered: false } }
+
+test "his round goes through all the rooms, and not always the same way" {
+    let ways: std.Vec<u64> = []
+    for seed: u32 in 1..5 {
+        let c = scene(seed)
+        let way: u64 = 0
+        let been: std.Vec<Room> = []
+        let last = c.w.stop
+        for _ in 0..600 {
+            wait(mut c, 0.5, GONE)
+            let r = room_of(c.w.at.x, c.w.at.z)
+            assert r != .Walls && r != .Kitchen
+            if !been.contains(r) { been.push(r) }
+            if c.w.stop != last && way < 1000000 {
+                last = c.w.stop
+                way = way * 7 + match last { .Window => 1, .Bed => 2, .Trapdoor => 3, .Kitchen => 4, .Front => 5, .Pantry => 6 }
+            }
+        }
+        assert been.len() == 3
+        assert !ways.contains(way)
+        ways.push(way)
+    }
+}
+test "his own steps cover the thief's, standing he hears them" {
+    let c = standing_at(.Pantry)
+    c.w.cover = 0.045
+    for _ in 0..12 { hear(mut c.w, 0.055, at(-4.4, 1.5), 0.0) }
+    assert c.w.unease == 0.0
+    c.w.cover = 0.0
+    for _ in 0..12 { hear(mut c.w, 0.055, at(-4.4, 1.5), 0.0) }
+    assert c.w.mood == .Listen
+}
+test "he listens before he comes, and goes back to his round when he finds nothing" {
+    let c = standing_at(.Trapdoor)
+    hear(mut c.w, 1.0, at(-2.6, 1.0), 0.0)
+    assert c.w.mood == .Listen
+    let warned = until(mut c, .Search, 10.0, GONE)
+    assert warned > 2.0 && warned < 6.0
+    assert until(mut c, .Look, 20.0, GONE) < 20.0
+    assert until(mut c, .Bend, 20.0, GONE) < 20.0
+    assert until(mut c, .Settle, 60.0, GONE) < 60.0
+    assert until(mut c, .Round, 10.0, GONE) < 10.0
+}
+test "who stands still at the edge of his light is not seen, who walks through it is" {
+    let c = standing_at(.Trapdoor)
+    let p = front(c.w, 0.9, 0.2, 0.0)
+    wait(mut c, 20.0, thief_at(p, 0.0, 0.0))
+    assert c.w.mood == .Pause
+    assert until(mut c, .Rouse, 6.0, thief_at(p, 0.21, 0.0)) < 4.0
+}
+/// How long after he bends down to a thief below the shelf he has him. 99: never.
+fn found(burden: f64) -> f64 {
+    let c = standing_at(.Pantry)
+    let q = Quarry { covered: true, burden, ..thief_at(HIDES[9].at, 0.0, 0.0) }
+    c.w.heard = q.at
+    c.w.nose_in = 99.0
+    turn_to(mut c.w, .Look)
+    let bent = until(mut c, .Bend, 20.0, q)
+    assert bent > 3.0 && bent < 20.0
+    until(mut c, .Rouse, 12.0, q)
+}
+test "bent down he finds who has much with him, after a while, and may overlook who has nothing" {
+    assert found(0.0) == 99.0
+    let t = found(0.8)
+    assert t > DOWN && t < 12.0
+}
+test "an empty place on the shelf makes him wary" {
+    let c = standing_at(.Pantry)
+    c.w.span = 8.0
+    c.stock = 6
+    assert until(mut c, .Missed, 10.0, GONE) < 10.0
+    assert c.w.wary > 1.0
+    assert until(mut c, .Look, 10.0, GONE) < 10.0
+    let d = standing_at(.Pantry)
+    d.w.span = 8.0
+    assert until(mut d, .Missed, 12.0, GONE) == 99.0
+}
+test "crumbs lead him to where they end" {
+    let c = standing_at(.Pantry)
+    for i in 0u32..5 { c.trail.marks[i.to_u64()] = thief.Mark { at: at(-4.6 + 0.35 * i.to_f64(), 2.55), fat: false } }
+    c.trail.dropped = 5
+    assert until(mut c, .Track, 3.0, GONE) < 3.0
+    assert until(mut c, .Look, 40.0, GONE) < 40.0
+    assert c.w.heard.x > -3.4
+    assert room_of(c.w.at.x, c.w.at.z) == .Hall
+}
+test "the food he smells stops him, a far one does not" {
+    let c = standing_at(.Pantry)
+    let q = Quarry { at: at(-5.0, 1.6), burden: 1.0, ..GONE }
+    assert until(mut c, .Sniff, 10.0, q) < 5.0
+    let d = standing_at(.Trapdoor)
+    assert until(mut d, .Sniff, 30.0, q) == 99.0
+}
+test "a shout from the kitchen brings him to the kitchen door" {
+    let c = standing_at(.Trapdoor)
+    let tale = thief.new_game(1).tale
+    thief.emit(mut tale, .Snort, at(0.0, 0.0), 0.6, thief.Detail {})
+    overhear(mut c.w, tale)
+    assert c.w.mood == .Pause
+    thief.emit(mut tale, .Slap, at(0.0, 0.0), 1.4, thief.Detail {})
+    overhear(mut c.w, tale)
+    assert c.w.mood == .Listen
+    assert until(mut c, .Look, 40.0, GONE) < 40.0
+    assert thief.flat(c.w.at.x + 3.05, c.w.at.z - 1.05) < 0.2
+}
+test "his growl wakes the one in the kitchen" {
+    let g = thief.new_game(1)
+    let c = standing_at(.Kitchen)
+    g.monster.breath = 0.95
+    sign(mut c.w, .Growl, eye(c.w), 3.0)
+    warn(c.w, mut g.monster, mut g.tale, 0.0)
+    assert g.monster.state != .Sleep
+}
+/// The hand is over a thief who walks to the right. Does it get him?
+fn dropped_on(turns: bool) -> bool {
+    let c = standing_at(.Front)
+    let q = thief_at(front(c.w, 0.6, -0.4, 0.0), 0.0, 0.0)
+    c.w.notice = 1.2
+    c.w.wary = 3.0
+    c.w.seen = q.at
+    c.w.sees = true
+    turn_to(mut c.w, .Reach)
+    let way: f64 = 1.0
+    for _ in 0..720 {
+        if turns && c.w.locked { way = -1.0 }
+        q.vx = 0.3 * way * c.w.yaw.cos()
+        q.vz = -0.3 * way * c.w.yaw.sin()
+        q.speed = 0.3
+        q.at.x += q.vx * TICK
+        q.at.z += q.vz * TICK
+        wait(mut c, TICK, q)
+        if c.w.felt || c.w.grabbed { return c.w.grabbed }
+    }
+    false
+}
+test "the hand takes who goes straight on, and misses who turns round" {
+    assert dropped_on(false)
+    assert !dropped_on(true)
+}

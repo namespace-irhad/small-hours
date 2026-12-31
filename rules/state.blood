@@ -1,0 +1,142 @@
+/// Everything the game remembers. The page reads this memory directly, so the
+/// field order here and the lists in src/rules.js have to agree.
+namespace thief
+
+@repr(C) @derive(Copy)
+pub struct Vec3 { x: f64, y: f64, z: f64 }
+
+@repr(C) @derive(Copy)
+pub struct Box3 { min: Vec3, max: Vec3 }
+
+@repr(C, u32) @derive(Copy, Eq)
+pub enum Surface { None, Stone, Wood, Board, Cloth, Fur, Straw, Bones }
+
+@derive(Copy)
+/// grip: cloth with folds that he can pull himself up by, higher than any step.
+pub struct Solid { shape: Box3, surface: Surface, grip: bool = false }
+
+@derive(Copy)
+pub struct Patch { x: f64, z: f64, r: f64, surface: Surface }
+
+/// A piece of the floor. way: inside of a wall, only for the thief.
+@derive(Copy)
+pub struct Area { min_x: f64, max_x: f64, min_z: f64, max_z: f64, floor: Surface, way: bool }
+
+@derive(Copy)
+pub struct Food { at: Vec3, long: f64, weight: f64, drag: bool }
+
+@repr(C, u32) @derive(Copy, Eq)
+pub enum Mode { Play, Caught, Home, Jar, Day, Over }
+
+@repr(C, u32) @derive(Copy, Eq)
+pub enum Mood { Sleep, Stir, Search, Reach, Settle }
+
+@repr(C, u32) @derive(Copy, Eq)
+pub enum Phase { None, Raise, Hover, Strike, Hold, Pat, Grope, Return }
+
+@repr(C, u32) @derive(Copy, Eq)
+pub enum Deed { None, Loot, Seize, Throw, Full, Lid, Out }
+
+@repr(C, u32) @derive(Copy, Eq)
+pub enum Sound {
+    Wake, Creak, Snort, Grunt, Slap, Pat, Knock, Bounce, Rummage, Take, Stow, Throw,
+    Drip, Land, Grab, Climb, Step, Hiss, Crack, Caught, Home, Gasp, Sack, Tread,
+    Hark, Snuffle, Growl, Groan, Seize,
+    Clink, Rattle, Ring, Break, Roll,
+    Rub, Tick, Shatter,
+}
+
+/// What else is known about a sound. `food` is a place in the list of food, -1 for none.
+@repr(C) @derive(Copy)
+pub struct Detail { weight: f64 = 0.0, surface: Surface = .None, food: i32 = -1, run: bool = false, fall: bool = false }
+
+@repr(C) @derive(Copy)
+pub struct Event { at: Vec3, loud: f64, about: Detail, kind: Sound }
+
+/// What happened during one update, and the dice.
+@repr(C)
+pub struct Tale { events: [Event; 48], count: u32, seed: u32 }
+
+@repr(C) @derive(Copy)
+pub struct Hand { at: Vec3, open: f64, out: f64 }
+
+/// The arm that is reaching, while `phase` is not `None`. side: 0 left, 1 right.
+@repr(C) @derive(Copy)
+pub struct Arm {
+    from: Vec3, goal: Vec3, lock: Vec3, next: Vec3, sweep: Vec3
+    t: f64
+    side: u32, pats: u32, phase: Phase
+    under: bool, going: bool
+}
+
+@repr(C)
+pub struct Monster {
+    since: f64, arousal: f64, wary: f64, notice: f64
+    breath: f64, snore: f64, wake: f64, eyes: f64, tension: f64, lean: f64
+    look: Vec3, look_amount: f64
+    hands: [Hand; 2]
+    heard: Vec3, waiting: Vec3, gaze: Vec3, taken: Vec3
+    look_in: f64, listen: f64, patience: f64, restless: f64
+    arm: Arm
+    scan: i32, state: Mood, taken_by: u32
+    has_heard: bool, has_waiting: bool, has_taken: bool
+    sees: bool, grabbed: bool, found: bool
+}
+
+/// The thief as the monster knows him.
+@derive(Copy)
+pub struct Prey { at: Vec3, vx: f64, vz: f64, speed: f64, burden: f64, low: f64 = 0.0, breath: f64 = 0.0, light: f64 = -1.0 }
+
+@repr(C) @derive(Copy)
+pub struct Climb { from: Vec3, to: Vec3, t: f64, time: f64, on: bool, hop: bool }
+
+@repr(C) @derive(Copy)
+pub struct Act { from: Vec3, turn: f64, t: f64, time: f64, food: u32, kind: Deed }
+
+@repr(C) @derive(Copy)
+pub struct Player {
+    at: Vec3, vx: f64, vy: f64, vz: f64
+    speed: f64, still: f64, fear: f64, light: f64, stunned: f64, load: f64
+    yaw: f64, pitch: f64, foot: f64
+    climb: Climb, act: Act
+    bag: [u32; 26], bagged: u32
+    carrying: i32
+    grounded: bool
+    purse: Purse
+}
+
+@repr(C) @derive(Copy)
+pub struct Item {
+    at: Vec3, vx: f64, vy: f64, vz: f64, turn: f64, weight: f64, knocked: f64
+    held: bool, home: bool, asleep: bool, dragging: bool, in_hand: bool, bagged: bool
+}
+
+@repr(C) @derive(Copy)
+pub struct Mark { at: Vec3, wide: f64 = 0.0, fat: bool, smear: Smear = .Plain }
+
+/// `dropped` counts every mark ever left. The last 160 are kept, one over the other.
+@repr(C)
+pub struct Trail { marks: [Mark; 160], dropped: u32, swept: u32 }
+
+@repr(C)
+pub struct Game {
+    since: f64, fire: f64, crack: f64, cover: f64
+    rest: f64, clock: f64, crack_in: f64, stride: f64, gone: f64, pushing: f64, edge: f64
+    player: Player
+    monster: Monster
+    items: [Item; 26]
+    trail: Trail
+    tale: Tale
+    stash: [u32; 26], stashed: u32
+    near: i32, taken: u32, mode: Mode
+    fresh: bool, hissed: bool
+    body: Body
+    walker: thief.walker.Walker
+    goods: Goods
+    night: Night
+    keep: Keep
+}
+
+/// What the player asks for. x and z are the way to go, seen from the thief.
+@derive(Copy)
+pub struct Wish { x: f64, z: f64, yaw: f64, pitch: f64, run: bool, take: bool, toss: bool, low: bool = false, drop: bool = false, hold: bool = false, look: bool = false, over: i32 = -1, use_belt: u32 = 0 }

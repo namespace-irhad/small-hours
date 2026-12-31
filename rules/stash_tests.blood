@@ -1,0 +1,257 @@
+namespace thief
+
+const OPEN: Wish = Wish { look: true, ..STILL }
+priv fn packed(list: [u32]) -> Game {
+    let g = new_game(1)
+    g.player.at = HALL_START
+    for food in list { put_in(mut g, food) }
+    mind_the_purse(mut g, STEP, STILL)
+    g
+}
+priv fn wearing(food: u32) -> Game {
+    let g = packed([])
+    g.keep.kept[food.to_u64()] = 1
+    g.keep.belt[0] = food.to_i32()
+    g.items[food.to_u64()].bagged = true
+    g
+}
+/// As sum, but the walker is where he is.
+priv fn with_him(mut g: Game, seconds: f64, w: Wish, kind: Sound) -> f64 {
+    let all = 0.0
+    for _ in 0..(seconds * 120.0).to_u64() {
+        g.tale.count = 0
+        tick(mut g, STEP, w)
+        for i in 0..g.tale.count { if g.tale.events[i.to_u64()].kind == kind { all += g.tale.events[i.to_u64()].loud } }
+    }
+    all
+}
+priv fn no_two_in_one_place(g: Game) -> bool {
+    let m: u32 = 0
+    for i in 0..g.player.bagged {
+        let food = g.player.bag[i.to_u64()].to_u64()
+        let f = fields(food, g.keep.spots[food])
+        if f == 0 || (f & m) != 0 { return false }
+        m = m | f
+    }
+    true
+}
+const RING_: u32 = 15
+const COIN_: u32 = 16
+const MARBLE_: u32 = 19
+
+test "the sack is full when no place is left for the shape, and small things find the gaps" {
+    let g = packed([LOAF])
+    // The fish is long and flat: it goes beside the loaf, and then nothing does any more.
+    assert fits_in(g, 9)
+    put_in(mut g, 9)
+    assert no_two_in_one_place(g)
+    assert !fits_in(g, RING_.to_u64())
+    // The wheel leaves only gaps: no pear, but an egg and a ring.
+    let h = packed([5])
+    assert !fits_in(h, 6) && fits_in(h, 12) && fits_in(h, RING_.to_u64())
+}
+test "what lies in the way is packed anew before he gives up" {
+    let g = packed([6])
+    g.keep.spots[6] = Spot { x: 1, y: 2, turn: 0 }
+    assert free_spot(LOAF.to_u64(), taken_by(g, -1)) is .None
+    assert fits_in(g, LOAF.to_u64())
+    put_in(mut g, LOAF)
+    assert g.player.bagged == 2 && no_two_in_one_place(g)
+    // All of it is still in there after many more, whatever the order.
+    let h = packed([12, 10, 15, 16, 17, 19])
+    if fits_in(h, 6) { put_in(mut h, 6) }
+    assert no_two_in_one_place(h)
+}
+test "E in the open sack: what he reaches for lies beside him, the rest stays" {
+    let g = packed([LOAF, 12, 15])
+    let at = Wish { over: 12, ..OPEN }
+    sum(mut g, 0.6, at, .Tick)
+    assert g.keep.open == 1.0 && g.keep.over == 12
+    sum(mut g, STEP * 1.01, Wish { take: true, ..at }, .Tick)
+    assert g.player.act.kind == .Out
+    sum(mut g, 1.8, OPEN, .Tick)
+    assert g.player.bagged == 2 && !g.items[12].bagged && !g.goods.broken
+    assert apart(g.items[12].at, g.player.at) < 0.15
+}
+test "he does not reach for what is not in the sack, nor into a shut one" {
+    let g = packed([LOAF, 12])
+    sum(mut g, 0.6, Wish { over: 6, ..OPEN }, .Tick)
+    assert g.keep.over == -1
+    sum(mut g, 0.6, STILL, .Tick)
+    assert g.keep.open == 0.0
+    sum(mut g, STEP * 1.01, Wish { over: 12, ..STILL }, .Tick)
+    assert g.keep.over == -1
+}
+test "what is of use hangs itself on the belt, a third one goes into the sack" {
+    let g = packed([CORK, 12, MATCH, NEEDLE])
+    assert wears(g, CORK) && wears(g, MATCH) && !wears(g, NEEDLE)
+    assert g.player.bagged == 2 && no_two_in_one_place(g)
+}
+test "the house does not wait while he looks, and E still takes what is near" {
+    let g = packed([])
+    let t = g.clock
+    sum(mut g, 1.0, OPEN, .Tick)
+    assert g.clock - t > 0.98
+    in_reach(mut g, 12)
+    sum(mut g, STEP * 1.01, Wish { take: true, ..OPEN }, .Tick)
+    assert g.player.act.kind == .Loot
+}
+
+// ---- The useful things.
+
+test "cork: half as loud, and not as fast when he runs" {
+    let a = packed([])
+    let b = wearing(CORK)
+    a.player.at = HALL_START
+    let loud = sum(mut a, 2.0, AHEAD, .Step)
+    let soft = sum(mut b, 2.0, AHEAD, .Step)
+    assert soft < 0.6 * loud && soft > 0.3 * loud
+    let c = packed([])
+    let d = wearing(CORK)
+    sum(mut c, 1.5, RUN, .Step)
+    sum(mut d, 1.5, RUN, .Step)
+    let far = HALL_START.z - c.player.at.z
+    let less = HALL_START.z - d.player.at.z
+    assert less < 0.9 * far && less > 0.7 * far
+}
+test "needle: up where it is too high for him, slowly, when he looks up at it" {
+    for has in [false, true] { for up in [0.0f64, 0.3] {
+        let g = if has { wearing(NEEDLE) } else { packed([]) }
+        // Before the settle: its seat is at 0.45.
+        g.player.at = Vec3 { x: -2.72, y: 0.0, z: 2.75 }
+        let right = Wish { yaw: -1.5708, z: -1.0, pitch: up, ..STILL }
+        sum(mut g, 1.5, right, .Tick)
+        let pulls = has && up > 0.0
+        assert g.player.climb.on == pulls
+        sum(mut g, 3.0, right, .Tick)
+        if pulls { assert g.player.at.y > 0.44 } else { assert g.player.at.y < 0.2 }
+    } }
+}
+test "thread: down from the edge without a sound, and up again" {
+    let g = wearing(THREAD)
+    // On the settle, looking into the hall.
+    g.player.at = Vec3 { x: -2.56, y: 0.45, z: 2.76 }
+    g.player.yaw = 1.5708
+    let left = Wish { yaw: 1.5708, z: -1.0, ..STILL }
+    let still = Wish { yaw: 1.5708, ..STILL }
+    sum(mut g, STEP * 1.01, Wish { use_belt: 1, ..still }, .Land)
+    sum(mut g, 1.2, still, .Land)
+    assert g.keep.line_on && !wears(g, THREAD) && g.keep.kept[THREAD.to_u64()] == 1
+    let bang = sum(mut g, 3.0, left, .Land)
+    assert bang == 0.0 && g.player.at.y < 0.3 && g.player.stunned == 0.0
+    let low = g.player.at.y
+    sum(mut g, 0.1, still, .Land)
+    g.player.at = Vec3 { x: g.keep.line.x - 0.08, y: g.keep.foot, z: g.keep.line.z }
+    sum(mut g, 4.0, Wish { yaw: -1.5708, z: -1.0, ..STILL }, .Land)
+    assert low < 0.3 && g.player.at.y > 0.44
+}
+test "match: he looks into the flame, lets go of the hunt and sees nothing for a while. It burns once" {
+    let g = wearing(MATCH)
+    g.player.at = Vec3 { x: -3.0, y: 0.0, z: 0.0 }
+    g.walker.at = Vec3 { x: -3.0, y: 0.0, z: -1.0 }
+    g.walker.yaw = 3.1416
+    g.walker.mood = .Chase
+    g.walker.seen = g.player.at
+    g.walker.sees = true
+    g.walker.notice = 1.1
+    let hiss = with_him(mut g, STEP * 1.01, Wish { use_belt: 1, ..STILL }, .Hiss)
+    with_him(mut g, 0.6, STILL, .Hiss)
+    assert hiss > 0.0 && g.keep.blind > 3.0
+    assert g.walker.mood == .Listen && !g.walker.sees
+    with_him(mut g, 3.6, STILL, .Hiss)
+    assert !g.walker.sees && !g.walker.grabbed && !wears(g, MATCH)
+    // It stays in his hand, and its light falls on him.
+    assert holds_fire(g) && g.player.light >= 0.8
+    with_him(mut g, 7.0, STILL, .Hiss)
+    assert !holds_fire(g) && g.keep.flare == 0.0 && g.keep.kept[MATCH.to_u64()] == 0
+}
+test "match: a second press throws it, it burns on where it lies" {
+    let g = wearing(MATCH)
+    g.player.at = Vec3 { x: -3.0, y: 0.0, z: 0.0 }
+    sum(mut g, STEP * 1.01, Wish { use_belt: 1, ..STILL }, .Hiss)
+    sum(mut g, 1.0, STILL, .Hiss)
+    assert holds_fire(g)
+    sum(mut g, STEP * 1.01, Wish { use_belt: 1, ..STILL }, .Hiss)
+    sum(mut g, 1.5, STILL, .Hiss)
+    let m = g.items[MATCH.to_u64()]
+    assert !holds_fire(g) && !m.in_hand && !m.bagged && g.keep.flare > 0.0 && apart(m.at, g.player.at) > 0.25
+}
+test "spoon: thrown from the belt it rings far away from him, and the walker listens there" {
+    let g = wearing(SPOON)
+    g.player.at = Vec3 { x: -1.0, y: 0.0, z: 1.4 }
+    g.player.yaw = 0.0
+    sum(mut g, STEP * 1.01, Wish { use_belt: 1, ..STILL }, .Ring)
+    let ring = sum(mut g, 2.5, STILL, .Ring)
+    let it = g.items[SPOON.to_u64()]
+    assert ring > 0.3 && !it.bagged && !wears(g, SPOON)
+    assert flat(it.at.x - g.player.at.x, it.at.z - g.player.at.z) > 1.0
+}
+
+// ---- The precious things.
+
+test "the watch ticks in the sack, not where it always lies and not at home" {
+    let g = packed([])
+    assert sum(mut g, 3.0, STILL, .Tick) > 0.0
+    let w = g.walker
+    let h = packed([WATCH])
+    assert sum(mut h, 3.0, STILL, .Tick) > 0.08
+    h.items[WATCH.to_u64()].home = true
+    h.player.bagged = 0
+    assert sum(mut h, 3.0, STILL, .Tick) == 0.0
+    assert w.mood == .Round || w.mood == .Pause
+}
+test "he misses the coin when he comes by, once, and not before" {
+    let g = packed([])
+    let at = FOOD[COIN_.to_u64()].at
+    g.player.at = Vec3 { x: 0.7, y: 0.0, z: 2.3 }
+    g.walker.at = Vec3 { x: at.x, y: 0.0, z: at.z - 0.8 }
+    g.walker.mood = .Round
+    g.walker.wary = 0.0
+    who_misses(mut g)
+    assert g.walker.mood == .Round
+    g.items[COIN_.to_u64()].home = true
+    who_misses(mut g)
+    assert g.walker.mood == .Missed && g.walker.wary > 1.0 && g.keep.missed[COIN_.to_u64()] == 1
+    g.walker.mood = .Round
+    g.walker.wary = 0.0
+    who_misses(mut g)
+    assert g.walker.mood == .Round
+}
+test "kept is what he slept over. Caught, he loses what he had along, not what lies at home" {
+    let g = packed([RING_, 12])
+    bring_home(mut g)
+    keep_home(mut g)
+    keep_ends(mut g, true)
+    assert g.keep.kept[RING_.to_u64()] == 1 && g.keep.kept[12] == 0
+    assert g.items[RING_.to_u64()].at.y == PLACE[RING_.to_u64()].y
+    // Two are kept, the needle goes along.
+    g.keep.kept[NEEDLE.to_u64()] = 1
+    g.keep.belt[0] = NEEDLE.to_i32()
+    keep_begins(mut g)
+    assert g.items[RING_.to_u64()].home && !g.items[NEEDLE.to_u64()].home && g.keep.missed[RING_.to_u64()] == 1
+    keep_ends(mut g, false)
+    assert g.keep.kept[RING_.to_u64()] == 1 && g.keep.kept[NEEDLE.to_u64()] == 0 && g.keep.belt[0] == -1
+}
+test "in his nook E hangs it on the belt, a third one takes the place of the first" {
+    let g = packed([])
+    g.mode = .Play
+    for food in [NEEDLE, CORK, THREAD] {
+        g.keep.kept[food.to_u64()] = 1
+        lay_at_home(mut g, food.to_u64())
+    }
+    for food in [NEEDLE, CORK, THREAD] {
+        let to = PLACE[food.to_u64()]
+        g.player.at = Vec3 { x: to.x, y: 0.0, z: to.z - (if to.z > 2.8 { 0.16 } else { -0.16 }) }
+        g.player.yaw = if to.z > 2.8 { 3.1416 } else { 0.0 }
+        g.player.pitch = (to.y - 0.17).atan2(0.16)
+        assert take_along(mut g)
+    }
+    assert g.keep.belt[0] == CORK.to_i32() && g.keep.belt[1] == THREAD.to_i32()
+    assert g.items[NEEDLE.to_u64()].home && !g.items[CORK.to_u64()].home
+}
+test "a marble rolls on when it falls, and is heard" {
+    let g = packed([])
+    g.items[MARBLE_.to_u64()] = Item { at: Vec3 { x: -3.0, y: 0.6, z: 1.0 }, vz: -0.6, asleep: false, ..g.items[MARBLE_.to_u64()] }
+    assert sum(mut g, 1.0, STILL, .Bounce) > 0.02
+    assert sum(mut g, 1.0, STILL, .Roll) > 0.0
+}

@@ -1,0 +1,276 @@
+namespace thief
+
+/// The hall, where nothing stands in the way: he looks along it toward the trapdoor.
+const HALL_START: Vec3 = Vec3 { x: -3.0, y: 0.0, z: 2.0 }
+const STILL: Wish = Wish { x: 0.0, z: 0.0, yaw: 0.0, pitch: 0.0, run: false, take: false, toss: false }
+const AHEAD: Wish = Wish { z: -1.0, ..STILL }
+const RUN: Wish = Wish { run: true, ..AHEAD }
+
+priv fn number(kind: Kind) -> u64 {
+    for i in 0..TRAITS.len() { if TRAITS[i].kind == kind { return i } }
+    999
+}
+/// He stands in the hall and has this one with him.
+priv fn with(kind: Kind) -> Game {
+    let g = new_game(1)
+    let i = number(kind)
+    g.player.at = HALL_START
+    if TRAITS[i].hold == .Bag {
+        put_in(mut g, i.to_u32())
+    } else {
+        g.items[i].at = Vec3 { z: HALL_START.z + 0.1, ..HALL_START }
+        seized(mut g, i)
+        g.player.carrying = i.to_i32()
+        g.items[i].held = true
+    }
+    g
+}
+/// All that was heard of this kind, added up, while he does this. Nobody comes.
+priv fn sum(mut g: Game, seconds: f64, w: Wish, kind: Sound) -> f64 {
+    let all = 0.0
+    for _ in 0..(seconds * 120.0).to_u64() {
+        g.tale.count = 0
+        g.walker.at = Vec3 { x: -6.0, y: 0.0, z: -1.0 }
+        g.walker.notice = 0.0
+        tick(mut g, STEP, w)
+        for i in 0..g.tale.count { if g.tale.events[i.to_u64()].kind == kind { all += g.tale.events[i.to_u64()].loud } }
+    }
+    all
+}
+priv fn marks(g: Game, smear: Smear) -> u32 {
+    let n: u32 = 0
+    for i in 0..std.num.min(g.trail.dropped, 160) { if g.trail.marks[i.to_u64()].smear == smear { n += 1 } }
+    n
+}
+/// Turns round by this much in a second, on the spot.
+priv fn spin(mut g: Game, speed: f64, seconds: f64, kind: Sound) -> f64 {
+    let all = 0.0
+    let yaw = g.player.yaw
+    for _ in 0..(seconds * 120.0).to_u64() {
+        yaw += speed * STEP
+        all += sum(mut g, STEP * 1.01, Wish { yaw, ..STILL }, kind)
+    }
+    all
+}
+
+test "the string is dragged: slower than a sack, faster than the ham, no fat, no climbing" {
+    let g = with(.Sausages)
+    sum(mut g, 3.0, AHEAD, .Step)
+    let gone = HALL_START.z - g.player.at.z
+    assert gone > 0.4 && gone < 0.6
+    sum(mut g, 3.0, AHEAD, .Step)
+    assert g.trail.dropped == 0
+    assert g.player.carrying >= 0
+    // It lies stretched out behind him, knot by knot.
+    let k = g.goods.knots
+    assert k[5].at.z - k[0].at.z > 4.5 * LINK
+    for i: u64 in 1..6 { assert flat(k[i].at.x - k[i - 1].at.x, k[i].at.z - k[i - 1].at.z) < LINK * 1.02 }
+}
+/// Down the hall and through the doorway of the pantry, close round the post or in the middle: what is heard of the string.
+priv fn round_the_post(close: bool, run: bool) -> f64 {
+    let g = with(.Sausages)
+    let i = g.player.carrying.to_u64()
+    let x = if close { -3.65 } else { -3.3 }
+    g.player.at = Vec3 { x, y: 0.0, z: 3.3 }
+    g.items[i].at = Vec3 { x, y: 0.0, z: 3.45 }
+    for k: u64 in 0..6 { g.goods.knots[k].at = Vec3 { x, y: 0.0, z: 3.45 + LINK * k.to_f64() } }
+    let heard = 0.0
+    while g.player.at.z > (if close { 2.86 } else { 2.55 }) { heard += sum(mut g, 0.02, AHEAD, .Knock) }
+    heard += sum(mut g, 6.0, Wish { yaw: std.f64.PI / 2.0, run, ..AHEAD }, .Knock)
+    assert g.player.carrying >= 0 && g.player.at.x < -4.0
+    heard
+}
+test "the string slides round a door post with a tug, and he keeps it" {
+    let close = round_the_post(true, false)
+    let wide = round_the_post(false, false)
+    let fast = round_the_post(true, true)
+    assert wide == 0.0
+    assert close > 0.02 && close < 0.25
+    assert fast > 1.5 * close
+}
+/// He lets go of the sack with the egg in it, and it lies there.
+priv fn lets_go(w: Wish) -> Game {
+    let g = with(.Egg)
+    sum(mut g, 1.0, w, .Step)
+    sum(mut g, 0.02, Wish { drop: true, ..w }, .Step)
+    sum(mut g, 1.5, w, .Step)
+    assert !g.body.has_sack
+    g
+}
+test "the egg stays whole in a sack put down, and breaks in one thrown off while running" {
+    let calm = lets_go(STILL)
+    assert !calm.goods.broken && calm.body.left_in == 1
+    let walks = lets_go(AHEAD)
+    assert !walks.goods.broken
+    let runs = lets_go(RUN)
+    assert runs.goods.broken && runs.body.left_in == 0
+    assert runs.body.inside.abs() < 0.001 && marks(runs, .Egg) == 1
+}
+test "nobody hears the spoon in the sack" {
+    let g = with(.Spoon)
+    assert sum(mut g, 3.0, RUN, .Ring) == 0.0
+    g.player.at = START
+    jolt(mut g, 2.4)
+    assert sum(mut g, 0.1, STILL, .Ring) == 0.0
+}
+test "an egg survives a walk and a careful step down, not a run into the wall" {
+    let g = with(.Egg)
+    sum(mut g, 3.0, RUN, .Step)
+    assert !g.goods.broken
+    sum(mut g, 1.0, STILL, .Step)
+    jolt(mut g, 1.98)
+    assert !g.goods.broken
+    g.player.at = Vec3 { x: -3.1, y: 0.0, z: 3.5 }
+    g.player.vz = 0.0
+    assert sum(mut g, 2.0, Wish { yaw: std.f64.PI, ..RUN }, .Break) > 0.2
+    assert g.goods.broken && g.player.bagged == 0
+    assert marks(g, .Egg) == 1
+    assert nose(g) > 0.4
+    let i = number(.Egg)
+    assert within_reach(g) != i.to_i32()
+}
+test "an egg thrown breaks where it lands, and he smells of nothing" {
+    let g = with(.Egg)
+    g.body.crumbs = 0
+    sum(mut g, 0.1, Wish { toss: true, pitch: 0.3, ..STILL }, .Break)
+    assert sum(mut g, 3.0, Wish { pitch: 0.3, ..STILL }, .Break) > 0.2
+    assert apart(g.goods.mess, HALL_START) > 0.5
+    assert nose(g) == 0.0
+}
+priv fn rolls(yaw: f64) -> f64 {
+    let g = with(.Apple)
+    g.body.crumbs = 0
+    g.player.at = Vec3 { x: -3.32, y: 0.0, z: 0.9 }
+    let from = g.player.at
+    sum(mut g, 0.1, Wish { toss: true, yaw, ..STILL }, .Roll)
+    assert sum(mut g, 12.0, Wish { yaw, ..STILL }, .Roll) > 0.1
+    let it = g.items[number(.Apple)]
+    assert it.asleep
+    (it.at.z - from.z).abs()
+}
+test "a thrown apple rolls on, further down the hall than up, and is heard all the way" {
+    let down = rolls(0.0)
+    let up = rolls(std.f64.PI)
+    assert up > 1.0
+    assert down > up + 0.3
+}
+test "honey stays in the pot at a walk, and drips when he runs or whirls round" {
+    let g = with(.Honey)
+    sum(mut g, 5.0, AHEAD, .Step)
+    assert marks(g, .Honey) == 0
+    let h = with(.Honey)
+    sum(mut h, 3.0, RUN, .Step)
+    assert marks(h, .Honey) > 6
+    let k = with(.Honey)
+    spin(mut k, 1.0, 3.0, .Drip)
+    assert marks(k, .Honey) == 0
+    spin(mut k, 3.0, 2.0, .Drip)
+    assert marks(k, .Honey) > 0
+}
+test "the walker follows honey to its end" {
+    let g = with(.Honey)
+    g.walker = thief.walker.new_walker(3, 7)
+    g.walker.at = Vec3 { x: -3.0, y: 0.0, z: 2.0 }
+    g.walker.mood = .Pause
+    g.walker.stop = .Front
+    g.walker.nose_in = 0.0
+    for i in 0u32..12 { leave(mut g, Vec3 { x: -3.0, y: 0.0, z: 1.8 - 0.2 * i.to_f64() }, 0.1, .Honey) }
+    let far = thief.walker.Quarry { at: START, vx: 0.0, vz: 0.0, speed: 0.0, burden: 0.0, light: 0.0, covered: true }
+    for _ in 0..3600 { thief.walker.step(mut g.walker, STEP, far, g.trail, 7) }
+    assert g.walker.heard.z < -0.2
+}
+test "nuts are nearly silent when he creeps and loud when he runs" {
+    let creep = with(.Nuts)
+    let walk = with(.Nuts)
+    let run = with(.Nuts)
+    let low = Wish { low: true, ..AHEAD }
+    sum(mut creep, 1.0, low, .Rattle)
+    let a = sum(mut creep, 3.0, low, .Rattle) / (HALL_START.z - creep.player.at.z)
+    let b = sum(mut walk, 4.0, AHEAD, .Rattle) / (HALL_START.z - walk.player.at.z)
+    let c = sum(mut run, 3.0, RUN, .Rattle) / (HALL_START.z - run.player.at.z)
+    assert a > 0.0 && a < 0.5 * b
+    assert c > 2.0 * b
+}
+test "the fish smells through the sack, and for a while after it is gone" {
+    let g = with(.Fish)
+    sum(mut g, 0.2, STILL, .Step)
+    let much = nose(g)
+    assert much > 1.0
+    pull_out(mut g, number(.Fish).to_u32())
+    g.items[number(.Fish)].home = true
+    g.items[number(.Fish)].in_hand = false
+    sum(mut g, 15.0, STILL, .Step)
+    assert nose(g) > 0.5 * much && nose(g) < much
+    sum(mut g, 30.0, STILL, .Step)
+    assert nose(g) == 0.0
+}
+/// How long until the walker, in the pantry, turns his nose to a thief 1.8 m away.
+priv fn smelled(kind: Kind) -> f64 {
+    let g = with(kind)
+    let w = thief.walker.new_walker(3, 7)
+    w.at = Vec3 { x: -5.0, y: 0.0, z: 2.6 }
+    w.stop = .Pantry
+    w.mood = .Pause
+    w.span = 60.0
+    let t: f64 = 0.0
+    g.goods.reek = if kind == .Fish { whiff(SHIRT) } else { 0.0 }
+    let q = thief.walker.Quarry { at: Vec3 { x: -4.1, y: 0.0, z: 3.0 }, vx: 0.0, vz: 0.0, speed: 0.0, burden: nose(g), light: 0.0, covered: true }
+    q.at.z = 2.6 - 0.9
+    while t < 40.0 && w.mood != .Sniff {
+        thief.walker.step(mut w, STEP, q, g.trail, 7)
+        t += STEP
+    }
+    t
+}
+test "he smells the fish long before an apple" {
+    assert smelled(.Fish) < 6.0
+    assert smelled(.Apple) > 20.0
+}
+/// He stands before the night stand with E: how many clinks until he has the pie and has walked off fast.
+priv fn fetch_pie(hold: bool) -> Game {
+    let g = new_game(1)
+    let i = number(.Pie)
+    g.player.at = HALL_START
+    g.items[i].at = Vec3 { x: HALL_START.x, y: 0.0, z: HALL_START.z - 0.12 }
+    sum(mut g, 0.05, STILL, .Step)
+    g.near = i.to_i32()
+    take(mut g)
+    sum(mut g, 3.0, Wish { hold, ..STILL }, .Clink)
+    g
+}
+test "E takes the pie with its lid, E held takes only the lid" {
+    let g = fetch_pie(false)
+    assert g.player.carrying == number(.Pie).to_i32() && !g.goods.lid_off
+    assert sum(mut g, 2.0, RUN, .Clink) > 1.0
+    let h = fetch_pie(true)
+    assert h.player.carrying < 0 && h.goods.lid_off
+    let covered = whiff(LIDDED)
+    h.near = number(.Pie).to_i32()
+    take(mut h)
+    assert sum(mut h, 2.0, STILL, .Clink) == 0.0
+    assert h.player.carrying >= 0
+    assert sum(mut h, 2.0, RUN, .Clink) == 0.0
+    assert nose(h) > covered + 0.3
+}
+priv fn rings(at: Vec3) -> f64 {
+    let g = with(.Spoon)
+    g.body.crumbs = 0
+    g.player.at = at
+    sum(mut g, 0.1, Wish { toss: true, ..STILL }, .Ring)
+    sum(mut g, 3.0, STILL, .Ring)
+}
+test "the spoon rings on stone, not on wood" {
+    let stone = rings(Vec3 { x: -1.6, y: 0.0, z: 1.4 })
+    let wood = rings(HALL_START)
+    assert stone > 0.25
+    assert wood < 0.5 * stone
+}
+test "what is in his arms goes down softly with E" {
+    let g = with(.Honey)
+    sum(mut g, 0.5, STILL, .Step)
+    put_down(mut g)
+    assert g.player.carrying < 0
+    sum(mut g, 1.0, STILL, .Step)
+    let it = g.items[number(.Honey)]
+    assert it.asleep && it.at.y < 0.01 && marks(g, .Honey) == 0
+}
