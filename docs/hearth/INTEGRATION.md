@@ -54,3 +54,26 @@ node scripts/hearth-checkout.mjs fae66b78108c8cdf0c7d82b7b3a08b9af617b6a6 e977b1
 ```
 
 Use the detached directory it prints. At these snapshots the speaking line uses the normal Adventures bridge with an external clock and two observers. House movement, hearing, claims and returns run on the relay with the checked-in Blood code. Motion includes the walker's supporting-foot work.
+
+## Walk the pair through both new destinations
+
+For this test use the current Hearth branch with Adventures and Motion applied in the disposable tree. Build it, then run the following command in that directory. It uses Node Playwright and its own loopback relay, just like [the House pair](RELAY.md#two-complete-browsers).
+
+```sh
+CHROMIUM=/usr/bin/chromium node test/hearth/shore.cjs
+```
+
+A second browser joins a keeper who already crossed into the salt bed. Both walk out. The keeper carries and sells the bent key. The visitor reconnects and sees the changed hatch but has neither extra coins nor a receipt. On the next trip the keeper is caught. The visitor returns the ring and fits it. On the third trip both observe the same iris and Hollow. The keeper steals the sunlight and returns. The drawing lights for both players. They reconnect, wait for the projection to fade on the simulation clock and use it again. The test checks revision 4 in the keeper's actual browser save and revision 0 in the visitor's own home.
+
+The first two-browser pass used the three pinned revisions above, the two-process test driver and the separate arch starts in this branch. In the early trial I expected a safe empty exit to count as an extraction. Both Adventures rules correctly record it as a retreat. The test now checks that result independently from the carrier's success.
+
+## Optional character branch
+
+The three-track commands still work without the appearance branch. For the additional character and physical sack pass, fetch its ref and specify a fourth argument. The script prints all four full commits. Each sibling diff is applied from the common base in the detached checkout only.
+
+```sh
+git fetch origin feat/small-hours-character:refs/remotes/origin/feat/small-hours-character
+node scripts/hearth-checkout.mjs origin/feat/small-hours-adventures origin/feat/small-hours-motion HEAD origin/feat/small-hours-character
+```
+
+Keep Hearth's I key for the lining. The original Tab gesture still inspects food on a trip. The traveller uses a second instance of the game's own figure and hand modules.

@@ -36,6 +36,7 @@ async function player(url, name, browsers) {
     const g = adventures?.game ?? game, p = g.player;
     return {
       title: title.mode, mode: m.mode, menu: m.menu, hand: g.near?.cargo ?? g.intent?.name ?? g.intent?.action,
+      phase: g.mode, grounded: p.grounded, climb: !!p.climbing, act: p.act?.kind, pinned: g.pinned, stunned: p.stunned,
       votes: m.votes, count: m.countdown, focus: m.focus, line: m.line.status, id: m.line.id,
       step: h.views?.step, clock: g.night.clock, x: p.x, y: p.y, z: p.z, speed: p.speed,
       yaw: input.yaw, pitch: input.pitch, peer: !!h.views?.guest, visitor: !!h.visitor?.visible,

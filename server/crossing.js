@@ -1,6 +1,7 @@
 // Optional integration with the DOM-free Adventures v1 simulation. A solo
 // browser needs none of this server code. A standalone relay offers the House.
 import { existsSync } from "node:fs";
+import { THIEF } from "../src/layout.js";
 import { crossingView } from "../src/hearth/crossing-view.js";
 import { STEP } from "../src/hearth/wire.js";
 import { reward } from "../src/hearth/ledger.js";
@@ -97,6 +98,16 @@ function crossing(run, createAdventure, makeHollow) {
     const world = partner?.sim.snapshot();
     const sim = createAdventure({ ...ticket, world, onEvent: event });
     const actor = { id: ticket.actorId, ticket, game: sim.game, sim, done: null };
+    // The solo origin is the centre of a two-person arch. If it is still
+    // occupied, keep both sets of hands and both sight lines separate.
+    if (partner) {
+      const { player: p, space } = sim.game, peer = partner.game.player;
+      if (Math.hypot(p.x - peer.x, p.z - peer.z) < .12) {
+        const x = p.x + (peer.x > p.x ? -1 : 1) * 3 * THIEF.radius;
+        if (!space.hit(x, p.y, p.z, THIEF.height, THIEF.radius) &&
+            Math.abs(space.ground(x, p.y + .004, p.z, THIEF.radius) - p.y) < .001) p.x = x;
+      }
+    }
     if (hollow) hollow.join(sim.game);
     if (partner) food(partner.game, sim.game);
     actors.set(actor.id, actor);

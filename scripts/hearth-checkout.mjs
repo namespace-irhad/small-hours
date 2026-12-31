@@ -1,5 +1,5 @@
 // Build a separate local working tree out of exact snapshots. Never checkout,
-// merge, commit, push or overwrite any of the three working branches.
+// merge, commit, push or overwrite any working branch.
 import { execFileSync } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -15,12 +15,15 @@ const snapshots = {
   adventures: sha(process.argv[2] ?? "origin/feat/small-hours-adventures"),
   motion: sha(process.argv[3] ?? "origin/feat/small-hours-motion"),
 };
+if (process.argv[5]) snapshots.character = sha(process.argv[5]);
 console.table(snapshots);
 for (const id of Object.values(snapshots)) run(["merge-base", "--is-ancestor", base, id]);
 const path = join(mkdtempSync(join(tmpdir(), "small-hours-")), "check");
 run(["worktree", "add", "--detach", path, snapshots.hearth]);
 console.log("Disposable checkout", path);
-for (const id of [snapshots.adventures, snapshots.motion]) {
+for (const [track, id] of Object.entries(snapshots)) {
+  if (track === "hearth") continue;
+  console.log("Applying", track, id);
   const input = run(["diff", "--binary", "--no-ext-diff", "--no-renames", base, id, "--"]);
   if (input.length) run(["apply", "--whitespace=nowarn", "-"], { cwd: path, input });
 }

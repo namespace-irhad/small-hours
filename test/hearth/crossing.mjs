@@ -92,6 +92,7 @@ function group(home = newProfile(), guest = newProfile()) {
     steps(162);
     assert.equal(room.run.id, id);
     assert.equal(first.ticket.token, second.ticket.token);
+    assert.ok(Math.abs(first.run.game.player.x - second.run.game.player.x) >= .12);
   };
   return { a, b, room, steps, go };
 }
