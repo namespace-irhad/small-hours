@@ -149,3 +149,15 @@ python3 scripts/character/stage.py ../fitting.html ../closure --views blink --ad
 [In the kitchen](frames/loaf-hold.jpg), after the three-piece trip and click. This frame precedes the final recut of the cuffs. The same 78,552,267-byte development page took the loaf out, returned to the original orientation, threw a crumb, set the bag down and recovered the two crusts. The packed frame submitted 176 calls and 2,115,224 triangles. Stow, packed, lift and set-down gave zero non-finite values in the two HDR targets. The extra clothing geometry is a cost, particularly on the nearest actor.
 
 At release both sleeve openings intersected skin. The recut aligns the layers with the elbow-to-wrist axis. In a later fitting-room view at 44% the openings were clean. The radial projection in `scripts/character/wrists.js` tests vertices 10.2–17.7 mm up the arm. In the standing and early-close table lifts at 60 Hz the outer cuff stayed at least 0.75 mm over the tested skin, with no missed rays. The left cuff still pushed just over 1 mm through the visible binding at the start of the lift. Added another 1.9 mm of fold on that side. Use `node scripts/character/exchange.mjs 60 table,table:close 13 --cuffs` to include that radial test. This metric excludes the bare wrist and does not measure inside contact.
+
+## Handoff
+
+The last gameplay change is `437dab8`. These are existing captures from the closest verified builds. No new render was made for handoff.
+
+| [Kitchen inspection](frames/bread-grip.jpg) | [Loaf transfer](frames/loaf-hold.jpg) | [Joined visitor](frames/peer-sling.jpg) |
+| --- | --- | --- |
+| ![The three pieces in the stitched bag](frames/bread-grip.jpg) | ![The thief lifting the loaf](frames/loaf-hold.jpg) | ![The guest on the rug with the woven sling](frames/peer-sling.jpg) |
+
+The kitchen pair comes from the trip described above, before the cuff recut. The later peer frame uses Character `e8b63ec`, Hearth `1f9baee`, Adventures `543eff0` and Motion `96d3d88`. Two separate clients joined on the rug. It predates the indigo outfit, final eye surfaces, resting hand fix and precision grips. Use the [first matched comparison](frames/peer-first-fit.jpg) and [original visitor](frames/peer-before.jpg) to isolate the first character change from sibling changes.
+
+The current draft still switches between the worn and grounded cloth. A separate experiment improved continuity while standing but clipped the shin during a crouch. It is excluded. A quick close, long fish or deep crouch can strain a wrist, offset the shoulder or give small overlaps. The last assembled arm test is recorded in [integration](INTEGRATION.md). The latest sibling heads, complete rates and aspect matrix, every adventure and a final performance distribution remain unverified. Draw counts and file sizes describe those captures only. The room retains its existing light, atmosphere, bloom and grading. No new night HDRI, reflection pass, weather or steam demo is included. Further distance optimization remains open.
