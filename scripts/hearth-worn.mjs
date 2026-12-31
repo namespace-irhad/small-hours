@@ -8,6 +8,26 @@ function replace(text, marker, value) {
   return text.replace(marker, value);
 }
 
+// Character puts the cloth dip immediately before the original pose call,
+// and the fitted shirt after it. Motion replaced that one call, leaving
+// the surrounding code alone. Reuse both authors' exact lines. Only expose
+// the old context in this throwaway tree while applying Character's diff.
+export function withPoseCall(checkout, base, character, apply) {
+  const filename = join(checkout, "src/figure/figure.js");
+  const current = readFileSync(filename, "utf8");
+  const original = base.match(/^      pose\.update\(dt, \{ eye, .*?\}\);$/m)?.[0];
+  const motion = current.match(/^      pose\.update\(dt, \{\n(?:        .*\n)+      \}\);$/m)?.[0];
+  if (!original || !motion || !character.includes(original)) return apply();
+  writeFileSync(filename, replace(current, motion, original));
+  try {
+    apply();
+  } finally {
+    const result = readFileSync(filename, "utf8");
+    writeFileSync(filename, replace(result, original, motion));
+  }
+  console.log("Preserved Motion’s pose call between Character’s inspection and shirt updates");
+}
+
 // The two new places already provide the two queries used by createPose.
 // Keep each figure's existing gait, grip and pose solver. Route its queries
 // to the active collision floor, including the 16 mm sill on the salt bed.

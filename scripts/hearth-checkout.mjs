@@ -5,7 +5,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { fitFloor, fitWornBag } from "./hearth-worn.mjs";
+import { fitFloor, fitWornBag, withPoseCall } from "./hearth-worn.mjs";
 
 const cwd = fileURLToPath(new URL("../", import.meta.url));
 const run = (args, options = {}) => execFileSync("git", args, { cwd, maxBuffer: 64 * 1024 * 1024, ...options });
@@ -26,7 +26,11 @@ for (const [track, id] of Object.entries(snapshots)) {
   if (track === "hearth") continue;
   console.log("Applying", track, id);
   const input = run(["diff", "--binary", "--no-ext-diff", "--no-renames", base, id, "--"]);
-  if (input.length) run(["apply", "--whitespace=nowarn", "-"], { cwd: path, input });
+  if (!input.length) continue;
+  const apply = () => run(["apply", "--whitespace=nowarn", "-"], { cwd: path, input });
+  const figure = (sha) => run(["show", sha + ":src/figure/figure.js"]).toString();
+  if (track === "character") withPoseCall(path, figure(base), figure(id), apply);
+  else apply();
 }
 fitFloor(path);
 fitWornBag(path);

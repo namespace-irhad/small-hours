@@ -110,3 +110,23 @@ CHROMIUM=/usr/bin/chromium node test/hearth/shore.cjs --landing
 The four crossings passed first. After the optical replay, the keeper took the wax, pressed Tab, selected the centre piece with E and set it down. The visitor watched the hand, picked up the wax from its actual position and kept it on return. The keeper came home empty. After linking the floor we repeated just that handover and measured the lowest skinned shoe vertex in both browsers. Both were 0.09 mm above the boards on this sample.
 
 ![A visitor watches the keeper putting down the beeswax on the raised landing](preview/raised-landing.jpg)
+
+### The live floor and the opening cloth
+
+The newer Motion and Character snapshots both touch the body update in `src/figure/figure.js`. Applying the Character patch directly on top of Motion fails around the original line 79. The setup script handles this case in the **disposable checkout only**. It saves Motion's expanded call, shows Character its original one-line context for that patch and puts the exact expanded call back between Character's inspection and shirt updates. It leaves Motion's live `game.footing`, both authors' rest anchors and Character's independent grips intact. No branch checkout or rig patch is needed by hand.
+
+```sh
+node scripts/hearth-checkout.mjs 543eff06db9e71ac619d36d02c5a2f79ef2d6334 96d3d8827a0027fd4dd699afa4f1e7af8b75bd55 HEAD 921b707aeec2e7833d7fec885cb8de181b365ebe
+```
+
+In the printed directory the four-track command is now
+
+```sh
+npm ci
+node --test test/hearth/*.test.js test/hearth/crossing.mjs tests/adventures/*.test.js scripts/motion/*.test.js scripts/character/*.test.js
+node tests/adventures/hearth.mjs .
+npm run build
+CHROMIUM=/usr/bin/chromium node test/hearth/together.cjs
+```
+
+Omit the final Character SHA to keep the original three-track path and drop `scripts/character/*.test.js` from the test command. Keep the package install and build **inside the new directory**. The HTML made there includes the combined sources.
