@@ -89,3 +89,12 @@ Each notification is a small plain object `{ type, destination, seed, tick, acto
 Use a distinct stable ASCII `actorId` per peer within a run. Each pickup has a reproducible `id` built from destination, seed and its authored slot, for example `cellar:137:lock`. Send item events unchanged, scoped to the room and run. Simultaneous local claims resolve by actor ID. Treat the final outcome as local. Do not broadcast it as a grant.
 
 The Trace follows that thief’s own footprints. The Hollow senses connected shadows. Host and peers share the state of the floodgate and shutters. The v1 `seam` event still means a shared control changed. Forward `seam` (name and closed), `shortcut` (name), `noise` (position and strength), `loot` and `release` events to `receive`. A peer can wash prints away, hold a shutter or drop a line for someone else. Keep remote movement independent of the bridge. A fresh run discards earlier danger and claims. The host must filter old run tokens even for a repeat seed.
+
+
+## Implemented simulation v1
+
+`node --test tests/adventures/*.test.js` drives the rules without WebGL. For the optional ledger check, export the Hearth sources into an empty, disposable directory and pass its path to `node tests/adventures/hearth.mjs <directory>`. The check obtains a bent key by walking a real route. It compares keeping and selling it, then recovers a guest memory while the host is caught. It exercises the ledger only. The hatch and projection belong to the home renderer.
+
+`seam` names are `sluice`, `iris`, `wick` (closed false opens the mechanism temporarily, a held control refreshes it), and `theft` (closed true once the ring or the sunlight has been disturbed). A shared theft changes the escape without giving another actor a memory. A party member may still carry the imprint home. `shortcut` uses `gangway`. `release` also includes an `at` object with x, y and z. Use a stable actor ID of 1–96 ASCII letters, digits, underscores, dots, hyphens or colons. The fixed-step tick is the ordering clock.
+
+`snapshot()` returns `{v:1,destination,seed,tick,storyRevision,events}`, a compact baseline of effective controls and trade claims. Restore with the original actor, seed and progression. The returning actor resumes at the departure arch with owned trade claims. Footprints, breath, loose food and tentative memory pickups are individual and transient. The departure seed, revisions and recorded mechanisms reproduce the world. Hearth should use the same room token for this reconnect and a new one for each later departure.
