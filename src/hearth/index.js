@@ -6,6 +6,7 @@ import { houseFinds, houseReceipt, stepThief, traveller } from "./house-run.js";
 import { displays } from "./home/display.js";
 import { hints } from "./hints.js";
 import { table } from "./table/menu.js";
+import { passage } from "./passage.js";
 import { IDLE } from "./input.js";
 import { MEMORY_SECONDS } from "./wire.js";
 
@@ -14,7 +15,7 @@ const seed = () => crypto.getRandomValues(new Uint32Array(1))[0];
 
 export function createHearth(state, ask, clear) {
   const { game, input, night, picture, figure, body } = state;
-  const book = openJournal(night.record), display = displays(state), updateHints = hints(state);
+  const book = openJournal(night.record), display = displays(state), updateHints = hints(state), away = passage(state);
   let first = true, pose = spawn(), active, message = "", left = 0, parcel;
   let room = publicHome(book.profile);
 
@@ -50,7 +51,7 @@ export function createHearth(state, ask, clear) {
     if (!starting) game.begin(game.seed, game.change);
     pose = spawn();
     active = null;
-    Object.assign(model, { mode: "home", focus: "house", finds: [], cargo: [], projection: 0 });
+    Object.assign(model, { mode: "home", focus: "house", finds: [], cargo: [], projection: 0, routes: away.routes() });
     game.events.length = 0;
     game.body.hasSack = true;
     renderBody(game, pose);
@@ -62,6 +63,7 @@ export function createHearth(state, ask, clear) {
   // sleeping nook, leaving no pending heist, goods or held key in the new one.
   function reset() {
     desk.close(false);
+    away.leave(true);
     clear();
     first = true;
     left = 0;
@@ -82,6 +84,7 @@ export function createHearth(state, ask, clear) {
 
   function withdraw() {
     if (!active) return;
+    if (model.mode !== "house") return away.leave();
     const receipt = houseReceipt(active, "retreat");
     home();
     settle(receipt);
@@ -89,6 +92,19 @@ export function createHearth(state, ask, clear) {
 
   function start(ticket) {
     first = false;
+    if (ticket.id !== "house") {
+      left = 0;
+      const trip = away.enter(ticket, (receipt) => {
+        home();
+        if (receipt) settle(receipt);
+        else note("No return slip. The drawer is unchanged.");
+      });
+      if (!trip) return note("That passage is tied shut.");
+      active = trip;
+      Object.assign(model, { mode: ticket.id, focus: null, finds: [], cargo: active.picks });
+      updateHints(model);
+      return;
+    }
     game.begin(ticket.seed, ticket.change);
     orient();
     model.mode = ticket.id;
@@ -105,7 +121,7 @@ export function createHearth(state, ask, clear) {
     if (book.profile.stock.lining.some(Boolean) && !apply({ type: "stow" }).ok) return;
     start({
       token: unique(), actorId: "a", id: at,
-      seed: first || ask.has("seed") ? game.seed : seed(),
+      seed: first || ask.has("seed") ? game.seed >>> 0 : seed(),
       change: first || ask.has("change") ? game.change : Math.floor(Math.random() * CHANGES),
       progression: departure(room, book.profile.equippedIds),
     });
@@ -115,6 +131,7 @@ export function createHearth(state, ask, clear) {
     if (["house", "cellar", "attic"].includes(at)) return choose(at);
     if (["drawer", "hatch", "line", "chart", "bed"].includes(at)) return desk.open(at);
     if (at === "lens") {
+      if (model.projection > 0) return;
       if (room.seated.length < room.clues.length) apply({ type: "seat" });
       if (room.seated.length === 2) model.projection = MEMORY_SECONDS;
     }

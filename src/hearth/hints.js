@@ -55,14 +55,18 @@ export function hints(state) {
   <div class="ask"><kbd></kbd><b></b><small></small></div>`;
   document.body.append(root);
   const by = (name) => root.querySelector(name), say = document.getElementById("say");
+  const coal = document.querySelector("canvas[data-coal]");
   const point = by("i"), key = by("kbd"), title = by("b"), sub = by("small"), fine = by(".fine"), message = by(".say");
   function put(o, value = "") {
     if (o.textContent !== value) o.textContent = value;
     o.hidden = !value;
   }
   return (model) => {
-    root.hidden = state.title.mode !== "play" || model.mode === "title" || model.menu;
-    if (root.hidden) { say.style.visibility = model.menu ? "hidden" : ""; return; }
+    const atHome = model.mode === "home";
+    if (coal) coal.style.visibility = atHome ? "hidden" : "";
+    root.hidden = state.title.mode !== "play" || !["home", "house"].includes(model.mode) || model.menu ||
+      (atHome && model.projection > 0);
+    if (root.hidden) { say.style.visibility = model.menu || atHome ? "hidden" : ""; return; }
     const [k, text, detail] = prompt(model, state);
     put(key, k); put(title, text); put(sub, detail);
     put(message, model.note);

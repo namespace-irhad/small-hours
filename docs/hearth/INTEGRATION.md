@@ -32,3 +32,15 @@ A disposable worktree used these exact snapshots, plus the local Hearth changes 
 Pass an Adventures SHA and a Motion SHA in that order as the two arguments to `scripts/hearth-checkout.mjs` to pin sibling snapshots.
 
 This pass covered pure rules. At these revisions Adventures has no browser scene bridge and Motion contains baseline measurements. The combined build, both sibling rule suites and an optional two-way ledger check run locally. The Hearth crossing tests walk the physical maps, collect a key, compare sale and keep, let a visitor carry the tide ring through a keeper's loss, extract the sunlight, try both settings, then repeat after reconnect. They also test a party wipe, the false bottom, a shared shutter, a single serving of food, contested wax and a single Hollow. A view codec restores the active body's exact item identities, world state and timed threat cues. The visual outcome needs the later browser bridge.
+
+## Browser handoff
+
+The next disposable worktree used Adventures `3fb1d49d20f156bf75d9b87ef7c2dae3029e3537` and Motion `e977b11489a3354b4063cd63730579daf822ff69`. Both applied cleanly to the Hearth source. The first 97 combined checks and ledger handoff passed. The browser trial added the Hearth workbench and passage adapter in that tree. The original page initializes the bridge near the end of loading. Hearth finds it on entering the den, disables the extra handbills and hands the active run a frozen progression. Only matching local pickups still carried at the end pay out.
+
+Build and start the local relay, then run this command in another terminal in the same disposable checkout. It needs Playwright for Node, either installed separately on `NODE_PATH` or available from the parent environment. Set `CHROMIUM` to a separate browser executable if needed.
+
+```sh
+node test/hearth/memory.cjs
+```
+
+This trial uses the real title, keyboard, pointer lock, the physical route models and both maps. It carries wax and the ring through the arch, fits one setting, steals the light and uses the watch case to replay the shore. It checks that there is no additional house night or separate Adventures save. The browser is offline after initial loading. Set `CAPTURE_DIR` to an external path for three small pictures.
