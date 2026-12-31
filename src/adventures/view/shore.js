@@ -1,4 +1,5 @@
 import * as T from "three";
+import { inlay } from "./iron.js";
 import { random, smooth } from "../measure.js";
 import { dimensions } from "./fixtures.js";
 import { wallPieces } from "./threshold.js";
@@ -66,7 +67,9 @@ function iron(k, o, b) {
   const { w, h, d } = dimensions(b), m = k.mat, long = w > d;
   const width = Math.min(w, d), length = Math.max(w, d);
   if (long) o.rotation.y = Math.PI / 2;
-  k.box(o, m.rail, 0, h * .5, 0, width, h, length, .003);
+  const bar = k.box(o, m.rail, 0, h * .5, 0, width, h, length, .003);
+  const { uv, position } = bar.geometry.attributes;
+  for (let i = 0; i < position.count; i++) uv.setXY(i,2 * position.getX(i)/width,position.getZ(i));
   for (const s of [-1, 1]) {
     k.box(o, m.edge, s * (width * .5 - .009), h, 0, .008, .002, length, .0006);
     k.box(o, m.black, s * (width * .5 - .018), h, 0, .004, .001, length, .0004);
@@ -218,6 +221,6 @@ export function shore(k, scenery, root, g) {
   for (const hoop of g.level.hoops) vow(k, scenery, hoop);
   harbour(k, root, g);
   const water = tide(k, root, g), gate = sluice(k, scenery, root, g);
-  const message = relay(k, scenery, g), way = ebb(k, scenery, root, g);
-  return (_dt, height) => { water(height); gate(); message(); way(); };
+  const message = relay(k, scenery, g), way = ebb(k, scenery, root, g), rail = inlay(k,g);
+  return (_dt, height) => { water(height); gate(); message(); way(); rail(); };
 }

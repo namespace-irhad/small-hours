@@ -2,7 +2,7 @@
 // surface, six and a half seconds after a foot disturbed it. Keep the exact
 // samples including time spent still. A rail is a break, never a shortcut
 // joining two samples across a solid. Print meshes use the same timestamps.
-import { RATE, STEP, clamp, flat, pt } from "./measure.js";
+import { RATE, STEP, THIEF, clamp, flat, pt } from "./measure.js";
 import { waterline } from "./places/sea.js";
 
 export const DELAY = 6.5 * RATE, WARNING = 1.65 * RATE, HEAVY = 0.295;
@@ -20,6 +20,7 @@ export function makeTrace(g) {
   const exposed = (x, y, z) => y === channel && g.space.surface({ x, y, z }) === "rail";
   const pressure = new Float32Array(LENGTH), steps = new Float32Array(LENGTH);
   let last = 0, lastStep = 0, pulse = 0, covered = false, sounding = false, iron = false, close = false;
+  let loaded;
   function sever() {
     pressure.fill(0);
     steps.fill(0);
@@ -42,6 +43,12 @@ export function makeTrace(g) {
     },
     update() {
       const p = g.player, t = g.tick, i = t % LENGTH;
+      // The spring clicks before the route changes under his feet. He
+      // can hear it on safe stone or while unpacking on the pier.
+      const full = p.load >= HEAVY;
+      if (loaded != null && full !== loaded && g.body.hasSack)
+        g.sound(full ? "strain" : "lighten",p,.077,"cloth");
+      loaded = full;
       if (g.until("sluice") - t === RATE) g.sound("drain", valve, .16, "rail");
       const material = g.space.surface(p), damp = stamp(g, material);
       // A dry support buys time. Iron cuts the old path away altogether.
@@ -53,8 +60,8 @@ export function makeTrace(g) {
       }
       iron = safe;
       const ink = p.grounded && !p.climbing && damp && !g.open("sluice");
-      const heavy = ink && material === "crust";
-      if (heavy && !trace.broke) g.sound("crack", p, 0.29, "crust");
+      const heavy = ink && material === "crust", fractured = heavy && !trace.broke;
+      if (fractured) g.sound("crack", p, 0.29, "crust");
       trace.broke = heavy;
       pressure[i] = steps[i] = 0;
       pulse = Math.max(lastStep, pulse * Math.exp(-STEP / .23));
@@ -65,10 +72,14 @@ export function makeTrace(g) {
           (g.gear.has("felt_wraps") ? 0 : 0.15) + 0.6 * pulse);
         // Waiting in one place deepens that print. A stationary player still
         // sees the next crystals in time, without filling the floor with dots.
-        if (!trace.marking || lastStep || t - last > 1.45 * RATE) {
+        if (!trace.marking || lastStep || fractured || t - last > 1.45 * RATE) {
           const side = (p.speed > 0.01 ? p.foot : 0) * 0.014;
+          // The mark is at the sole, even on the last sliver of a ledge.
+          // Keep the delayed split itself on the exact body samples above.
+          const top = p.y > .003 && g.space.support(p.x,p.y + .003,p.z,THIEF.radius);
+          const foot = (u, axis) => top ? clamp(u,top.min[axis] + .003,top.max[axis] - .003) : u;
           trace.marks.push({
-            tick: t, x: p.x + Math.cos(p.yaw) * side, y: p.y, z: p.z - Math.sin(p.yaw) * side,
+            tick: t, x: foot(p.x + Math.cos(p.yaw) * side,0), y: p.y, z: foot(p.z - Math.sin(p.yaw) * side,2),
             yaw: p.yaw, side: p.foot, heavy, strength: pressure[i],
           });
           last = t;

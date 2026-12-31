@@ -229,6 +229,13 @@ export function score(ctx, run, volume) {
       case "crack":
         for (let i = 0; i < 4; i++) knock(e, .167, 2400 + roll() * 2100, .12, { after: .029 * i, hiss: true });
         break;
+      case "strain": case "lighten": {
+        const heavy = e.type === "strain";
+        knock(e,.073,heavy ? 818 : 317,.313,{ end: heavy ? 317 : 818 });
+        knock(e,.093,2116,.098,{ hiss: true, after: .051 });
+        knock(e,.061,1476,.143,{ after: .053 });
+        break;
+      }
       case "crystal":
         bell(e, 1404, .049);
         knock(e, .117, 3912, .84, { rise: .27, hiss: true });

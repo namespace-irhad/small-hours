@@ -12,6 +12,7 @@ import { danger } from "./dangers.js";
 import { cargo } from "./cargo.js";
 import { travellingBag } from "./bag.js";
 import { glass } from "./glass.js";
+import { places } from "./cloth.js";
 
 function lights(k, scene, g) {
   const { sea } = k;
@@ -61,6 +62,7 @@ export function makeView(state, run) {
   const floor = makeFloor(kit, scene, g);
   const devices = fixtures(kit, setting, scene, g);
   const place = (sea ? shore : works)(kit, setting, scene, g);
+  places(kit, setting, g);
   const remember = memorySetting(kit, setting, scene, g);
   kit.batch(setting, kit.fixed.keep);
   shade(kit, setting, illumination.direction);

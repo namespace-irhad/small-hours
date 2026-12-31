@@ -1,6 +1,7 @@
 // A few millimetres of the gear he set out with. Fasten these to the far
 // lip of the borrowed linen mouth. The hands and its cloth are unchanged.
 import { tucked } from "../sack.js";
+import { balance } from "./balance.js";
 
 const across = (m) => { m.rotation.z = Math.PI / 2; return m; };
 const front = (m) => { m.rotation.x = Math.PI / 2; return m; };
@@ -65,14 +66,16 @@ function felt(k, rim) {
 }
 
 export function fittings(k, nest, g) {
-  if (!g.gear.size) return () => {};
+  if (!g.gear.size && !k.sea) return () => {};
   const rim = k.group(nest);
+  const weigh = k.sea && balance(k,rim,nest,g);
   const lamp = g.gear.has("false_bottom") && spring(k, rim);
   const thread = g.gear.has("spool") && spool(k, rim);
   if (thread) nest.attach(thread);
   if (g.gear.has("felt_wraps")) felt(k, rim);
   k.batch(rim);
   return (under) => {
+    if (weigh) weigh();
     if (thread) thread.visible = !g.level.shortcut.active;
     if (!lamp) return;
     const holding = tucked(g);

@@ -126,3 +126,38 @@ test("the tide drains in order and opens a way home through the west band", () =
   const later = createAdventure({ id: "cellar", seed, state: r.state });
   assert.deepEqual(islands(later.game), ["rail", "rail", "rail"]);
 });
+
+test("the spoon clears the dry bank but one thread more breaks it under the boat", () => {
+  const r = createAdventure({ id: "cellar", seed });
+  const g = r.game, sounds = [];
+  const t = traveller(r, (dt,input) => {
+    r.update(dt,input);
+    for (const e of g.events) sounds.push(e.type);
+  });
+  t.go(-2.155,2.27); t.go(-2.155,.155); t.go(-2.377,.155);
+  t.go(-2.377,-1.68); t.go(-1.842,-1.913); t.go(-1.705,-2.1);
+  t.press("silver_spoon");
+  t.wait(.54, { look: true, yaw: 0 });
+  assert.equal(g.keep.open,1);
+  t.wait(.54);
+  t.go(-1.852,-1.908); t.go(-1.823,-1.53); t.go(-1.742,-1.312);
+  t.go(-1.659,-.76); t.go(-1.586,-.562,low); t.go(-1.384,-.464,low);
+  assert.equal(g.space.surface(g.player),"crust");
+  assert.equal(g.threat.marking,false);
+  assert.equal(sounds.includes("crack"),false);
+  t.press("red_thread");
+  assert.ok(g.threat.broke && g.threat.marking);
+  assert.ok(sounds.includes("strain") && sounds.includes("crack"));
+  assert.ok(g.threat.marks.some((m) => m.heavy));
+  t.wait(.83,low);
+  t.go(-1.347,.151,{ low: true, run: true });
+  assert.equal(g.threat.marks.length,0);
+  assert.equal(g.space.surface(g.player),"rail");
+  t.go(-.669,.156); t.go(-.666,.446);
+  t.press("crust");
+  t.go(-.666,.154); t.go(-2.155,.152); t.go(-2.155,2.474);
+  t.press("west");
+  assert.equal(g.slipped,false);
+  assert.equal(r.outcome.food,1);
+  assert.deepEqual(r.outcome.loot,["silver_spoon","red_thread","crust"]);
+});

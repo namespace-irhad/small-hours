@@ -2,13 +2,15 @@
 // the drowned town. It has no eye or facing, and does not turn for the camera.
 // All positions come from the same sample ring as the physical disturbance.
 import * as T from "three";
-import { RATE, random, smooth } from "../measure.js";
+import { RATE, THIEF, random, smooth } from "../measure.js";
 import { instances, impressions } from "./marks.js";
 import { waterfront, windowLight } from "./tide.js";
+import { spindrift } from "./spindrift.js";
 
 // Two hollows outlined by a little ridge of displaced salt. The tread wears
 // through first at the ball of the foot. Only a heavy sack fractures the bed.
 const soles = `void main() {
+    if (overEdge()) discard;
     vec2 p = v * vec2(1.45 * how.w, 1.);
     vec4 bits = texture2D(pits, v * .46);
     float sole = length((p - vec2(.017, .214)) * vec2(1.24,.89)) - .301;
@@ -100,11 +102,12 @@ function fracture(k, parent, g) {
     tear.visible = t.active;
     if (!tear.visible) return 0;
     const { x, y, z } = t.head;
-    const h = Math.min(.551 + .036 * Math.sin(time * 2.13), g.space.roof(t.head, .05) - .004);
+    const room = g.space.roof(t.head, THIEF.radius - .002) - .004;
+    const h = Math.max(.001,Math.min(.551 + .036 * Math.sin(time * 2.13), room));
     tear.position.set(x, y, z);
     m.uniforms.t.value = time;
     m.uniforms.spread.value = .31 + 5.1 * t.radius;
-    m.uniforms.ceiling.value = Math.max(.001, h);
+    m.uniforms.ceiling.value = h;
     return h;
   };
 }
@@ -141,6 +144,7 @@ function crystals(k, parent) {
 }
 
 const pressure = `void main(){
+    if (overEdge()) discard;
     float r = length(v), angle = atan(v.x, v.y);
     float drift = .16 * texture2D(pits, v * .38).g + .034 * sin(13. * angle + how.y);
     float edge = 1. - smoothstep(.007,.049,abs(r + drift - .765));
@@ -152,15 +156,24 @@ const pressure = `void main(){
   }`;
 
 export function trace(k, root, g) {
-  const ink = impressions(k, root, 96, soles), roll = random(g.seed ^ 587),
-    base = impressions(k, root, 2, pressure), cut = fracture(k, root, g), up = crystals(k, root);
+  const ink = impressions(k, root, 96, soles,g.space), roll = random(g.seed ^ 587),
+    base = impressions(k, root, 2, pressure,g.space), cut = fracture(k, root, g), up = crystals(k, root);
+  const spray = spindrift(k, root, g);
   const peel = Array.from({ length: 34 }, () => ({
     angle: 2 * Math.PI * roll(), rate: .47 + roll() * .37, seed: roll(),
     width: .00091 + .0019 * roll(), length: .013 + .026 * roll(), reach: .78 + .26 * roll(),
   }));
-  return () => {
+  const foot = { x: 0, y: 0, z: 0 };
+  function grow(x,y,z,width,tall,a,tilt,lean = 0) {
+    if (y > .003 && g.space.ground(x, y+.002, z) < y-.002) return;
+    foot.x = x; foot.y = y; foot.z = z;
+    const h = Math.min(tall,g.space.roof(foot,width) - .003);
+    if (h > .0005) up.add(x,y+.0004,z,width,h,width,a,tilt,lean);
+  }
+  return (eye) => {
     const t = g.threat, time = g.tick / RATE;
-    ink.start(); up.start(); base.start();
+    ink.start(); up.start(eye.position); base.start();
+    spray(eye);
     const height = cut(t, time);
     for (const m of t.marks) {
       const age = g.tick - m.tick, wait = t.delay - age;
@@ -173,15 +186,15 @@ export function trace(k, root, g) {
         const a = m.yaw + i * 2.39 + m.tick * .07, side = i % 2 ? 1 : -1;
         const tall = rising * (.046 + m.strength * .051 + .019 * Math.sin(i * 1.7 + m.tick));
         const width = .0038 + .0023 * (i % 3);
-        up.add(m.x + Math.cos(a) * .018, m.y + .0004, m.z + Math.sin(a) * .018,
-          width, tall, width, a, .17 * side, .37 * side);
+        grow(m.x + Math.cos(a) * .018, m.y, m.z + Math.sin(a) * .018,
+          width, tall, a, .17 * side, .37 * side);
       }
     }
     if (t.warning) {
       for (let i = 0; i < 8; i++) {
         const a = i * Math.PI * .25;
-        up.add(t.next.x + .031 * Math.sin(a), t.next.y, t.next.z + .031 * Math.cos(a),
-          .004, .026 + .012 * Math.sin(a + time * 8.), .004, a, .54);
+        grow(t.next.x + .031 * Math.sin(a), t.next.y, t.next.z + .031 * Math.cos(a),
+          .004, .026 + .012 * Math.sin(a + time * 8.), a, .54);
       }
     }
     if (t.active) {

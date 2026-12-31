@@ -22,6 +22,10 @@ The far wedding band frames the smaller ring. The white dry bank holds a light l
 
 Follow the gap between the broken rails to the two lips of salt. Climb to the altar and take the ring. Even the dry crust cracks under its weight. Turn the wheel on the right, then make for the light where you came in. Another arch lies where the western rail ends. If the first touch tears away the sack, an immediate E can recover it. Keep moving.
 
+Try one trip with an empty sack and leave the ring where it is. Follow the iron on the far left, pass outside the smaller wedding band and look for a piece of chequered cloth on the wooden block. Pick up just the silver spoon. Open the sack on the wood and look at the little balance on the left. The needle is just shy of the red.
+
+Follow the loose stitch through the band to the upturned boat. Crouch to get underneath. Listen for the spring as you take the red thread. Even on dry salt, that little extra weight is enough to leave a print. Keep going toward the gap beneath the other side and reach the rail before the split catches up. The chill runs away along the iron. You can look at the balance again beside the crust of bread on the wood to the right. Look for the same cloth in the other yard.
+
 Watch the glass gauge beside the outlet or listen for three last drops. A companion holding the wheel can keep the salt washed. Alone, you have eight and a half seconds before it starts recording again. At the upturned boat, follow the red end below the painted hull for a low way through. Climb from the wood beside it to reach the bread on top.
 
 There is also a way back without the wheel. The instant the ring leaves its bed, a pale line lights up on the left. Water gurgles out from under the second wedding band. Wait for the striped iron to show, drop over the side and follow the exposed strip past the silver spoon. Turn under the band and keep low past the bobbin. The strip ends just before the boat. Take care if you stop to rummage.
