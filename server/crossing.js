@@ -19,14 +19,18 @@ export async function loadAdventures(root = new URL("../src/adventures/", import
 // Only one Hollow walks the connected shadow graph. Its existing logic keeps
 // the attack, distraction and obstacle rules. Give it the nearest reachable
 // body and keep that target while it commits to the mark on the floor.
-function oneHollow(makeHollow, actors) {
-  let chosen, keep;
+function oneHollow(makeHollow, actors, first) {
+  // The foundry can now be cold at departure. The graph is built from
+  // its current floor immediately, before the Hollow takes a single step.
+  let chosen = first, keep;
   const view = {
     get player() { return chosen.game.player; },
     get space() { return chosen.game.space; },
     get tick() { return chosen.game.tick; },
     get changed() { return chosen.game.changed; },
+    get level() { return chosen.game.level; },
     open: (name) => chosen.game.open(name),
+    until: (name) => chosen.game.until(name),
     sound(...args) {
       for (const actor of actors.values()) if (!actor.done) actor.game.sound(...args);
     },
@@ -49,11 +53,13 @@ function oneHollow(makeHollow, actors) {
     chosen = hollow.strike && active.includes(keep) ? keep : next;
     hollow.update();
     keep = hollow.strike ? chosen : null;
-    for (const actor of active) {
+    // The camera of a caught thief stays in the room during the fade. A
+    // warning which just resolved must disappear on that page as well.
+    for (const actor of actors.values()) {
       const g = actor.game, d = distance(actor);
       Object.assign(g.threat, hollow, { hear, update() {}, connected: Number.isFinite(d),
         near: hollow.active ? d : Infinity });
-      if (actor !== chosen) {
+      if (actor !== chosen && !actor.done) {
         const fear = Number.isFinite(d) ? 0.18 + 0.82 * Math.max(0, 1 - d / 1.65) : 0;
         g.player.fear += (fear - g.player.fear) * (1 - Math.exp(-STEP * (fear > g.player.fear ? 12 : 1.5)));
       }
@@ -83,7 +89,7 @@ function food(g, peer) {
 
 function crossing(run, createAdventure, makeHollow) {
   const actors = new Map(), claims = new Map(), changes = [];
-  const hollow = run.id === "attic" && oneHollow(makeHollow, actors);
+  let hollow;
   function event(e) {
     if (!shared.has(e.type) || e.seed !== run.seed || e.destination !== run.id) return;
     if (e.type === "loot") claims.set(e.id, e.actorId);
@@ -108,7 +114,10 @@ function crossing(run, createAdventure, makeHollow) {
             Math.abs(space.ground(x, p.y + .004, p.z, THIEF.radius) - p.y) < .001) p.x = x;
       }
     }
-    if (hollow) hollow.join(sim.game);
+    if (run.id === "attic") {
+      hollow ??= oneHollow(makeHollow, actors, actor);
+      hollow.join(sim.game);
+    }
     if (partner) food(partner.game, sim.game);
     actors.set(actor.id, actor);
     return actor;

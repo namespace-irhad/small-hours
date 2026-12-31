@@ -58,9 +58,15 @@ async function crossing(t) {
   await keeper.go(1.09, 1.64);
   await keeper.go(.65, 1.86);
   await t.inspect(a, b, "key", "brass_key");
+  await drop(a, 0);
+  await advance(12);
+  assert.deepEqual((await a.status()).goods, ["brass_key"]);
+  assert.deepEqual((await b.status()).goods, []);
+  assert.equal((await a.status()).clock, (await b.status()).clock);
   await keeper.escape();
   if ((await b.status()).mode !== "home") await visitor.escape("retreat");
   assert.equal((await a.profile()).stock.lining[0].itemId, "brass_key");
+  assert.ok(await a.read(() => !thief.stash.inspection || thief.hands.stash === thief.stash));
   assert.deepEqual((await b.home()).soldIds, []);
   const guestBefore = await b.profile();
   await a.aim(-1.466, .01);
@@ -155,7 +161,7 @@ async function crossing(t) {
   assert.equal((await a.home()).storyRevision, 4);
   assert.deepEqual(await a.home(), await b.home());
   console.log("Two pieces fitted", await a.draw("memory", 2));
-  await drop(a, 0);
+  await drop(a, 2);
   await advance(24);
   assert.deepEqual(await a.home(), await b.home());
   assert.equal((await a.profile()).home.storyRevision, 4);

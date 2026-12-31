@@ -4,7 +4,7 @@ import * as T from "three";
 import { travellingBag } from "hearth:travel";
 import { asset } from "../render/load.js";
 import { createStash } from "../stash.js";
-import mouthModel from "../../assets/stash/mouth.glb.gz";
+import mouthModel from "hearth:mouth";
 
 // makeSack caches two finishes across every call. A traveller changes the
 // environment map on those materials, and createStash attaches the near-hand
@@ -73,11 +73,11 @@ function travelProps(parent, g, original) {
 export async function inspection(state, source, hands, root) {
   // linen() writes into its geometry. Decode the mouth again, but reuse the
   // already uploaded linen and food textures. The room still owns the shelf.
-  const shell = await asset(mouthModel);
+  const shell = mouthModel ? await asset(mouthModel) : null;
   const extra = Object.fromEntries(Object.entries(source.things.extra).map(([name, mesh]) => [name, copyProp(mesh)]));
   const things = Object.assign(new Map(source.things), {
     linen: source.things.linen, extra, char: { value: 1 },
-    mouth: shell.getObjectByName("mouth"), bed: shell.getObjectByName("bed"),
+    mouth: shell?.getObjectByName("mouth"), bed: shell?.getObjectByName("bed"),
   });
   const props = new Map(), holder = new T.Group(), kitchen = new T.Group();
   for (const [name, o] of state.room.food) props.set(name, copyProp(o));
@@ -85,6 +85,9 @@ export async function inspection(state, source, hands, root) {
   const finish = ownMaterials(state.hands, hands);
   const sack = createStash({ things, scene: kitchen, food: props, house: state.house, hands, input });
   finish();
+  // A worn bag has an empty packing transform. Give it the same parent as
+  // the separate mouth so that both flavours have the same world space.
+  if (!sack.nest.parent) kitchen.add(sack.nest);
   extra.tray.visible = extra.rail.visible = false;
   state.house.carry(sack.nest, sack.nest.name, [0, -9, 0]);
   const folded = { open: 0, raised: 0 };
@@ -94,6 +97,7 @@ export async function inspection(state, source, hands, root) {
 
   function hide() {
     holder.clear();
+    if (hands.stash === pack) hands.stash = sack;
     travel?.removeFromParent();
     travel = undefined;
     kitchen.visible = false;
@@ -112,7 +116,7 @@ export async function inspection(state, source, hands, root) {
     } else if (mode !== "home" && travellingBag) {
       travel = new T.Group();
       food = travelProps(scene.parent, g, props);
-      pack = travellingBag(travel, { stash: sack, input }, g, food);
+      pack = travellingBag(travel, { stash: sack, hands, input }, g, food);
       root.add(travel);
     }
     for (const prop of food.values()) holder.add(prop);
@@ -126,8 +130,8 @@ export async function inspection(state, source, hands, root) {
     input.handX = input.handY = 1;
     const item = g.items[g.keep.over];
     if (!item || !pack.open || !g.player.bag.includes(item)) return;
-    if (pack === sack) {
-      const pos = sack.lies?.[item.name]?.p;
+    if (pack === sack || pack.inspection) {
+      const pos = pack.lies?.[item.name]?.p;
       if (pos) { input.handX = pos.x; input.handY = -pos.z; }
     } else {
       const pos = food.get(item.name)?.position;

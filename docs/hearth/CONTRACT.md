@@ -33,3 +33,5 @@ Each thief has a separate existing hand and figure instance. The receiver calls 
 The selected item index travels with the opening amount. The remote hand uses the pile in that thief's own space. The viewer keeps their own camera, pointer and selection. On a reconnect the receiver starts afresh with the server's current bag. No pose clips or new character animations belong to Hearth.
 
 Adventures v1 integration on the server additionally reads `src/adventures/hollow.js`, the visible fields of `game` and `game.threat` and the `game.open` and `game.until` accessors. Run `node --test test/hearth/crossing.mjs` in the disposable combined tree after any interface change. See [integration notes](INTEGRATION.md) for tested pins.
+
+When the fourth branch supplies `stash.inspection`, both the local and remote travellers must put that same packing transform into their own hands and release it on leave. The landing search uses the active destination's solid props, the current shortcut state and nearby loose objects. An empty nest is valid. See [the compatibility step](INTEGRATION.md#first-physical-sack-on-the-shore) for the first physical sack pairing.

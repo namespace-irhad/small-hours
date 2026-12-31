@@ -261,8 +261,21 @@ async function together(test, { invitation = false } = {}) {
       await advance(12);
       await carrier.key("Tab");
       await advance(76);
-      await carrier.draw(undefined, 2);
+      await carrier.draw(label + "-rim", 2);
       assert.ok(await carrier.read(() => thief.stash.open > .95), JSON.stringify(await carrier.status()));
+      const worn = await carrier.read(() => {
+        const pack = thief.stash, hands = thief.hands;
+        if (!pack.inspection) return null;
+        const at = pack.inspection.centre;
+        const edge = angle => hands.bagHem(angle, at.clone());
+        return { same: hands.stash === pack, width: edge(0).distanceTo(edge(Math.PI)),
+          seats: pack.nest.children.length, spread: pack.inspection.spread };
+      });
+      if (worn) {
+        console.log("Worn opening", worn);
+        assert.ok(worn.same && worn.spread > .95 && worn.seats === 0);
+        assert.ok(worn.width > .068 && worn.width < .14);
+      }
       const remote = () => observer.read(() => {
         const names = [];
         thief.hearth.visitor.traverseVisible((n) => { if (n.name) names.push(n.name); });
@@ -272,13 +285,16 @@ async function together(test, { invitation = false } = {}) {
       const open = await remote();
       assert.equal(open.own, 0);
       assert.ok(open.other > .95 && open.names.includes("nest"), "Other sack " + open.other + " · " + open.names.join(", "));
+      if (worn) assert.ok(open.names.includes("lining"), "Companion's worn lining is visible");
       if (expected) assert.ok(open.names.includes(expected), open.names.join(", "));
       await carrier.key("Tab");
       await advance(70);
       await carrier.draw();
       await observer.draw();
       assert.equal(await carrier.read(() => thief.stash.open), 0);
-      assert.ok(!(await remote()).names.includes("nest"));
+      const closed = await remote();
+      assert.ok(!closed.names.includes("nest"));
+      if (worn) assert.ok(!closed.names.includes("lining"));
     }
     async function leaveFor(id, players = all) {
       await Promise.all(players.map((p) => pin(p, id)));

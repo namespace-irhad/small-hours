@@ -12,6 +12,11 @@ const assets = {
     build.onResolve({ filter: /^hearth:travel$/ }, () => fs.existsSync(bag)
       ? { path: bag } : { path: "absent", namespace: "hearth" });
     build.onLoad({ filter: /^absent$/, namespace: "hearth" }, () => ({ contents: "export const travellingBag = null;" }));
+    // Only the separate inspection sack needs a second, unmodified copy
+    // of the panel geometry. Avoid embedding that asset in a worn-sack build.
+    build.onResolve({ filter: /^hearth:mouth$/ }, () => fs.readFileSync("src/stash.js", "utf8").includes("mouth.glb.gz")
+      ? { path: path.resolve("assets/stash/mouth.glb.gz") } : { path: "worn", namespace: "hearth" });
+    build.onLoad({ filter: /^worn$/, namespace: "hearth" }, () => ({ contents: "export default null;" }));
     // The rooms: ROOMS="hall=next/hall/out,..." or each next/<room>/out that is finished.
     build.onResolve({ filter: /^house:files$/ }, () => ({ path: "files", namespace: "house" }));
     build.onLoad({ filter: /.*/, namespace: "house" }, () => {
