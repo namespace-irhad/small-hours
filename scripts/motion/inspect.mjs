@@ -1,0 +1,47 @@
+// No install beyond npm ci. Use --json to feed the results to a spreadsheet
+// or --trace for raw frame channels. Outlier times are seconds into each take.
+import { parseArgs } from "node:util";
+import { clips } from "./clips.js";
+import { walkCheck } from "./walk-check.mjs";
+
+const { values } = parseArgs({
+  options: {
+    clips: { type: "string", default: "patrol" },
+    rates: { type: "string", default: "60" },
+    dense: { type: "boolean" },
+    quick: { type: "boolean" },
+    json: { type: "boolean" },
+    trace: { type: "boolean" },
+    fail: { type: "boolean" },
+    all: { type: "boolean" },
+  },
+});
+const names = values.clips === "walker" ? Object.keys(clips).filter(name => clips[name].actor === "walker") : values.clips.split(",");
+const rates = values.rates.split(",").map(v => /^\d+$/.test(v) ? Number(v) : v);
+const pretty = value => Number(value.toPrecision(5));
+const at = mark => pretty(mark.value) + " @ " + pretty(mark.time) + (mark.side ? " " + mark.side : "");
+
+for (const name of names) {
+  if (clips[name]?.actor !== "walker") throw Error("Unknown take " + name);
+  for (const rate of rates) {
+    const result = await walkCheck({ name, rate, skin: !values.quick, dense: values.dense, trace: values.trace });
+    const rows = Object.entries(result.measures);
+    const failed = rows.filter(([, c]) => c.out);
+    if (values.fail && failed.length) process.exitCode = 1;
+    if (values.json || values.trace) {
+      console.log(JSON.stringify(result));
+      continue;
+    }
+    const { frames, events, distance, rigMS } = result;
+    console.log(name, rate, "·", frames, "frames ·", pretty(distance), "m ·", events.length, "steps ·",
+      pretty(rigMS), "ms/update ·", failed.length, "flagged channels");
+    if (values.quick) console.log("Skin and wire checks skipped");
+    if (values.all || failed.length) {
+      const table = (values.all ? rows : failed).map(([channel, c]) => ({
+        channel, min: at(c.min), p50: pretty(c.p50), p95: pretty(c.p95), max: at(c.max),
+        outside: c.out + "/" + c.n, first: c.first ? at(c.first) : "",
+      }));
+      console.table(table);
+    }
+  }
+}
