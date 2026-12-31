@@ -21,7 +21,7 @@ export const shades = [
 ];
 
 export function noonFoundry(seed) {
-  const { level, box, post, pickup, control, exit, rim, roll } =
+  const { level, box, post, pickup, control, exit, anchor, rim, roll } =
     plan("attic", seed, () => "ash", pt(0, 0.016, 2.32));
   level.bounds = rim(2.65, 2.7, "quay");
   level.memory = "sun_crumb";
@@ -32,8 +32,8 @@ export function noonFoundry(seed) {
   box("landing", -0.55, 0.55, 1.76, 2.7, 0, 0.016, "wood", "deck");
   box("notice", 0.122, 0.418, 1.811, 1.838, 0.016, 0.244, "none", "notice");
   exit("arch", 0, 0.016, 2.57, Math.PI);
-  control("iris", "shutter", -0.34, 0.115, 1.893, 0.21);
   box("iris-stand", -0.43, -0.262, 1.817, 1.995, 0.016, 0.083, "metal", "die");
+  control("iris", "shutter", -0.34, 0.115, 1.893, 0.21);
 
   // Two blocks of black lead split the front yard. A slit under the right
   // block and two treads on its flank make quite different ways around.
@@ -74,8 +74,14 @@ export function noonFoundry(seed) {
   // process lamp in the gap to cut it. A teammate may keep its cord tight.
   control("wick", "lamp", -0.427, 0.59, -1.58, 0.20);
   control("gangway", "tie", 0.47, 0.574, -1.565, 0.185);
-  level.shortcut = box("gangway", 0.364, 0.582, -1.37, 1.594, 0.464, 0.495, "cloth", "line");
+  // Pay out the first span level with the anvil. Rise beyond its lip so
+  // deploying it cannot strand a partner on either tread or the east cheek.
+  level.shortcut = box("gangway", 0.391, 0.603, -1.047, 1.594, 0.625, 0.655, "cloth", "line");
   level.shortcut.active = false;
+  const start = box("gangway-foot", 0.428, 0.593, -1.37, -1.047, 0.465, 0.495, "cloth", "line");
+  const rise = box("gangway-lip", 0.428, 0.593, -1.047, -0.997, 0.465, 0.655, "cloth", "riser");
+  for (const b of [start, rise]) Object.defineProperty(b, "active", { get: () => level.shortcut.active });
+  anchor(1, 0);
   exit("slag", 2.52, 0, 1.962, -Math.PI / 2, 0.36);
 
   pickup("spoon", "sun_crumb", 1.27, 0.839, -1.761);

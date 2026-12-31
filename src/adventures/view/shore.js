@@ -144,7 +144,7 @@ export function shore(k, scenery, root, g) {
   m.glass = k.metal(0x528583, .19, .23, 1.38, .67);
   m.pearls = k.metal(0xb0d5ca, .21, .075, 1.68, .68);
   for (const b of g.level.boxes) {
-    if (["arc", "deck", "line", "notice"].includes(b.kind)) continue;
+    if (["arc", "deck", "line", "notice", "mount", "anchor", "bar"].includes(b.kind)) continue;
     const { x, w, z, d, h, base } = dimensions(b);
     const o = k.group(scenery, x, base, z);
     switch (b.kind) {

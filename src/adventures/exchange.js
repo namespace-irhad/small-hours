@@ -22,8 +22,8 @@ export function exchange(g, actorId, onEvent, world) {
 
   function apply(e, restore = false) {
     if (e.type === "shortcut" && e.name === "gangway") {
-      if (g.level.shortcut.active) return false;
-      g.level.shortcut.active = true;
+      if (g.level.shortcut.active || g.level.shortcut.pending) return false;
+      g.space.payOut(g.player);
       g.sound("line", g.level.controls.find((s) => s.action === "tie"), 0.26);
       return true;
     }
@@ -96,7 +96,7 @@ export function exchange(g, actorId, onEvent, world) {
   function snapshot() {
     const events = [];
     if (g.changed) events.push(event("seam", { name: "theft", closed: true }));
-    if (g.level.shortcut.active) events.push(event("shortcut", { name: "gangway" }));
+    if (g.level.shortcut.active || g.level.shortcut.pending) events.push(event("shortcut", { name: "gangway" }));
     for (const [name, c] of controls) events.push(event("seam", { name, closed: c.until === c.tick, tick: c.tick, actorId: c.actorId }));
     for (const [id, e] of owns) {
       const payload = { ...entry(cargo.get(id)), tick: e.tick, actorId: e.actorId };

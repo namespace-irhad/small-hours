@@ -16,7 +16,7 @@ export function glass(renderer, scene, eye, g) {
   const sea = g.id === "cellar";
   const u = {
     image: { value: target.texture }, scale: { value: size },
-    stops: { value: sea ? 1.21 : 1 }, stamp: { value: 0 }, shade: { value: 0 },
+    stops: { value: sea ? 1.17 : 1 }, stamp: { value: 0 }, shade: { value: 0 },
     chill: { value: 0 }, caught: { value: 0 }, sun: { value: 0 },
   };
   const material = new T.ShaderMaterial({

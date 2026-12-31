@@ -209,7 +209,7 @@ async function runChecks(page, c) {
 }
 
 async function main() {
-  assert.ok(["doors", "cellar", "attic", "mistakes"].includes(mode), "expected doors, cellar, attic or mistakes");
+  assert.ok(["doors", "cellar", "attic", "mistakes", "live"].includes(mode), "expected doors, cellar, attic, mistakes or live");
   const file = path.resolve("Small-Hours.html"), size = fs.statSync(file).size;
   if (output) fs.mkdirSync(output, { recursive: true });
   const server = createServer((req, res) => {
@@ -236,10 +236,15 @@ async function main() {
     });
     page.setDefaultTimeout(180000);
     const query = mode === "cellar" || mode === "attic" ? "&adventure=" + mode : "";
-    await page.goto(host + "/Small-Hours.html?test&manual&seed=137" + query);
+    await page.goto(host + "/Small-Hours.html" + (mode === "live" ? "" : "?test&manual&seed=137" + query));
     await page.waitForFunction(() => window.thief?.ready);
     const c = controls(page, output);
     console.log({ mode, width, height, size, software });
+    if (mode === "live") {
+      await require("./live.cjs").live(page, output);
+      assert.deepEqual(errors, []);
+      return;
+    }
     try { await runChecks(page, c); }
     catch (e) { console.error(await c.sample()); throw e; }
     assert.deepEqual(errors, []);

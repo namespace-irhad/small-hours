@@ -26,22 +26,24 @@ export function night(k, scene, g) {
         vec3 d = normalize(v);
         float y = max(0., d.y);
         vec2 uv = vec2(atan(d.x, -d.z) / 6.283185 + .5, asin(d.y) / 3.1415926);
-        vec3 toward = normalize(vec3(.624, .715, -.785));
+        vec3 toward = normalize(vec3(-.512, .545, -.83));
         float r = length(d - toward);
-        float moon = 1. - smoothstep(.083, .087, r);
-        float eaten = 1. - smoothstep(.075, .08, length(d - normalize(toward + vec3(.049, .002, .013))));
-        float disc = moon * (1. - .952 * eaten);
+        float moon = 1. - smoothstep(.059, .061, r);
+        float eaten = 1. - smoothstep(.057,.059, length(d - normalize(toward + vec3(.038, .012, -.014))));
+        vec2 maria = d.xy * vec2(4.6, 5.7);
+        float phases = texture2D(pits, maria).r * .65 + texture2D(pits, maria * 3.1).g * .35;
+        float disc = moon * (1. - .989 * eaten) * (.37 + phases);
         vec2 stars = uv * vec2(658., 302.);
         float which = hash(floor(stars)), point = max(0., .5 - length(fract(stars) - .5));
-        float spark = smoothstep(.95, 1., which) * point * point * 3.2;
+        float spark = smoothstep(.984, 1., which) * point * point * 2.7;
         float blue = exp(-3.2 * y);
-        vec3 c = mix(vec3(.005, .009, .024), vec3(.097, .195, .25), blue);
-        c += vec3(.23, .39, .59) * exp(-r * 6.) + vec3(3.4, 4.6, 5.6) * disc;
+        vec3 c = mix(vec3(.0015,.004,.014), vec3(.032, .099, .153), blue);
+        c += vec3(.15, .26, .46) * exp(-r * 6.) + vec3(3.4, 4.6, 5.6) * disc;
         c += vec3(.71, .85, 1.) * spark * smoothstep(.08,.33,y) * (1. - moon);
         vec2 q = uv * vec2(4., 3.5);
         q.x += t * .0015;
         float w = texture2D(pits, q).r * .7 + texture2D(pits, q * vec2(1., 2.) + .04).g * .3;
-        c = mix(c, vec3(.061, .092, .135) * (.6 + .95 * blue + 4. * exp(-r * 4.)),
+        c = mix(c, vec3(.028, .046, .073) * (.6 + .95 * blue + 4. * exp(-r * 4.)),
           smoothstep(.48, .83, w) * .83);
         c += day * mix(vec3(1., .39, .16), vec3(.08, .22, .31), smoothstep(0., .43, y));
         gl_FragColor = vec4(c, 1.);

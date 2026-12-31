@@ -149,11 +149,27 @@ export function walk(g, input) {
   p.vx += (dx * speed - p.vx) * f;
   p.vz += (dz * speed - p.vz) * f;
   const x = p.x, z = p.z, heightNow = height(b.low);
+  // Along a post or at a box corner, dropping an entire axis can leave him
+  // walking into the very same corner. Remove only the inward velocity. A
+  // second, independent solid still gets the axis checks below.
+  const touch = space.hit(x + p.vx * STEP, p.y, z + p.vz * STEP, heightNow);
+  if (touch) {
+    const nx = x - (touch.radius ? touch.x : clamp(x, touch.min[0], touch.max[0]));
+    const nz = z - (touch.radius ? touch.z : clamp(z, touch.min[2], touch.max[2]));
+    const push = Math.min(0, p.vx * nx + p.vz * nz) / Math.max(1e-8, nx * nx + nz * nz);
+    p.vx -= push * nx;
+    p.vz -= push * nz;
+  }
   const nextX = x + p.vx * STEP, nextZ = z + p.vz * STEP;
-  if (space.hit(nextX, p.y, z, heightNow)) p.vx = 0;
-  else p.x = nextX;
-  if (space.hit(p.x, p.y, nextZ, heightNow)) p.vz = 0;
-  else p.z = nextZ;
+  if (!touch || !space.hit(nextX, p.y, nextZ, heightNow)) {
+    p.x = nextX;
+    p.z = nextZ;
+  } else {
+    if (space.hit(nextX, p.y, z, heightNow)) p.vx = 0;
+    else p.x = nextX;
+    if (space.hit(p.x, p.y, nextZ, heightNow)) p.vz = 0;
+    else p.z = nextZ;
+  }
   const drop = p.grounded && p.y - space.ground(p.x, p.y, p.z, SOLE) > 0.26;
   if (drop && (size < 0.1 || (g.edge += STEP) < (run ? 0.12 : 0.46))) {
     p.x = x;

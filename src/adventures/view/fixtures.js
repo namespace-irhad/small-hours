@@ -120,9 +120,38 @@ function arch(k, parent, e, light) {
   }
 }
 
+function anchor(k, parent, b) {
+  const m = k.mat, { x, y, z, w, h, d, top, base } = dimensions(b);
+  if (b.kind === "bar") {
+    k.box(parent, m.iron, x, y, z, w, h, d, .003);
+    for (const s of [-1, 1]) k.box(parent, m.brass, x, y, z + s * d / 2, w, .006, .001);
+    return;
+  }
+  k.peg(parent, m.iron, x, y, z, b.radius, h, 12);
+  for (const u of [base + .009, base + .032, top - .012, top - .131])
+    k.peg(parent, m.brass, x, u, z, b.radius + .002, .011, 12);
+  for (let i = 0; i < 6; i++) {
+    const knot = k.ring(parent, m.red, x, top - .023 - i * .004, z, b.radius, .0026, 14, 5);
+    knot.rotation.x = Math.PI / 2 - .1 * Math.sin(i);
+  }
+  k.cord(parent, m.red, [[x + .004, top - .039, z + .019], [x + .033, top - .065, z + .039],
+    [x + .017, top - .083, z + .034], [x + .002, top - .047, z + .021],
+    [x - .016, top - .11, z + .018]], .0022, 18);
+}
+
 function gangway(k, root, b) {
   const { x, y, z, w, h, d } = dimensions(b), m = k.mat;
   const o = k.group(root, x, y, z), n = Math.ceil(d / .109);
+  if (b.kind === "riser") {
+    k.box(o, m.wood, 0, 0, 0, w, h - .021, d * .72, .004);
+    for (const s of [-1, 1])
+      k.peg(o, m.red, s * (w * .5 - .012), 0, -d * .34, .009, h, 12);
+    for (let j = -1; j <= 1; j++)
+      k.box(o, m.brass, 0, j * .052, -d * .37, w * .84, .006, .006);
+    k.batch(o);
+    o.visible = b.active;
+    return o;
+  }
   for (const a of [-1, 1]) {
     k.rod(o, m.red, [a * .38 * w, -.006, -d / 2], [a * .38 * w, -.006, d / 2], .009);
     k.rod(o, m.red, [a * .45 * w, .012, -d / 2], [a * .45 * w, .012, d / 2], .002);
@@ -140,7 +169,7 @@ function gangway(k, root, b) {
 function wheel(k, parent, base, action, c) {
   const m = k.mat;
   k.peg(parent, m.iron, 0, -.002, 0, .037, .005, 32);
-  k.peg(parent, m.brass, 0, base * .46, 0, .009, base, 18);
+  const stem = k.peg(parent, m.brass, 0, base * .46, 0, .009, base, 18);
   const arm = k.group(parent, 0, base, 0);
   if (action === "tie") {
     for (const h of [-.022, .002]) k.peg(arm, m.brass, 0, h, 0, .025, .006, 20);
@@ -172,6 +201,10 @@ function wheel(k, parent, base, action, c) {
   return (g, dt) => {
     const on = action === "tie" ? g.level.shortcut.active : g.open(c.name);
     turn += ((on ? 1 : 0) - turn) * (1 - Math.exp(-dt * 5));
+    if (action === "tie") {
+      arm.visible = stem.visible = !on;
+      flame.position.y = on ? .009 : base + .018;
+    }
     if (action !== "tie" && action !== "lamp") arm.rotation.y = turn * 4.79;
     flame.visible = on || (action === "tie" && g.gear.has("spool"));
     const ending = (g.until(c.name) - g.tick) / 120;
@@ -181,18 +214,16 @@ function wheel(k, parent, base, action, c) {
 
 export function fixtures(k, scenery, root, g) {
   const { level } = g, door = through(k);
-  const bridge = gangway(k, root, level.shortcut);
+  const spans = level.boxes.filter((b) => b.kind === "line" || b.kind === "riser").map((b) => gangway(k, root, b));
   for (const b of level.boxes) {
     if (b.kind === "notice") notice(k, scenery, b);
     else if (b.kind === "deck") deck(k, scenery, b);
+    else if (b.kind === "anchor" || b.kind === "bar") anchor(k, scenery, b);
   }
   for (const e of level.exits) arch(k, scenery, e, door);
-  const mechanisms = level.controls.map((c) => {
-    const floor = g.space.ground(c.x, c.y, c.z);
-    return wheel(k, k.group(root, c.x, floor, c.z), c.y - floor, c.action, c);
-  });
+  const mechanisms = level.controls.map((c) => wheel(k, k.group(root, c.x, c.base, c.z), c.y - c.base, c.action, c));
   return (dt) => {
-    bridge.visible = level.shortcut.active;
+    for (const bridge of spans) bridge.visible = level.shortcut.active;
     for (const move of mechanisms) move(g, dt);
   };
 }

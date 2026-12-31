@@ -1,79 +1,131 @@
 import * as T from "three";
+import { smooth } from "../measure.js";
 import { print } from "./print.js";
 
-// A strip of submerged facades. Windows are separate lights in the sheet of
-// water. All geometry between the thief and the tide still occludes them.
+// The town and its reflection share one painted sheet. Red and green carry
+// the lamplight. Blue puts buildings in silhouette, visible through the water.
+// These are little houses from this shore, including the arch on the axis
+// of the standing ring. The nearer panes broke free of their window frames.
 function drowned() {
   return print(2048, 512, ({ g, paper, roll, line, circle }) => {
-    paper("#000000");
-    function house(x, y, width, height, leaned) {
+    paper("#000");
+    function pane(x, y, scale, bent, dim, round = false) {
       g.save();
       g.translate(x, y);
-      g.rotate(leaned);
-      g.fillStyle = "#100000";
-      g.fillRect(-width / 2, 0, width, height);
-      g.beginPath();
-      g.moveTo(-width * .54, 1);
-      g.lineTo(-width * .23, -42);
-      g.lineTo(width * .21, -46);
-      g.lineTo(width * .54, 2);
-      g.fill();
-      g.fillRect(-width * .33, -58, 14, 53);
-      for (let j = 0; j < 3; j++) {
-        const n = width > 100 ? 2 : 1;
-        for (let i = 0; i < n; i++) {
-          const u = -width * .5 + width * (i + .5) / n, v = j * 82 + 46;
-          if (roll() < .42) continue;
-          windowPane(u, v, .79 + .29 * roll(), true);
+      g.rotate(bent);
+      g.scale(scale, scale);
+      const glow = g.createRadialGradient(0, 0, 5, 0, 0, 62);
+      glow.addColorStop(0, dim ? "#aa441e" : "#f06b1b");
+      glow.addColorStop(.47, dim ? "#8829114f" : "#cf621b76");
+      glow.addColorStop(1, "#120b0000");
+      g.fillStyle = glow;
+      g.fillRect(-62, -62, 124, 124);
+      g.fillStyle = "#090451";
+      g.fillRect(-22, -30, 44, 64);
+      if (round) {
+        circle(0, -24, 22, "#0b026a");
+        circle(0, -24, 16, "#f88118");
+      }
+      const rows = dim ? 2 : roll() < .29 ? 3 : 2;
+      for (let i = -1; i < 1; i++) for (let j = 0; j < rows; j++) {
+        const w = 15, h = 54 / rows, u = i * 18 + 2, v = j * h - 24;
+        const light = g.createLinearGradient(u, v, u + w, v + h);
+        light.addColorStop(0, roll() < .23 ? "#661603" : dim ? "#cd4c10" : "#ffa419");
+        light.addColorStop(1, dim ? "#fa9518" : "#ffe584");
+        g.fillStyle = light;
+        g.fillRect(u, v, w, h - 3);
+        if (!j || roll() < .37) {
+          g.fillStyle = "#731d084d";
+          g.fillRect(u, v, 4, h - 3);
+          line([u, v + 1, u + w, v + 1], "#5d17055e", 3);
+        }
+      }
+      line([-24, 33, 23, 33], "#190858", 5);
+      if (!round) line([-22, -30, 21, -30], "#330950", 4);
+      if (!dim) {
+        const h = roll() * 24 + 40;
+        line([-25, -27, -27, h, -30, h + 7], "#08043a", 3);
+        for (let j = 0; j < 6; j++) {
+          const u = roll() * 34 - 17, z = 38 + h * roll();
+          line([u, z, u + 1.8, z + 2 + roll() * 7], "#cf6a153d", 3);
         }
       }
       g.restore();
     }
-    function windowPane(x, y, scale, dim = false) {
+    function house(x, y, width, height, angle, tall) {
       g.save();
       g.translate(x, y);
-      g.scale(scale, scale);
-      const glow = g.createRadialGradient(0, 0, 7, 0, 0, 56);
-      glow.addColorStop(0, dim ? "#a45d2f" : "#e07536");
-      glow.addColorStop(.4, dim ? "#4a21116e" : "#82411295");
-      glow.addColorStop(1, "#120b0000");
-      g.fillStyle = glow;
-      g.fillRect(-56, -56, 112, 112);
-      g.fillStyle = "#0b0300";
-      g.fillRect(-22, -32, 44, 64);
-      for (let i = -1; i < 1; i++) for (let j = -1; j < 1; j++) {
-        g.fillStyle = roll() < .13 ? "#973912" : dim ? "#ee9944" : "#ffd38b";
-        g.fillRect(i * 18 + 1, j * 27 + 2, 16, 24);
-        g.fillStyle = "#6c290998";
-        g.fillRect(i * 18 + 1, j * 27 + 2, 4, 25);
+      g.rotate(angle);
+      const tone = tall ? "#050374" : "#040454";
+      const half = width * .5, rise = tall ? 62 : 32 + roll() * 24;
+      g.fillStyle = tone;
+      g.fillRect(-half, 0, width, height);
+      g.beginPath();
+      g.moveTo(-half - 9, 3);
+      g.lineTo(-half * .39, -rise);
+      g.lineTo(half * .26, -rise - 4);
+      g.lineTo(half + 9, 3);
+      g.fill();
+      g.fillRect(-half * .72, -rise - 14, 13, rise);
+      g.fillRect(-half * .72 - 3, -rise - 17, 19, 6);
+      if (tall) {
+        circle(0, -26, 11, "#130220");
+        circle(0, -26, 7, "#f18e12");
+        line([-1, -33, -1, -20], "#11042d", 3);
       }
-      line([-23, 33, 22, 33], "#2f160f", 6);
-      for (let j = 0; j < 6; j++) {
-        const u = roll() * 38 - 19, z = 37 + 51 * roll();
-        line([u, z, u + 1.8, z + 2 + roll() * 7], "#c1632236", 3);
+      line([-half - 8, 2, half + 8, 2], "#040684", 6);
+      for (let j = 0; j < 4; j++) {
+        const count = width > 116 ? 3 : 2;
+        for (let i = 0; i < count; i++) {
+          const a = -half + width * (i + .5) / count;
+          const v = j * 62 + 34;
+          if (roll() < .46) {
+            g.fillStyle = "#04039a";
+            g.fillRect(a - 11, v - 17, 22, 34);
+          } else pane(a, v, .39 + roll() * .173, 0, true);
+        }
       }
       g.restore();
     }
-    for (let i = 0; i < 17; i++) {
-      const w = 87 + 67 * roll(), h = 93 + roll() * 199;
-      house(i * 132 + roll() * 81, 411 - h * .68 + roll() * 48, w, h, (roll() - .45) * .66);
+    for (let i = 0; i < 22; i++) {
+      const x = i * 108 + roll() * 35 - 65;
+      house(x, 280 + roll() * 107, 68 + 91 * roll(), 242, (roll() - .5) * .56, i % 4 === 0);
     }
-    for (const [x, y, a, s] of [[269, 201, -.34, 1.2], [552, 274, .25, .95], [741, 174, .18, 1.18],
-      [910, 251, -.3, 1.13], [1084, 192, .29, 1.37], [1282, 274, -.25, .98],
-      [1502, 247, -.06, 1.04], [1780, 203, .52, 1.2]]) {
-      g.save();
-      g.translate(x, y); g.rotate(a);
-      windowPane(0, 0, s);
-      g.restore();
-    }
+    // A string of lamps with broken leads. The far town slopes against
+    // gravity, while the warm windows nearest us slowly right themselves.
+    for (const [x, y, a, s, arch] of [
+      [185, 277, -.68, 1.22], [287, 207, -.26, .97, true], [398, 151, .18, .59],
+      [507, 244, .28, .86], [680, 249, -.43, 1.24], [750, 202, -.16, .71],
+      [817, 287, .05, .67], [941, 226, .36, .93, true], [1092, 169, -.17, 1.17],
+      [1163, 241, -.52, .58], [1307, 224, .22, .88], [1462, 197, -.55, 1.43, true],
+      [1561, 278, .13, .73], [1730, 181, .18, .77], [1799, 242, .34, 1.08],
+    ]) pane(x, y, s, a, false, arch);
+    // Through the empty band a door is still lit. Its pegs are at the same
+    // height as the paired pearls on the two rings.
+    house(1024, 346, 88, 171, 0, true);
+    pane(1024, 393, 1.19, 0, false, true);
+    for (const x of [-6, 6]) circle(1024 + x, 409, 4, "#420924");
   }, 213, 0);
 }
 
+export function waterfront(k) {
+  return k.waterfront ??= k.own(drowned());
+}
+
+// Both the brine and the water wall look in the same direction. Parallax
+// puts the town behind the water. Ripples bend the intervening light.
+export const windowLight = `
+  vec2 townUV(vec2 at) {
+    return (at + vec2(16., .8)) / vec2(32., 8.) - cameraPosition.xy * vec2(.0062,.0094);
+  }
+  vec3 warmWindows(vec3 paint) {
+    return vec3(1.94 * paint.r, .99 * paint.g + .16 * paint.r, .12 * paint.g + .041 * paint.r);
+  }`;
+
 export function tide(k, root, g) {
-  const texture = k.own(drowned());
   const material = k.own(new T.ShaderMaterial({
     uniforms: {
-      houses: { value: texture }, pits: { value: k.map }, t: { value: 0 },
+      houses: { value: waterfront(k) }, pits: { value: k.map }, t: { value: 0 },
       shift: { value: 0 }, sun: { value: 0 },
     },
     vertexShader: `varying vec3 world;
@@ -86,60 +138,58 @@ export function tide(k, root, g) {
       varying vec3 world;
       uniform sampler2D houses, pits;
       uniform float t, shift, sun;
-      float water(vec2 p) {
-        vec4 s = texture2D(pits, p);
-        return .68 * s.r + .32 * s.g;
-      }
+      ${windowLight}
       void main(){
-        vec2 pos = world.xy;
-        float x = pos.x, y = pos.y;
-        vec2 v = vec2(x, y) * .1;
-        vec2 flow = vec2(.0022 * t, .0061 * t);
-        float broad = water(vec2(.75, .4) * v + flow);
-        float lip = 5.59 + .48 * sin(x * .57 - t * .13)
-                  + .21 * sin(x * 1.36 + t * .11) + .42 * (broad - .5);
-        float ragged = water(v * vec2(1.65, .67) + flow * .4);
-        lip += .31 * (ragged - .44) + .12 * sin(x * 7. + t * .72);
-        float depth = lip - y + .68 * shift;
+        float x = world.x, y = world.y;
+        vec2 pos = world.xy, drift = t * vec2(.0028, -.0096);
+        vec4 under = texture2D(pits, pos * vec2(.083,.034) + drift * .3);
+        vec4 broad = texture2D(pits, (pos + .67 * (under.rg - .5)) * vec2(.071,.11) + drift * .7);
+        vec4 spray = texture2D(pits, pos * vec2(.41,.19) + drift * 2.1);
+        float swell = sin(.48 * x - .18 * t + 1.6 * under.r) * .86
+          + .36 * sin(.93 * x + .096 * t + broad.r) + .19 * sin(2.3 * x - .33 * t);
+        float lip = 5.51 + swell + .61 * (broad.g - .51) + .44 * (spray.r - .5) + .056 * (spray.b - .5);
+        lip = mix(-.56, lip + .46 * shift, 1. - smoothstep(12.3,17.6,abs(x)));
+        float depth = lip - y;
         if (depth < 0.) discard;
-        float h = clamp(1. - depth / 5.7, 0., 1.);
-        vec2 bent = v + vec2(.02, -.012) * (broad - .48);
-        vec2 current = bent * vec2(.88, .29) + flow;
-        vec4 streaks = texture2D(pits, current);
-        vec4 facets = texture2D(pits, bent * vec2(.83, 1.43) - flow * .52);
-        float spray = texture2D(pits, v * 1.81 - flow).b;
-        float w = .67 * streaks.r + .23 * streaks.g + .1 * facets.g;
-        vec2 uv = (pos + vec2(16., .8)) / vec2(32., 8.);
-        uv += vec2(cameraPosition.x, cameraPosition.y) * vec2(.008, .006);
-        uv += .017 * (streaks.rg - .5) + .009 * (facets.rg - .5);
-        uv.y += .021 * shift;
-        vec3 pane = texture2D(houses, uv).rgb;
-        vec3 halo = textureLod(houses, uv, 3.4).rgb;
-        float shaft = smoothstep(.43, .81, w + h * .17);
-        float crest = 1. - smoothstep(.015, .79, depth);
-        float froth = 1. - smoothstep(.015, .87, depth + .56 * (.6 - ragged) - .42 * facets.g);
-        float lipLight = exp(-max(0., depth) * 5.4);
-        vec3 deep = vec3(.008,.05,.092);
-        vec3 c = mix(deep, vec3(.024,.245,.303), smoothstep(.08,.96,h));
-        c *= .45 + .64 * w + .36 * facets.r;
-        c += (.041 + shaft * .78) * (.052 + .63 * h * h) * vec3(.091,.39,.46);
-        c += vec3(.014,.145,.171) * smoothstep(.58,.9,facets.r) * streaks.g;
-        float lace = 1. - smoothstep(.018, .077, abs((facets.r + .24 * streaks.g) - .53));
-        c += vec3(.15,.44,.51) * lace * pow(shaft, 3.) * h * .64;
-        c *= 1. - .48 * (1. - smoothstep(0., .016, pane.r - pane.b)) * (1. - h);
-        c += mix(vec3(.004,.044,.067), vec3(.17,.46,.62), facets.g) * (1. - smoothstep(0., .86, y));
-        c += pane * vec3(2.15, 1.85, 1.72) * (1. - crest) * (.78 + .31 * w);
-        c += halo * vec3(.38, .43, .51);
-        c += vec3(.39,.75,.84) * (lipLight * 1.65 + froth * (.49 + .62 * spray));
-        c += vec3(.74, .49, .29) * sun * (.11 + .52 * h);
-        gl_FragColor = vec4(c, 1.);
+        float h = clamp(1. - depth / 6.2, 0., 1.);
+        vec2 flow = pos + vec2(.36,.62) * (broad.rg - .5) + .19 * (under.rg - .5);
+        vec4 lengthwise = texture2D(pits, flow * vec2(.086,.041) + drift);
+        vec4 facets = texture2D(pits, flow * vec2(.21,.29) - drift * .47);
+        float ripples = .57 * lengthwise.r + .23 * lengthwise.g + .2 * facets.g;
+        vec2 uv = townUV(pos) + .016 * (lengthwise.rg - .5) + .0066 * (facets.rg - .5)
+          + vec2(.0009,.0016) * (spray.gb - .5);
+        uv.y += shift * (.017 - .016 * broad.r);
+        vec3 town = texture2D(houses, uv).rgb, halo = textureLod(houses, uv, 3.4).rgb;
+        float silhouette = smoothstep(.011,.17,town.b - town.g * .46);
+        float shaft = smoothstep(.35,.83, ripples + .23 * h - .27 * under.r);
+        float near = smoothstep(.06,.45,depth);
+        float curtain = .58 + .27 * broad.r + .43 * facets.r;
+        vec3 sea = mix(vec3(.003,.017,.046), vec3(.019,.19,.21), h * h) * curtain;
+        sea += vec3(.039,.35,.4) * shaft * (.08 + .91 * h * h) * (.5 + lengthwise.r);
+        sea += vec3(.004,.073,.118) * smoothstep(.42,.87,facets.r) * lengthwise.g;
+        float lace = 1. - smoothstep(.006,.041, abs((facets.r + .21 * lengthwise.g) - .54));
+        sea += vec3(.24,.71,.74) * lace * shaft * h * h * .32;
+        sea *= 1. - .67 * silhouette;
+        float atFoot = 1. - smoothstep(-.08,.93,y);
+        sea += vec3(.063,.19,.24) * atFoot * (.46 + facets.g);
+        sea += warmWindows(town) * near * (.83 + .43 * ripples);
+        sea += warmWindows(halo) * .38;
+        // Veils of foam gather to leeward. The leading edge breaks up into
+        // separated white streaks, leaving clear water below it.
+        float foam = 1. - smoothstep(.02, .46, depth + .68 * (.48 - facets.r) + .3 * (.56 - broad.g));
+        float laceLine = abs(depth - .083 - .45 * spray.r * lengthwise.r);
+        float line = 1. - smoothstep(.025,.16,laceLine + .13 * (spray.g - .57));
+        sea += vec3(.18,.77,.91) * exp(-depth * 1.85) * (.32 + shaft);
+        sea += vec3(.61,.92,1.01) * (.82 * exp(-depth * 11.) + foam * (.32 + spray.b * .61) + .57 * line);
+        sea += vec3(.91,.58,.31) * sun * (.051 + .47 * h);
+        gl_FragColor = vec4(sea, 1.);
       }`,
   }));
-  const sheet = k.mesh(root, new T.PlaneGeometry(32, 8), material, -.12, 3.2, -9.45, false);
+  const sheet = k.mesh(root, new T.PlaneGeometry(37, 9.5), material, 0, 4, -9.45, false);
   sheet.rotation.y = .065;
   return () => {
     material.uniforms.t.value = g.night.clock;
-    material.uniforms.shift.value = g.changed ? Math.min(1, (g.tick - g.changedAt) / 245) : 0;
+    material.uniforms.shift.value = g.changed ? smooth(0, 2.3, (g.tick - g.changedAt) / 120) : 0;
     material.uniforms.sun.value = g.night.day;
   };
 }

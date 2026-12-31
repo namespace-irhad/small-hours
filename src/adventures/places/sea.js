@@ -13,10 +13,10 @@ export function brine(x, z) {
 
 export function standingSea(seed) {
   const floor = (x, z) => brine(x, z) > 0 ? "brine" : "crust";
-  const { level, box, post, pickup, control, exit, rim, roll } = plan("cellar", seed, floor, pt(0, 0.016, 2.35));
+  const { level, box, post, pickup, control, exit, anchor, rim, roll } = plan("cellar", seed, floor, pt(0, 0.016, 2.35));
   level.bounds = rim(2.65, 2.7, "breakwater");
   level.memory = "tide_ring";
-  level.pitch = 0.065;
+  level.pitch = 0.108;
 
   // A warm bit of the burrow carried out here. A rail interrupts a trail at
   // any weight. The broken middle rail leaves a conspicuous choice of paths.
@@ -80,8 +80,10 @@ export function standingSea(seed) {
   // taut path over the fen all the way to the unbroken part of the rail.
   control("sluice", "wash", 0.346, 0.402, -1.623);
   control("gangway", "tie", -0.35, 0.401, -1.62);
-  level.shortcut = box("gangway", -0.46, -0.245, -1.42, 0.216, 0.296, 0.326, "cloth", "line");
+  // Clear the full body of a partner balanced on the first step, heel out.
+  level.shortcut = box("gangway", -0.484, -0.309, -1.42, 0.216, 0.296, 0.326, "cloth", "line");
   level.shortcut.active = false;
+  anchor(-1, 0.018);
   exit("west", -2.16, 0.018, 2.57, Math.PI, 0.31);
 
   // Each slot has one identity across the whole run. Variations never move

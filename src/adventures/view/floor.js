@@ -4,16 +4,17 @@
 import * as T from "three";
 import { clamp, random } from "../measure.js";
 import { brine } from "../places/sea.js";
+import { waterfront, windowLight } from "./tide.js";
 
 function weather(n, bounds) {
   const data = new Uint8Array(n * n * 4), roll = random(285);
-  const cols = 38, cells = Array.from({ length: cols * cols }, (_, i) => [
+  const cols = 40, cells = Array.from({ length: cols * cols }, (_, i) => [
     (i % cols) + 0.12 + 0.76 * roll(), (i / cols | 0) + 0.12 + 0.76 * roll(), 75 + 148 * roll(),
   ]);
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const x = ((i + 0.5) * 2 / n - 1) * bounds.x, z = ((j + 0.5) * 2 / n - 1) * bounds.z;
-    const px = 1 + (i + 0.5) * (cols - 2) / n + Math.sin(z * 31 + Math.sin(x * 17)) * 0.065;
-    const pz = 1 + (j + 0.5) * (cols - 2) / n + Math.sin(x * 41) * 0.051;
+    const px = 2 + (i + 0.5) * (cols - 4) / n + Math.sin(z * 31 + Math.sin(x * 17)) * 0.065;
+    const pz = 2 + (j + 0.5) * (cols - 4) / n + Math.sin(x * 41) * 0.051;
     let a = 100, b = 100, dye = 0;
     for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) {
       const cell = cells[(px | 0) + u + ((pz | 0) + v) * cols];
@@ -84,19 +85,26 @@ export function shadows(n, bounds, list) {
 }
 
 const salt = `
-  float edge = smoothstep(.36, .63, field.r);
-  float wet = smoothstep(.41, .58, field.r);
-  float grains = fine.b * .4 + stone.g * .44 + fibre.g * .16;
-  float white = .59 + .78 * grains + .37 * (field.b - .43) + .43 * (stone.r - .48);
-  float crack = (1. - smoothstep(.06, .253, field.g + .061 * stone.g)) * smoothstep(.23, .78, stone.r);
-  vec3 bed = vec3(.88, .865, .794) * white * (1. - .64 * crack);
-  vec3 water = mix(vec3(.062, .165, .201), vec3(.18, .34, .32), grains);
-  vec3 frost = vec3(.42, .58, .46) * (1. - abs(2. * edge - 1.));
-  diffuseColor.rgb = mix(bed, water, wet) + frost;
+  float stain = field.r + .26 * (fine.r - .5) + .14 * (fibre.g - .5);
+  float edge = smoothstep(.25, .78, stain);
+  float wet = smoothstep(.4, .60, stain);
+  float grains = .22 * fine.b + .34 * stone.g + .24 * fibre.g + .20 * fine.r;
+  float white = .44 + .91 * grains + .47 * (field.b - .43) + .62 * (stone.r - .48);
+  float ridge = field.g + .16 * (fine.g - .5) + .052 * (fibre.b - .5);
+  float split = (1. - smoothstep(.055, .28, ridge)) * smoothstep(.19, .59, stone.r);
+  float crack = 1. - smoothstep(.018, .134, ridge);
+  float fizz = smoothstep(.53, .79, fine.r + .37 * (fibre.g - .5)) * split;
+  vec3 bed = vec3(.96, .925, .863) * white * (1. - .58 * crack - .28 * split);
+  vec3 water = mix(vec3(.002,.021,.043), vec3(.085,.228,.209), grains + .31 * (stone.r - .5));
+  water *= (.61 + .37 * field.g + .16 * field.b) * (1. - .7 * crack);
+  float foam = (1. - abs(2. * edge - 1.)) * (.37 + 1.37 * fibre.b);
+  vec3 frost = vec3(.47,.66,.58) * (foam + fizz * .83);
+  diffuseColor.rgb = mix(bed, water, wet) + frost + .17 * vec3(.73,.77,.75) * (1. - edge) * split;
   diffuseColor.rgb *= field.a;
-  float grit = (.36 * stone.g + .38 * fine.g + .25 * fibre.b) * mix(.0027, .00058, wet);
-  float relief = grit + (.23 * field.g - .7 * crack) * .0015 * (1. - wet) - .00118 * edge;
-  float polish = mix(.8, .21, wet) + (stone.r - .55) * .18;`;
+  float grit = (.3 * stone.g + .42 * fine.g + .24 * fibre.b) * mix(.0031, .00079, wet);
+  float relief = grit + (.38 * field.g - .45 * crack - .6 * split) * mix(.0028, .00076, wet);
+  relief += .0016 * (foam + fizz) - .0015 * edge;
+  float polish = mix(.74, .29, wet) + (stone.r - .61) * .24 + .21 * split;`;
 
 const ash = `
   float mark = max(field.r, field.g);
@@ -117,13 +125,23 @@ const ash = `
 
 const waterlight = `
   vec3 r = inverseTransformDirection(reflect(-normalize(vViewPosition), normal), viewMatrix);
-  float breeze = .5 + .5 * cos(vWay.x * 7. + vWay.z * 68. + stone.r * 8. + t * 2.);
-  float moon = pow(max(0., dot(r, normalize(vec3(-.44, .33, -.81)))), 55.);
-  float glint = smoothstep(.74, .98, fine.b) * smoothstep(.61, .89, fibre.b);
-  totalEmissiveRadiance += vec3(.42, .76, 1.) * (glint * (.4 + .8 * breeze) + moon * .53 * wet);
-  totalEmissiveRadiance += vec3(.014, .068, .081) * wet * (.69 + .64 * breeze) * field.a;
-  float line = pow(1. - min(1., abs(r.y - .32)), 8.);
-  totalEmissiveRadiance += vec3(.045, .089, .121) * wet * line;
+  vec3 skyRay = inverseTransformDirection(reflect(-normalize(vViewPosition), nonPerturbedNormal), viewMatrix);
+  float breeze = texture2D(pits, vWay.xz * vec2(.36,2.7) + vec2(-.008,.039) * t).r;
+  float moon = pow(max(0., dot(r, normalize(vec3(-.512, .545, -.83)))), 124.);
+  float glint = smoothstep(.66, .97, fine.b) * smoothstep(.63, .89, fibre.b);
+  totalEmissiveRadiance += vec3(.68,1.19,1.49) * (glint * (.4 + .8 * breeze) + moon * .59 * wet);
+  // Broken reflections under a skin of water. Use the wall of water's
+  // actual plane and camera position. Preserve a clear wet/dry distinction.
+  vec3 ray = mix(skyRay, r, .052);
+  ray.y += .042 * (breeze - .5) + .021 * (fine.r - .5);
+  vec3 planeNormal = vec3(.06495,0.,.99789);
+  float acrossSea = -dot(ray, planeNormal);
+  float reach = dot(vWay + vec3(0.,0.,9.45),planeNormal) / max(.12,acrossSea);
+  vec2 far = vWay.xy + ray.xy * reach;
+  float wash = smoothstep(.004,.083,ray.y) * (1. - smoothstep(4.6,6.8,far.y)) * smoothstep(.33,.94,acrossSea);
+  vec3 windows = warmWindows(textureLod(houses, townUV(far), 3.45).rgb);
+  float film = wet * field.a * (1. - .6 * split) * (.46 + .85 * breeze);
+  totalEmissiveRadiance += (vec3(.003,.016,.021) + vec3(.017,.054,.069) * wash + windows * .38 * wash) * film;
   if (tide > 0.) {
     float outwards = distance(vWay.xz, vec2(.346, -1.623));
     float lap = max(0., 1. - abs(outwards - (1. - tide) * 12.) * 3.4);
@@ -157,6 +175,7 @@ export function makeFloor(kit, root, g) {
     Object.assign(s.uniforms, {
       pits: { value: kit.map }, site: { value: world }, t: at, tide,
       span: { value: new T.Vector2(bounds.x, bounds.z) },
+      houses: { value: sea ? waterfront(kit) : null },
     });
     s.vertexShader = s.vertexShader.replace("#include <common>", `#include <common>
       varying vec3 vWay;`).replace("#include <begin_vertex>", `#include <begin_vertex>
@@ -166,7 +185,8 @@ export function makeFloor(kit, root, g) {
         varying vec3 vWay;
         uniform sampler2D site, pits;
         uniform float t, tide;
-        uniform vec2 span;`)
+        uniform vec2 span;
+        ${sea ? "uniform sampler2D houses;" + windowLight : ""}`)
       .replace("#include <color_fragment>", `#include <color_fragment>
         vec4 field = texture2D(site, .5 + .5 * vWay.xz / span);
         vec4 stone = texture2D(pits, vWay.xz * .86);

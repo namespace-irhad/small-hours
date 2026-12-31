@@ -48,6 +48,16 @@ export function makeSpace(level) {
       }
   }
   const nearby = (x, z) => grid.get(key(cell(x), cell(z))) ?? empty;
+  const spans = level.boxes.filter((b) => b.kind === "line" || b.kind === "riser");
+  // A partner can pull the cord in the middle of a fall off the anvil.
+  // Keep the line rolled here for the fraction of a second it takes the
+  // thief to clear it. Neither lift him up nor cut through his head.
+  function payOut(p) {
+    const occupied = spans.some((b) => b.max[1] > p.y + EPS &&
+      b.min[1] < p.y + THIEF.height - EPS && overlaps(b, p.x, p.z, THIEF.radius));
+    level.shortcut.pending = occupied;
+    level.shortcut.active = !occupied;
+  }
   function hit(x, y, z, height, r = THIEF.radius, rise = RISER) {
     for (const b of nearby(x, z)) {
       if (b.active && b.max[1] > y + rise + EPS && b.min[1] < y + height - EPS && overlaps(b, x, z, r)) return b;
@@ -84,5 +94,5 @@ export function makeSpace(level) {
     }
     return true;
   }
-  return { nearby, hit, support, ground, surface, roof, clear };
+  return { nearby, hit, support, ground, surface, roof, clear, payOut };
 }

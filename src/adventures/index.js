@@ -175,6 +175,7 @@ export function createAdventure({ id, seed = 1, state: prior, progression, actor
     if (g.pinned && --g.pinned === 0) return finish("caught");
     handleSack(g, wish);
     walk(g, wish);
+    if (g.level.shortcut.pending) g.space.payOut(p);
     g.intent = intent(g);
     respond(g, wish, finish);
     if (!outcome) g.threat.update();
