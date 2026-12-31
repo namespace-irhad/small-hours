@@ -9,6 +9,12 @@ Character starts from `d12b0b2`. The original House stays playable with this bra
 - Hearth owns the inventory, controls, server, saves and relay. Its guest already calls `loadHands()`, `loadFigure(hands)` and `figure.faceless(false)`. Use fresh transforms and independent inspection state per actor. At `b102cdc` guest draws with a folded receiver. A peer should never use the local pointer or camera. Keep all guest integration optional.
 - Adventures owns the levels. Keep travel and environment effects local to their worlds. No change here to level IDs, collision, events, night length, pickup authority or gear. Tests of other branches use detached snapshots only.
 
+## Feet and gaze with Motion
+
+Motion at `96d3d88` fits the sole of the visible skinned mesh named `skin`. Character replaces its geometry before the fit. Continue to pass the actor's own `game.footing` if a destination has live floors. Keep Motion's `useGround`, `fitSoles` and `driven` changes. Both patch orders against the shared base were checked with `git apply --check`. Earlier versions through `921b707` edited the call to the pose solver and need the new attachment hook in this version.
+
+The head arc belongs to the look into the bag. In `loadFigure` the normal nod tapers into the inspector's measured `dip`. Run the unchanged motion update next. Only once it returns should the visual attachments follow the chest, head and shoulder. Apply those offsets once per actor, including in a spectator view.
+
 ## Inspection timing
 
 On the original page `look` calls `stash.lean` **before** `place` calls `stash.update`. Hands and then figure run after that. Read the current rules clock once per pose and avoid writing player yaw. Retain `stash.room`, `ready`, `pick`, `put` and the existing pointer space. A rim target is a point on visible cloth. Measure the skinned fingers as well as their targets.
@@ -16,6 +22,8 @@ On the original page `look` calls `stash.lean` **before** `place` calls `stash.u
 The [log](LOG.md) records exact checkpoints and combined builds.
 
 ## Shared travel adapter
+
+Hearth `2d0d446` provides the current paired path. In its disposable checkout script include the Character ref as the fourth argument. Its `openTravelBag` takes the four-argument adapter, fits travelling gear under the exposed `mouth-centre` and passes its workshop to the visitor. A landing already chosen by `g.keep.laid` takes precedence. Apply that path once. The following alternatives are for older pairings or standalone Adventures.
 
 At Adventures `d59058e` add one optional early return at the start of `travellingBag` in the Adventure-owned `src/adventures/view/bag.js`. Both imports already exist.
 

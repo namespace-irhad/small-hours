@@ -11,13 +11,24 @@ import { portrait } from "../character/portrait.js";
 import { closeArmholes, dyeShirt, fitShoulders } from "../character/workshirt.js";
 import { BOXES } from "../layout.js";
 import { createGround } from "./ground.js";
-import { NAMES, createPose, nod } from "./pose.js";
+import { NAMES, createPose, nod as normalNod } from "./pose.js";
 import { AT, HOOKS } from "./rest.js";
 
 export async function loadFigure(hands) {
   const [object, leather] = await Promise.all([asset(model), hide()]), of = (n) => { let m = null; hands.object.traverse((o) => o.name === n && (m = o)); return m; };
   // The tube that stood for his shirt, open at both ends.
   of("shirt").visible = false;
+  // The look into the sack already has its own measured arc from the
+  // ears. Hand over to it as he leans, keeping the normal nod for play.
+  function nod(pitch, out, low) {
+    normalNod(pitch, out, low);
+    const pack = hands.inspector;
+    if (pack?.open && pack.inspection) {
+      out.multiplyScalar(1 - pack.open);
+      out.y -= pack.inspection.dip;
+    }
+    return out;
+  }
   const coat = object.getObjectByName("cloth").geometry;
   dyeShirt(coat);
   closeArmholes(coat);
@@ -89,19 +100,25 @@ export async function loadFigure(hands) {
       if (game.mode !== last) (last = game.mode), pose.forget();
       eye.copy(camera.position);
       const yaw = held ? Math.atan2(-camera.getWorldDirection(out).x, -out.z) : hands.yaw?.() ?? p.yaw, pitch = camera.rotation.x;
-      hair.settle(dt, yaw, pitch);
-      glance(dt, yaw, pitch, p.fear ?? 0, p.act || hands.inspector?.open ? 1 : 0);
       bent += ((held ? 0 : calm * (p.climbing ? 0.4 : 1)) - bent) * (1 - Math.exp(-dt * 7));
       nod(pitch, bow, game.body.low).multiplyScalar(bent); const c = Math.cos(yaw), s = Math.sin(yaw); seen.set(eye.x + bow.z * s, eye.y + bow.y, eye.z + bow.z * c);
-      const pack = hands.inspector;
-      if (pack?.open && pack.inspection) seen.y -= pack.inspection.dip;
       pose.update(dt, { eye, seen, yaw, head: camera.quaternion, player: who, stride: game.stride, low: seat || held ? 0 : game.body.low, run: !!input.run && !game.body.roof });
       for (const n of NAMES) bones[n].position.copy(pose.at[n]), bones[n].quaternion.copy(pose.q[n]);
-      hands.wear?.(pose);
       camera.position.copy(seen); round.center.lerpVectors(seen, pose.at.hips, 0.6); round.radius = 0.16;
       hands.tight = seat ? 1 : 0; if (seat) for (const o of gear) o.visible = false;
       hands.tuck?.copy(pose.tuck); seat = null;
     },
+  };
+  // The body owns movement and ground contact. Resolve attachments only
+  // after it has finished. The inspection nod already includes its ease.
+  const move = api.update;
+  api.update = (dt, camera, game, input, calm) => {
+    const pick = hands.inspector?.open && hands.inspector.inspection;
+    move(dt, camera, game, input, pick ? 1 : calm);
+    const p = game.player, yaw = hands.yaw?.() ?? p.yaw, pitch = camera.rotation.x;
+    hair.settle(dt, yaw, pitch);
+    glance(dt, yaw, pitch, p.fear ?? 0, p.act || pick ? 1 : 0);
+    hands.wear?.(pose);
   };
   api.faceless(true);
   return api;
