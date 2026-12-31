@@ -5,6 +5,7 @@ import shapes from "../assets/sack/shapes.bin.gz";
 import color from "../assets/sack/sack-color.webp";
 import relief from "../assets/sack/sack-normal.webp";
 import { U, V, NECK, fitRows, spreadPattern } from "./character/pattern.js";
+import { sling } from "./character/sling.js";
 import { pinch } from "./character/rim.js";
 import { lining } from "./character/lining.js";
 import { inflate, loadAll } from "./render/load.js";
@@ -66,21 +67,18 @@ export async function makeSack() {
     T.points = Array.from({ length: count }, () => new Vector3()); return T;
   };
   const rope = (n) => (a, s) => [0.251 + 0.248 * Math.abs(((a / n) % 2) - 1), down(TOP + 0.004 + s * 0.158)]; // n points for the picture, then back
-  const RN = 112, L = 30, E = 9, hem = tube(U + 1, "hem", (a, s) => [a / U, down(0.012 + 0.03 * s)]), cord = tube(RN + 1, "cord", rope(9)), strap = tube(L, "strap", rope(3));
+  const RN = 112, E = 9, hem = tube(U + 1, "hem", (a, s) => [a / U, down(0.012 + 0.03 * s)]), cord = tube(RN + 1, "cord", rope(9)), strap = sling(part);
   const ends = [0, 1].map((k) => Object.assign(tube(E, "end", rope(4)), { was: null, step: [0.0036, 0.0029][k], u: [40, 44][k] }));
   const bed = lining(part), radii = new Float32Array(U);
-  for (const T of [hem, cord, strap, ...ends]) {
+  for (const T of [hem, cord, ...ends]) {
     for (let i = 0; i < T.c.count; i++) {
       const g = 1 + .09 * sin((i >> 3) * 2.7);
       if (T === hem) T.c.setXYZ(i, 1.25 * g, 1.09 * g, .82 * g);
-      else if (T === strap) T.c.setXYZ(i, .62 * g, .43 * g, .34 * g);
       else T.c.setXYZ(i, 1.28 * g, .55 * g, .26 * g);
     }
   }
-  const restStrap = [[.027, .007, .060], [.056, .003, .062], [.063, .019, .040], [.047, .052, .032]];
-
   return {
-    object,
+    object, wear: strap.wear,
     // open, full 0..1. at: middle of the mouth, yaw. inside: { shape, toWorld, toShape, k } or null. strap: points in the world (null: at his neck), from
     // his shoulder to the neck. grow: how much larger. wide, deep: pulled out. lay: turned to a side. lean: it swings, a slope in the world.
     // lies 0..1: on the ground by itself.
@@ -165,16 +163,7 @@ export async function makeSack() {
         for (let i = 1; i < E; i++) { const x = e.points[i]; on(e.u, NECK + i * e.step / 0.0024, 0.0016, p0, n0); const gone = d.subVectors(x, p0).dot(n0); if (gone < 0) x.addScaledVector(n0, -gone); if (x.y < floor + 0.001) x.y = floor + 0.001; }
         e.lay(e.points, (i) => (i === E - 2 ? 0.0021 : i === E - 1 ? 0.0012 : 0.00095));
       }
-      over = over.map((x, i) => { if (x) return x; const y = new Vector3(); on(i ? 35 : 80, NECK, 0.0012, y, n0); return y; }); // null: tied to the neck
-      if (frame) {
-        const { centre, s, c } = frame;
-        for (let i = 0; i < restStrap.length; i++) {
-          const [x, y, z] = restStrap[i];
-          over[i].lerp(v.set(c * x + s * z, y, c * z - s * x).add(centre), lift);
-        }
-      }
-      for (let i = 0; i < L; i++) { const t = (i / (L - 1)) * (over.length - 1), k = min(over.length - 2, t | 0), f = t - k, A = over[max(0, k - 1)], B = over[k], C = over[k + 1], D = over[min(over.length - 1, k + 2)]; for (const e of ["x", "y", "z"]) strap.points[i][e] = 0.5 * (2 * B[e] + (C[e] - A[e]) * f + (2 * A[e] - 5 * B[e] + 4 * C[e] - D[e]) * f * f + (3 * B[e] - A[e] - 3 * C[e] + D[e]) * f * f * f); }
-      strap.lay(strap.points, 0.0011);
+      strap.place(over, frame, base, load, on);
     },
     // The exact centreline under a closed hand. Keep the wider hem sample
     // below for reaching towards the knot and handling other objects.

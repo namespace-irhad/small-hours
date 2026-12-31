@@ -697,6 +697,7 @@ export async function loadHands() {
   }
   for (const hand of both) Object.assign(hand.now, copy(restPose(hand, { speed: 0 })));
   const api = { object: root, tuck, update, lean, hands: { left, right }, bones: pos, turns: q, state: () => ({ plan, shapes, body, knob, thought: early && { name: early.name, all: early.total, longest: early.cost, left: early.todo.length } }), bagHem: bag.hem, shoulders: () => [pos.arm1_L, pos.arm1_R], yaw: () => 2 * atan2(bodyTurn.y, bodyTurn.w) };
+  api.wear = (pose) => { if (bag.object.visible) bag.wear(pose); };
   root.userData.hands = api;
   return api;
 }

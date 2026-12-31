@@ -1,23 +1,25 @@
 // The rest of him below arms and hands: trunk, legs, feet, and a head that only others and the lamps see.
 // Shape and clothes come from Blender (art/body.py), how he moves from pose.js and gait.js. Drawn on bones
 // that lie in the world, not one inside the other.
-import { MeshStandardMaterial, SRGBColorSpace, Sphere, Vector3, DoubleSide } from "three";
+import { MeshStandardMaterial, Sphere, Vector3, DoubleSide } from "three";
 import model from "../../assets/figure/figure.glb.gz";
-import skinColor from "../../assets/figure/figure-skin-color.webp";
-import skinNormal from "../../assets/figure/figure-skin-normal.webp";
-import { asset, loadAll } from "../render/load.js";
-import { dyeShirt } from "../character/workshirt.js";
+import { hide, turnshoes } from "../character/turnshoes.js";
+import { asset } from "../render/load.js";
+import { groomCap, locks } from "../character/locks.js";
+import { portrait } from "../character/portrait.js";
+import { closeArmholes, dyeShirt, fitShoulders } from "../character/workshirt.js";
 import { BOXES } from "../layout.js";
 import { createGround } from "./ground.js";
 import { NAMES, createPose, nod } from "./pose.js";
 import { AT, HOOKS } from "./rest.js";
 
 export async function loadFigure(hands) {
-  const [object, [color, normal]] = await Promise.all([asset(model), loadAll([skinColor, skinNormal], false)]), of = (n) => { let m = null; hands.object.traverse((o) => o.name === n && (m = o)); return m; };
-  color.colorSpace = SRGBColorSpace; color.anisotropy = normal.anisotropy = 8;
+  const [object, leather] = await Promise.all([asset(model), hide()]), of = (n) => { let m = null; hands.object.traverse((o) => o.name === n && (m = o)); return m; };
   // The tube that stood for his shirt, open at both ends.
   of("shirt").visible = false;
-  dyeShirt(object.getObjectByName("cloth").geometry);
+  const coat = object.getObjectByName("cloth").geometry;
+  dyeShirt(coat);
+  closeArmholes(coat);
   const linen = of("shirt").material, shade = of("arms").material.onBeforeCompile; // now: later others put more on it, on mine as well
   // Every piece has its own colour and its own shade in the points; the linen gives the threads.
   const cloth = new MeshStandardMaterial({ map: linen.map, normalMap: linen.normalMap, vertexColors: true, roughness: 0.96, metalness: 0, side: DoubleSide });
@@ -35,8 +37,8 @@ export async function loadFigure(hands) {
       .replace("#include <lights_fragment_end>", "#include <lights_fragment_end>\nif (!gl_FrontFacing) { reflectedLight.directDiffuse *= .3; reflectedLight.indirectDiffuse *= .25; }\nreflectedLight.indirectDiffuse *= vec3(1.05, 1.3, 1.6);");
   };
   cloth.customProgramCacheKey = () => "thief-wool";
-  // The skin of his arms, with the picture of his feet.
-  const skin = new MeshStandardMaterial({ map: color, normalMap: normal, vertexColors: true, roughness: 0.62, metalness: 0 });
+  // The face inherits the wrap light of the hands and gets its own bake.
+  const skin = new MeshStandardMaterial({ vertexColors: true, roughness: .62, metalness: 0 });
   skin.normalScale.set(0.7, 0.7);
   skin.onBeforeCompile = (s) => {
     shade.call(skin, s);
@@ -53,6 +55,14 @@ export async function loadFigure(hands) {
     o.receiveShadow = true; o.material = o.name.endsWith("skin") ? skin : cloth;
     if (o.name.startsWith("head")) { o.material = o.material.clone(); o.material.onBeforeCompile = (o.name === "headskin" ? skin : cloth).onBeforeCompile; o.material.customProgramCacheKey = (o.name === "headskin" ? skin : cloth).customProgramCacheKey; hidden.push(o); }
   });
+  const feet = object.getObjectByName("skin");
+  feet.geometry = turnshoes(feet.skeleton);
+  feet.material = leather;
+  fitShoulders(of("sleeves"), bones.chest);
+  groomCap(object.getObjectByName("headcloth").geometry);
+  const hair = locks(bones.head);
+  hidden.push(hair.mesh);
+  const glance = await portrait(object.getObjectByName("headskin"));
   hands.object.add(object);
   // What hangs on him beside arms and clothes (sack, stick): not with him under the glass.
   const gear = hands.object.children.filter((c) => { let own = c === object; c.traverse((o) => (own ||= ["arms", "sleeves"].includes(o.name))); return !own; });
@@ -70,7 +80,7 @@ export async function loadFigure(hands) {
     /// The loops of the belt, left 0 and right 1.
     hook: (i, to) => to.set(...HOOKS[i]).sub(out.set(...AT.hips)).applyQuaternion(pose.q.hips).add(pose.at.hips),
     /// Others see his head, he does not.
-    faceless(yes) { for (const o of hidden) (o.userData.unseen = yes), (o.material.colorWrite = o.material.depthWrite = !yes); },
+    faceless(yes) { for (const o of hidden) (o.userData.unseen = yes), (o.visible = !yes); },
     /// He sits or kneels somewhere the rules do not have him (under the glass): the floor there.
     place(at) { seat = at; },
     forget: () => pose.forget(),
@@ -81,10 +91,13 @@ export async function loadFigure(hands) {
       if (game.mode !== last) (last = game.mode), pose.forget();
       eye.copy(camera.position);
       const yaw = held ? Math.atan2(-camera.getWorldDirection(out).x, -out.z) : hands.yaw?.() ?? p.yaw, pitch = camera.rotation.x;
+      hair.settle(dt, yaw, pitch);
+      glance(dt, yaw, pitch, p.fear ?? 0, p.act || hands.stash?.open ? 1 : 0);
       bent += ((held ? 0 : calm * (p.climbing ? 0.4 : 1)) - bent) * (1 - Math.exp(-dt * 7));
       nod(pitch, bow, game.body.low).multiplyScalar(bent); const c = Math.cos(yaw), s = Math.sin(yaw); seen.set(eye.x + bow.z * s, eye.y + bow.y, eye.z + bow.z * c);
       pose.update(dt, { eye, seen, yaw, head: camera.quaternion, player: who, stride: game.stride, low: seat || held ? 0 : game.body.low, run: !!input.run && !game.body.roof });
       for (const n of NAMES) bones[n].position.copy(pose.at[n]), bones[n].quaternion.copy(pose.q[n]);
+      hands.wear?.(pose);
       camera.position.copy(seen); round.center.lerpVectors(seen, pose.at.hips, 0.6); round.radius = 0.16;
       hands.tight = seat ? 1 : 0; if (seat) for (const o of gear) o.visible = false;
       hands.tuck?.copy(pose.tuck); seat = null;

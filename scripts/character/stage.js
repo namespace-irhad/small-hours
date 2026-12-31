@@ -44,10 +44,11 @@ function start(actor) {
   scene.add(key, key.target, rim, rim.target, new T.HemisphereLight(0xf7f5ee, 0xd8ab94, .89));
 
   const views = {
-    front: [0, .097, .397, .035],
-    side: [-Math.PI / 2, .097, .397, .04],
-    rear: [Math.PI, .097, .397, .035],
+    front: [0, .097, .422, .035],
+    side: [-Math.PI / 2, .097, .422, .04],
+    rear: [Math.PI, .097, .422, .035],
     face: [-.28, .162, .105, .02],
+    boots: [-.4, .018, .157, .33],
     hands: [-.54, .086, .176, .31],
     eye: [0, 0, 0, 0],
   };
@@ -62,7 +63,12 @@ function start(actor) {
     const [a, y, d, pitch] = views[view], p = game.player;
     const yaw = a + orbit - hands.yaw();
     const focus = new T.Vector3(p.x, p.y + y, p.z);
+    if (["front", "rear", "side"].includes(view)) {
+      focus.x -= .012 * Math.cos(hands.yaw());
+      focus.z += .012 * Math.sin(hands.yaw());
+    }
     if (view === "face") focus.copy(figure.at.head).add(new T.Vector3(0, -.003, -.004));
+    if (view === "boots") focus.lerpVectors(figure.at.foot_L, figure.at.foot_R, .5);
     if (view === "hands") focus.lerpVectors(hands.bones.hand_L, hands.bones.hand_R, .5);
     const tilt = T.MathUtils.clamp(pitch + lift, -1.48, 1.48);
     const depth = Math.cos(tilt);
