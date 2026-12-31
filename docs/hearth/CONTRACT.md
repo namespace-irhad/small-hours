@@ -1,0 +1,19 @@
+# Hearth and Adventures · v1
+
+Hearth is standalone. The original house runs when the adventures bridge is absent. When available, `thief.adventures` owns browser entry, the level scene, its simulation and exit. The source of truth for its API is `docs/adventures/CONTRACT.md` on the Adventures branch. Keep the direct QA query path available for that branch.
+
+| Wire id | Player-facing title | Shared recovery |
+| --- | --- | --- |
+| house | The House | |
+| cellar | The Standing Sea | tide_ring |
+| attic | The Noon Foundry | sun_crumb |
+
+Use the browser bridge's `enter({ id, seed, progression, actorId, world })`, `onEvent`, `receive`, `game`, `root` and `current.snapshot()` APIs. The same source should expose its DOM-free factory for local co-op tests. All characters use the existing hands and figure APIs. Hearth owns transport and the remote thief. No second network connection is needed from a level.
+
+Each departure has a fresh token, even on a replay with the same seed. The room freezes `storyRevision`, `clues` and `soldIds` from the owner of the burrow. Every thief receives the same frozen fields plus their own `equippedIds` under `progression`. Never copy one player's sale history, gear, money or stocks onto the other. The bent key behind the brass hatch belongs to the room owner's story.
+
+Goods are `brass_key`, `red_thread`, `mirror_shard`, `copper_wire`, `wax`, `silver_spoon`. Equipment is `felt_wraps`, `false_bottom`, `spool`. The lining records pickup claims by their full per-run pickup id. A claim has one carrier. A release reopens it. Only `outcome.extracted` can settle an adventure's trade goods. On capture only the single eligible `protectedId` may survive. Retreat or dawn banks nothing. Do not auto-sell. Food remains a separate count.
+
+Only accept a route's memory from a successful carrier's `outcome.clues`. A tentative `clue`, item, protected find, failed carrier, incoming duplicate or stale room token never grants one. Union new memories once, advancing the home revision when a new memory is seated. The owner keeps the home after visitors leave. The other thief's capture does not undo a recovery. In the burrow, both players can see the same accumulation and operate the projector. Missing pieces are available on future runs. Solo follows the same rules.
+
+For reconnection, retain the actor, the run token, frozen progression and authoritative world. Resume changes after that baseline. Only world deltas for a matching run may be forwarded to `receive` (`noise`, `shortcut`, `loot`, `release`, `seam`). A returned outcome is never a world input. The house retains its Blood night, sleeper, walker, sack and food rules.
