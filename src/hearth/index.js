@@ -6,9 +6,13 @@ import { houseFinds, houseReceipt, stepThief, traveller } from "./house-run.js";
 import { displays } from "./home/display.js";
 import { hints } from "./hints.js";
 import { table } from "./table/menu.js";
+import { speakingLine } from "./table/speaker.js";
 import { passage } from "./passage.js";
+import { createLine, invite } from "./line.js";
+import { playback } from "./playback.js";
+import { guest } from "./guest.js";
 import { IDLE } from "./input.js";
-import { MEMORY_SECONDS } from "./wire.js";
+import { MEMORY_SECONDS, readDecor, readStory } from "./wire.js";
 
 const unique = () => Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) => n.toString(36)).join("_");
 const seed = () => crypto.getRandomValues(new Uint32Array(1))[0];
@@ -16,26 +20,37 @@ const seed = () => crypto.getRandomValues(new Uint32Array(1))[0];
 export function createHearth(state, ask, clear) {
   const { game, input, night, picture, figure, body } = state;
   const book = openJournal(night.record), display = displays(state), updateHints = hints(state), away = passage(state);
-  let first = true, pose = spawn(), active, message = "", left = 0, parcel;
-  let room = publicHome(book.profile);
+  const partner = guest(state, note), invitation = invite(location);
+  let first = true, initial = true, pose = spawn(), active, message = "", left = 0, parcel;
+  let room = publicHome(book.profile), pictures, pending, previousClock = 0;
 
+  const line = createLine({
+    hear,
+    profile: (owner) => ({
+      routes: away.routes(), home: owner ? publicHome(book.profile) : undefined, equippedIds: book.profile.equippedIds,
+    }),
+  });
   const model = {
     mode: "title", menu: false, projection: 0, focus: null, routes: ["house"],
-    online: false, votes: {}, finds: [], cargo: [],
+    line, online: false, votes: {}, countdown: 0, finds: [], cargo: [],
     get profile() { return book.profile; },
-    get equipped() { return book.profile.equippedIds; },
+    get equipped() { return active?.ticket.progression.equippedIds ?? book.profile.equippedIds; },
     get note() { return left > 0 ? message : ""; },
     get home() { return room; },
   };
-  const desk = table({ state, model, clear, apply, withdraw });
+  const speak = speakingLine(model, prepare, invitation);
+  const desk = table({ state, model, clear, apply, withdraw, speak });
 
   function note(text, time = 2.8) { message = text; left = time; }
+
   function apply(action) {
     const result = book.apply(action);
     if (!result.ok) note(result.why);
-    else room = publicHome(book.profile);
+    if (!model.online) room = publicHome(book.profile);
+    else if (result.ok && ["buy", "equip", "sell", "settle"].includes(action.type)) line.refresh();
     return result;
   }
+
   function orient(yaw = 0, pitch = -0.02) {
     clear();
     Object.assign(input, IDLE, { yaw, pitch, handX: 0, handY: 0 });
@@ -47,42 +62,67 @@ export function createHearth(state, ask, clear) {
 
   function home() {
     desk.close(false);
-    const starting = model.mode === "title";
-    if (!starting) game.begin(game.seed, game.change);
-    pose = spawn();
-    active = null;
-    Object.assign(model, { mode: "home", focus: "house", finds: [], cargo: [], projection: 0, routes: away.routes() });
+    away.leave(true);
+    partner.hide();
+    if (model.mode !== "title") game.begin(game.seed, game.change);
+    pose = spawn(line.id || "a");
+    pending = active = null;
+    Object.assign(model, { mode: "home", focus: "house", finds: [], cargo: [], projection: 0, countdown: 0,
+      routes: line.room?.routes ?? away.routes(), votes: {} });
     game.events.length = 0;
     game.body.hasSack = true;
     renderBody(game, pose);
     orient(pose.yaw, pose.pitch);
+    pictures = model.online && line.id ? playback(model, input, game, line.id) : null;
     if (book.note) note(book.note, 6);
+    if (initial) {
+      initial = false;
+      if (!line.resume() && invitation) desk.open("line");
+    }
   }
 
-  // The original pause menu can start a new night. Let its rise finish in the
-  // sleeping nook, leaving no pending heist, goods or held key in the new one.
+  // NEW NIGHT on the original pause slats leaves an unfinished expedition.
+  // Don't carry its active claims into the next click on the title.
   function reset() {
     desk.close(false);
     away.leave(true);
+    partner.hide();
     clear();
     first = true;
     left = 0;
-    active = null;
+    active = pictures = pending = null;
     Object.assign(model, { mode: "title", focus: null, finds: [], cargo: [], projection: 0 });
+    if (line.status !== "apart") line.leave();
   }
 
-  function settle(receipt) {
-    parcel = receipt;
-    const result = apply({ type: "settle", owner: true, receipt });
-    if (!result.ok) return;
+  function settle(receipt, shared = false) {
+    const done = book.profile.settled.includes(receipt.token);
+    if (!done) {
+      parcel = { receipt, shared };
+      const result = apply({ type: "settle", owner: !shared, receipt });
+      if (!result.ok) return result.why;
+    }
     parcel = null;
+    if (shared) line.acknowledge(receipt.token);
+    if (done) return;
     const n = receipt.goods.length;
     note(receipt.result === "home" ? (n ? "Home · " + n + (n === 1 ? " find" : " finds") + " in the lining" : "Home again") :
       receipt.result === "caught" ? (n ? "Caught · one small find saved" : "Caught · the lining is empty") :
       receipt.result === "dawn" ? "Daylight · the sack is lost" : "Back empty-handed", 4);
   }
 
+  // Only one parcel may be open. Never start with the last trip's goods
+  // still in the lining, even when joining someone already outside.
+  function prepare() {
+    if (parcel) {
+      const problem = settle(parcel.receipt, parcel.shared);
+      if (problem) return problem;
+    }
+    if (book.profile.stock.lining.some(Boolean)) return apply({ type: "stow" }).why;
+  }
+
   function withdraw() {
+    if (model.online) return line.retreat();
     if (!active) return;
     if (model.mode !== "house") return away.leave();
     const receipt = houseReceipt(active, "retreat");
@@ -90,35 +130,41 @@ export function createHearth(state, ask, clear) {
     settle(receipt);
   }
 
-  function start(ticket) {
+  function start(ticket, world) {
     first = false;
+    desk.close(false);
+    partner.hide();
+    left = 0;
+    model.countdown = model.projection = 0;
     if (ticket.id !== "house") {
-      left = 0;
       const trip = away.enter(ticket, (receipt) => {
         home();
         if (receipt) settle(receipt);
         else note("No return slip. The drawer is unchanged.");
-      });
-      if (!trip) return note("That passage is tied shut.");
+      }, model.online ? drive : undefined, world);
+      if (!trip) {
+        note("That passage is tied shut.");
+        if (model.online) line.retreat();
+        return;
+      }
       active = trip;
       Object.assign(model, { mode: ticket.id, focus: null, finds: [], cargo: active.picks });
       updateHints(model);
-      return;
+    } else {
+      game.begin(ticket.seed, ticket.change);
+      orient();
+      active = traveller(ticket, game);
+      Object.assign(model, { mode: ticket.id, focus: null, finds: houseFinds(ticket.seed), cargo: active.picks });
+      note("Bring food through the wall. Hold E at your wick to come home.", 4);
     }
-    game.begin(ticket.seed, ticket.change);
-    orient();
-    model.mode = ticket.id;
-    model.focus = null;
-    active = traveller(ticket, game);
-    model.finds = houseFinds(ticket.seed);
-    model.cargo = active.picks;
-    note("Bring food through the wall. Hold E at your wick to come home.", 4);
+    if (model.online) pictures = playback(model, input, active.game ?? active.run.game, line.id, ticket.id, ticket);
   }
 
   function choose(at) {
-    if (parcel) { settle(parcel); if (parcel) return; }
-    if (!model.routes.includes(at)) { note("That passage is tied shut."); return; }
-    if (book.profile.stock.lining.some(Boolean) && !apply({ type: "stow" }).ok) return;
+    if (!model.routes.includes(at)) return note("That passage is tied shut.");
+    if (model.online && line.self?.vote === at) return line.cancel();
+    if (prepare()) return;
+    if (model.online) return line.touch(at, input);
     start({
       token: unique(), actorId: "a", id: at,
       seed: first || ask.has("seed") ? game.seed >>> 0 : seed(),
@@ -128,20 +174,100 @@ export function createHearth(state, ask, clear) {
   }
 
   function use(at) {
-    if (["house", "cellar", "attic"].includes(at)) return choose(at);
     if (["drawer", "hatch", "line", "chart", "bed"].includes(at)) return desk.open(at);
-    if (at === "lens") {
-      if (model.projection > 0) return;
+    if (line.status !== "apart" && line.status !== "online") return note("H · Check the speaking line.");
+    if (["house", "cellar", "attic"].includes(at)) return choose(at);
+    if (at === "lens" && model.projection <= 0) {
+      if (model.online) return line.touch("lens", input);
       if (room.seated.length < room.clues.length) apply({ type: "seat" });
       if (room.seated.length === 2) model.projection = MEMORY_SECONDS;
     }
   }
 
+  function receiveRoom(snapshot) {
+    const story = readStory(snapshot.home);
+    room = { ...story, ...readDecor(snapshot.home) };
+    // The keeper writes recovered pieces. A visitor sees exactly this room
+    // until leaving, without ever importing it into their personal save.
+    if (line.id === "a" && story.storyRevision > book.profile.home.storyRevision) apply({ type: "home", home: story });
+    model.routes = snapshot.routes;
+    model.votes = Object.fromEntries(snapshot.members.map((s) => [s.id, s.vote]));
+    if (line.other?.online) partner.prepare();
+    if (!line.self?.away && !pictures) pictures = playback(model, input, game, line.id);
+    if (desk.station === "line") desk.draw();
+  }
+
+  function hear(m) {
+    switch (m.type) {
+      case "line":
+        if (m.status === "online") {
+          model.online = true;
+          pictures = null;
+          left = 0;
+        } else if (m.status === "apart") {
+          const shared = model.online;
+          model.online = false;
+          room = publicHome(book.profile);
+          if (shared && model.mode !== "title") home();
+        }
+        if (m.text) note(m.text, 4);
+        if (desk.station === "line") desk.draw(m.text);
+        break;
+      case "room": receiveRoom(m); break;
+      case "start":
+        if (active?.ticket.token === m.ticket.token) {
+          // A replacement socket has a new delta baseline, not a new trip.
+          pictures = playback(model, input, active.game ?? active.run.game, line.id, model.mode, m.ticket);
+        } else if (m.ticket.id !== "house" && state.title.stopped) pending = m;
+        else start(m.ticket, m.world);
+        break;
+      case "frame":
+        // Crossings send complete views. A paused title can wait for the
+        // latest one. Blood deltas must instead be consumed in order.
+        if (pending) pending.frame = m;
+        else pictures?.push(m);
+        break;
+      case "slip":
+        if (active || pending) home();
+        settle(m.receipt, true);
+        break;
+      case "note": note(m.text); break;
+    }
+  }
+
+  // Adventures invokes this instead of its local clock. While the slats or
+  // inventory are open, the active relay continues to run both thieves.
+  function drive({ run, dt, input: controls, paused }) {
+    left -= dt;
+    if (model.menu) Object.assign(controls, IDLE, { yaw: input.yaw, pitch: input.pitch });
+    if (pictures?.position) line.input(controls);
+    pictures?.paint(dt);
+    partner.draw(model.mode, pictures?.guest, dt, run.game.night.clock);
+    updateHints(model);
+  }
+
   function tick(dt, w) {
     if (state.title.mode !== "play") return;
     if (model.mode === "title") home();
+    if (pending) {
+      const { ticket, world, frame } = pending;
+      pending = null;
+      start(ticket, world);
+      if (frame) pictures?.push(frame);
+      return false;
+    }
     left -= dt;
     if (model.menu) Object.assign(w, IDLE, { yaw: input.yaw, pitch: input.pitch });
+    if (model.online) {
+      if (pictures?.position) line.input(w);
+      pictures?.paint(dt);
+      if (model.mode === "home") {
+        const { x, z } = game.player;
+        model.focus = focus({ x, z, low: game.body.low }, input.yaw, input.pitch);
+        if (w.take) use(model.focus);
+      }
+      return false;
+    }
     if (model.mode === "home") {
       game.events.length = 0;
       walkDen(pose, dt, w);
@@ -152,22 +278,29 @@ export function createHearth(state, ask, clear) {
       return false;
     }
     if (model.mode === "house") {
-      const pending = stepThief(active, model.finds, dt, w);
+      const waiting = stepThief(active, model.finds, dt, w);
       if (active.message) { note(active.message); active.message = ""; }
       if (game.mode === "over" && game.since > 1.45) {
         const receipt = houseReceipt(active, game.night.how === "slept" ? "home" : game.night.how === "caught" ? "caught" : "dawn");
         home();
         settle(receipt);
       }
-      return pending;
+      return waiting;
     }
   }
 
   return {
     model, book, tick, reset,
     get record() { return model.mode === "house" && !model.online; },
-    before(clock) { display.before(clock, model); updateHints(model); },
+    before(clock) {
+      if (model.online) partner.draw(model.mode, pictures?.guest, Math.min(.1, clock - previousClock), clock);
+      previousClock = clock;
+      display.before(clock, model);
+      updateHints(model);
+    },
     after() { display.after(); },
     get object() { return display.object; },
+    get visitor() { return partner.object; },
+    get views() { return pictures; },
   };
 }

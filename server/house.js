@@ -77,7 +77,9 @@ export function houseNight(run) {
   function frame(seat) {
     const bodies = [];
     for (const { id, game } of actors.values()) bodies.push({ id, patch: patch(seat.baselines, id, game) });
-    return { bodies, claims: finds.map((item) => item.owner) };
+    // The order in the lining matters for the false bottom.
+    const cargo = seat.actor.picks.map((item) => finds.indexOf(item));
+    return { bodies, claims: finds.map((item) => item.owner), cargo };
   }
 
   return { actors, enter, update, leave, frame, dispose() { actors.clear(); } };

@@ -73,8 +73,12 @@ export function showCrossing(g, v) {
   } else {
     t.dents = v.hollow[0].map((record) => dent.read({}, record));
     t.strike = v.hollow[1];
-    t.ways.change(g.changed, g.open("iris"), g.open("wick"));
-    t.head.e = t.ways.list[v.hollow[2]];
+    // The owner has a full shadow graph. A visitor's rig shares only
+    // the resulting point in space, never a writable graph or simulation.
+    if (t.ways) {
+      t.ways.change(g.changed, g.open("iris"), g.open("wick"));
+      t.head.e = t.ways.list[v.hollow[2]];
+    }
     t.head.s = v.hollow[3];
   }
   return g;

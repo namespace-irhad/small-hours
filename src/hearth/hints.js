@@ -2,14 +2,32 @@ import { FINDS, ROUTES } from "./catalog.js";
 import { atHome, atWick, nearFind } from "./house-run.js";
 
 const stations = { hatch: "Brass hatch", line: "Speaking line", drawer: "Open the drawer", bed: "Pack for the night", chart: "Read the notches" };
+
+export function company(model) {
+  const { status, other } = model.line;
+  if (status === "apart") return "H   Company";
+  if (status === "connecting") return "H   Calling…";
+  if (status !== "online") return "H   Line interrupted";
+  if (!other) return "H   Waiting for company";
+  if (!other.online) return "H   Companion disconnected";
+  if (other.vote) return "Other pin · " + ROUTES[other.vote].title;
+  if (model.mode === "home") return other.away ? "H   Companion still out" : "H   Two at home";
+  return other.away ? "H   Out together" : "H   Companion back home";
+}
+
 export function prompt(model, state) {
   if (model.mode === "home") {
     const at = model.focus, route = ROUTES[at];
     if (route) {
       if (!model.routes.includes(at)) return ["", route.title, "The rope is tied on the other side."];
+      if (model.line.other?.away) return ["", "A companion is still out."];
+      if (model.online && model.line.self?.vote === at) {
+        const when = model.countdown > 0 ? "Leaving together · " + Math.ceil(model.countdown) : "Waiting for a matching pin";
+        return ["E", "Lift your pin", when + " · " + route.title];
+      }
       const detail = model.equipped.includes("false_bottom") ?
         "Caught · one small find stays safe" : "Caught · lose tonight’s finds";
-      return ["E", "Leave for " + route.title, detail + "   ·   Stored goods and gear stay home"];
+      return ["E", (model.online ? "Pin " : "Leave for ") + route.title, detail + "   ·   Stored goods and gear stay home"];
     }
     if (at === "lens") {
       const { clues, seated } = model.home;
@@ -70,7 +88,9 @@ export function hints(state) {
     const [k, text, detail] = prompt(model, state);
     put(key, k); put(title, text); put(sub, detail);
     put(message, model.note);
-    put(fine, model.mode === "home" ? "I   Drawer" + (model.line ? "     ·     H   Company" : "") : model.cargo.length ? "I   Lining   ·   " + model.cargo.length : "");
+    const line = company(model);
+    put(fine, atHome ? "I   Drawer     ·     " + line :
+      [model.online && line, model.cargo.length && "I   Lining   ·   " + model.cargo.length].filter(Boolean).join("     ·     "));
     point.hidden = !text;
     say.style.visibility = text || model.mode === "home" ? "hidden" : "";
   };

@@ -3,6 +3,25 @@ import assert from "node:assert/strict";
 import { THIEF } from "../../src/layout.js";
 import { FLOOR, FURNITURE, STATIONS, focus, renderBody, spawn, walkDen } from "../../src/hearth/den.js";
 import { IDLE, controls, wish } from "../../src/hearth/input.js";
+import { company } from "../../src/hearth/hints.js";
+
+test("the speaking line distinguishes split parties, lost connections and matching pins", () => {
+  const line = { status: "online" }, model = { mode: "home", line };
+  assert.match(company(model), /Waiting/);
+  line.other = { online: true, away: true };
+  assert.match(company(model), /still out/);
+  model.mode = "house";
+  assert.match(company(model), /together/);
+  line.other.away = false;
+  assert.match(company(model), /back home/);
+  model.mode = "home";
+  line.other.vote = "cellar";
+  assert.match(company(model), /The Standing Sea/);
+  line.other.online = false;
+  assert.match(company(model), /disconnected/);
+  line.status = "stalled";
+  assert.match(company(model), /interrupted/);
+});
 
 test("both starts face the House. Every station can be approached, sighted and left", () => {
   for (const key of ["a", "b"]) assert.equal(focus(spawn(key)), "house");
