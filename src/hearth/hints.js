@@ -1,6 +1,6 @@
 import { FINDS, GEAR, ROUTES } from "./catalog.js";
 import { atHome, atWick, clatter, nearFind } from "./house-run.js";
-import { brace } from "./glass.js";
+import { brace, canKnock, finger, myPush, pushBeat } from "./glass.js";
 import { notes, TINES, TUNE, PULSE } from "./ferry.js";
 
 const stations = { hatch: "Brass hatch", line: "Speaking line", drawer: "Open the drawer",
@@ -18,6 +18,8 @@ export function company(model) {
     if (model.pull) return "A tap at the desk · " + ROUTES[model.pull.id].title;
     return other.away ? "H   Companion still out" : "H   Two at home";
   }
+  if (model.other?.mode === "caught") return model.other.night.grabs > 1 ?
+    "H   Companion lost" : "H   Companion caught · To the table";
   if (model.other?.mode === "jar") return "H   Companion under glass";
   return other.away ? "H   Out together" : "H   Companion back home";
 }
@@ -70,10 +72,12 @@ export function prompt(model, state) {
   }
   if (model.mode === "house") {
     const { game: g, input } = state, p = g.player;
-    if (g.mode === "jar" && model.other?.mode === "jar") return ["W · S", "Under the same glass",
-      "Trade pushes as the rim knocks on the table."];
-    if (g.mode === "jar" && model.help) return [model.help > 0 ? "S" : "W", "Push with the swing",
-      "Let go on the way back. Your companion has that side."];
+    const side = model.line.other?.online && myPush(g, model.other, model.line.id, model.help);
+    if (side) {
+      if (finger(g)) return ["", "His finger is on the glass"];
+      return [side > 0 ? "W" : "S", model.other.mode === "jar" ? "Under the same glass" : "Push with the swing",
+        "Push when the key lights up. Let your companion take the return.", pushBeat(g, side)];
+    }
     if (g.mode === "play" && p.purse.looking && !p.act && model.patch) {
       const { itemId, quantity } = model.patch;
       const { title, grams, price } = FINDS[itemId];
@@ -81,7 +85,9 @@ export function prompt(model, state) {
         quantity * grams + " g   ·   " + quantity * price + (quantity * price === 1 ? " coin" : " coins")];
     }
     if (g.mode !== "play" || p.purse.looking || p.act) return [];
-    if (brace(g, model.other, input)) return ["hold E", "Push on the glass", "Let your companion take the other swing."];
+    if (brace(g, model.other, input)) return model.help ?
+      ["hold E", "Braced against the rim", finger(g) ? "Wait for his finger to lift." : "Hold steady. Your companion can push back.", true] :
+      ["hold E", "Push on the glass", "Let your companion take the other swing."];
     const near = nearFind(g, model.finds, input.yaw);
     if (near) {
       const item = FINDS[near.itemId];
@@ -109,6 +115,7 @@ export function hints(state) {
     #stitch .ask b{font-weight:400;letter-spacing:.035em}
     #stitch kbd{font:inherit;font-size:.75em;letter-spacing:.05em;color:#ffdf96;
       border:1px solid #dbb26c94;border-radius:4px;display:inline-block;margin-right:.62em;padding:.08em .38em;background:#210e0673}
+    #stitch kbd.press{color:#221004;background:#ffda81;box-shadow:0 0 .9em #fda338a6;text-shadow:none;transform:scale(1.14)}
     #stitch small{display:block;color:#cebaa1;margin-top:.41em;font-size:max(.68em,11px);letter-spacing:.016em}
     #stitch .say{position:absolute;top:8%;left:15%;right:15%;text-align:center;color:#f9d695;font-size:.91em}
     #stitch .fine{position:absolute;left:2.1%;bottom:2.7%;font-size:max(11px,.64em);color:#d1b48a}
@@ -143,14 +150,16 @@ export function hints(state) {
       put(fine, [signal, spool].filter(Boolean).join("     ·     "));
       return;
     }
-    const [k, text, detail] = prompt(model, state);
+    const [k, text, detail, beat] = prompt(model, state);
+    key.classList.toggle("press", !!beat);
     put(key, k); put(title, text); put(sub, detail);
     put(message, model.note);
     const line = company(model);
     const near = model.line.other?.online && model.line.self?.away === model.line.other.away;
     const drawer = model.waiting ? "I   Retry return" : model.profile.parcel?.length ? "I   Open parcel" : "I   Drawer";
-    const tap = near ? (atHome ? "Q   Tap" : "Q   Tap (audible)") :
-      !atHome && model.line.other?.online && "Q   Call home (audible)";
+    const tap = near && canKnock(state.game, model.other) && !atHome ? "Q   Knock on glass (audible)" :
+      !atHome && state.game.mode !== "play" ? "" : near ? (atHome ? "Q   Tap" : "Q   Tap (audible)") :
+        !atHome && model.line.other?.online && "Q   Call home (audible)";
     const hem = model.mode === "house" && state.game.player.purse.looking && model.cargo.length && !model.patch;
     const map = model.mode === "house" && !state.input.look && (model.planMarks?.a || model.planMarks?.b);
     put(fine, [atHome && drawer, (atHome || model.online) && line, tap, spool, map && "M   Plan", hem && "Move up to the blue stitches",

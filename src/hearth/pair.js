@@ -9,6 +9,7 @@ import { helpPush, lowerTogether, togetherUnder } from "./glass.js";
 const time = fields("fire crack cover rest clock crackIn hissed night.clock night.day night.fuel");
 const pantry = fields("stash stashed night.orders night.safe night.haul night.lost night.trips night.eaten night.wrapped night.last night.bite");
 const fire = fields("monster tale.seed");
+const listener = fields("monster");
 const lamp = fields("walker night.visit night.inward");
 const items = fields("items");
 const individual = FOOD.map((_, i) => fields("items." + i));
@@ -39,18 +40,20 @@ export function reserved(g) {
   return held;
 }
 
+function withdraw(m) {
+  m.grabbed = false;
+  m.arm.phase = "return";
+  m.arm.t = 0;
+  const { x, y, z } = m.hands[m.arm.side ? "right" : "left"];
+  Object.assign(m.arm.from, { x, y, z });
+}
+
 // A thief who has left the room cannot keep the other under a giant's
 // hand. Release the spent grab and any objects still held in that body.
 // Deposits, spent matches and broken goods stay part of this night's world.
-export function releaseBody(g, departed) {
+export function releaseBody(g, departed, locks = reserved(departed)) {
   const w = g.walker, m = g.monster;
-  if (g.mode !== "caught" && m.grabbed) {
-    m.grabbed = false;
-    m.arm.phase = "return";
-    m.arm.t = 0;
-    const { x, y, z } = m.hands[m.arm.side ? "right" : "left"];
-    Object.assign(m.arm.from, { x, y, z });
-  }
+  if (g.mode !== "caught" && m.grabbed) withdraw(m);
   if (g.mode !== "caught" && w.grabbed) {
     w.grabbed = w.locked = w.felt = false;
     w.grip = w.since = w.held = 0;
@@ -58,7 +61,7 @@ export function releaseBody(g, departed) {
     w.mood = "missed";
   }
   const mine = reserved(g);
-  for (const i of reserved(departed)) {
+  for (const i of locks) {
     const item = g.items[i];
     if (!item || item.home || mine.has(i) || item.name === "match" && departed.keep.lit) continue;
     const [x, y, z] = item.at;
@@ -119,26 +122,57 @@ function reconcileFood(a, b, locks) {
     if (locks.has(FOOD.findIndex((f) => f.name === name))) apply(b, a);
     else apply(a, b);
   }
+  if (a.night.how === "caught" || b.night.how === "caught") return;
   if (b.night.trips > a.night.trips) pantry(b, a);
   else pantry(a, b);
+}
+
+// One fist can close at a time. Only the captive goes through be_held.
+// Keep the other player's whole tick, including a reach, a deposit and the
+// other giant's senses. A competing hand must miss or withdraw until the
+// captive has been lowered. Never commit the occupied hand from this copy.
+function occupied({ monster: m, walker: w }) {
+  if (m.grabbed || m.phase === "strike" || m.phase === "grope" || m.phase === "pat") withdraw(m);
+  w.grabbed = false;
+  if (w.act === "reach") w.felt = true;
+}
+
+function freeStep(a, second, finds, dt, right, taken) {
+  const b = second.game;
+  hideOwned(b, taken);
+  occupied(b);
+  stepThief(second, finds, dt, right, false);
+  for (const i of taken) individual[i](a, b);
+  for (const transfer of [items, trace, shared, ...Object.values(goods)]) transfer(b, a);
+  if (!a.night.how) pantry(b, a);
+  // The captive's tick below tends the fire and advances the shared seed.
+  if (!a.monster.grabbed) listener(b, a);
+  if (!a.walker.grabbed) lamp(b, a);
+}
+
+function inHand(first, second, finds, dt, left, right) {
+  const a = first.game, b = second.game;
+  const taken = reserved(a);
+  freeStep(a, second, finds, dt, right, taken);
+  // A first grab returns loose goods to the kitchen. Guard even a reach
+  // which began on this tick. A final grab resets that thief's bag and
+  // jumps to morning, so retain the survivor's time and release the old bag.
+  const locks = reserved(b);
+  hideOwned(a, locks);
+  stepThief(first, finds, dt, left, false);
+  for (const i of locks) individual[i](b, a);
+  if (a.night.how) time(b, a);
+  else time(a, b);
+  for (const transfer of [fire, lamp, items, trace, shared]) transfer(a, b);
+  if (a.mode === "over") releaseBody(b, a, taken);
+  lowerTogether(a, b);
 }
 
 export function stepPair(first, second, finds, dt, left, right) {
   const a = first.game, b = second.game;
   first.help = second.help = 0;
   if (b.mode === "caught" && a.mode !== "caught") return stepPair(second, first, finds, dt, right, left);
-  if (a.mode === "caught") {
-    // While a giant is holding someone the fist only has one target. Its
-    // companion waits through the same face shot, without a second grab.
-    const locks = reserved(b);
-    hideOwned(a, locks);
-    stepThief(first, finds, dt, left, false);
-    for (const i of locks) individual[i](b, a);
-    for (const transfer of [time, fire, lamp, items, trace, shared]) transfer(a, b);
-    lowerTogether(a, b);
-    b.events.length = 0;
-    return;
-  }
+  if (a.mode === "caught") return inHand(first, second, finds, dt, left, right);
   const under = a.mode === "jar" && b.mode === "jar";
   if (under) [left, right] = togetherUnder(first, second, left, right);
   else if (a.mode === "jar") left = helpPush(second, first, right, left);
@@ -148,12 +182,8 @@ export function stepPair(first, second, finds, dt, left, right) {
   hideOwned(a, theirs);
   stepThief(first, finds, dt, left, together);
   for (const i of theirs) individual[i](b, a);
-  if (a.mode === "caught") {
-    // Only one body fits in the fist, even if both were in the same spot.
-    for (const transfer of [time, fire, lamp, items, trace, shared]) transfer(a, b);
-    b.events.length = 0;
-    return;
-  }
+  // Honour the second thief's button edge even on the tick of contact.
+  if (a.mode === "caught") occupied(b);
   for (const i of reserved(a)) ours.add(i);
 
   // Serialize deposits. If both come home together, the second sees the first
@@ -163,7 +193,7 @@ export function stepPair(first, second, finds, dt, left, right) {
     for (const i of ours) if (a.items[i].home) individual[i](a, b), ours.delete(i);
   }
   hideOwned(b, ours);
-  stepThief(second, finds, dt, right, together);
+  stepThief(second, finds, dt, right, together && a.mode !== "caught");
   reconcileFood(a, b, theirs);
   giants(a, b);
   if (under) {

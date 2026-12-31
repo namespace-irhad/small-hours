@@ -95,3 +95,7 @@ For a repeatable check run `node scripts/hearth-steps.mjs`. The script feeds the
 | House, 200 ms with ±25 ms each way | 217 ms | 17 ms | 54.7 mm | 17.0 mm |
 
 The test also checks settling against the final relay position. A variable delay can make the server walk a little farther or shorter than the same local keys. At the end of each of the measured routes, both display paths agreed with the relay to within 0.01 mm.
+
+### The occupied hand
+
+Only the thief in the grip goes through the close view. The other can move and collect food or finds. A competing reach must miss or withdraw until the hand has finished. The other giant still listens. A second capture sends only its victim to morning. The server preserves the survivor's clock, supper and reservations. A Q knock is accepted from a settled jar only with the other thief out in play. It obeys the usual cooldown and noise rules. The key highlight is a local reading of the authoritative pendulum. It neither applies a push nor changes the force.

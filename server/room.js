@@ -4,6 +4,7 @@ import { controls, wish } from "../src/hearth/input.js";
 import { sameMark, where } from "../src/hearth/chalk.js";
 import { focus, shoeDust, spawn, STATIONS, walkDen } from "../src/hearth/den.js";
 import { advance, wind } from "../src/hearth/ferry.js";
+import { canKnock } from "../src/hearth/glass.js";
 import { departure, recover, seat as place } from "../src/hearth/ledger.js";
 import { handleFind, WICK } from "../src/hearth/house-run.js";
 import { CUT, MEMORY_SECONDS, STEP, VERSION, kit, readDecor, readStory, routes } from "../src/hearth/wire.js";
@@ -338,9 +339,11 @@ export class Room {
     const calling = s.actor && !peer.actor;
     if (calling && this.pull(peer)) return;
     const g = s.actor?.game, p = g?.player ?? s.pose;
-    if (g && (g.mode !== "play" || !p.grounded || p.act || p.climbing || p.purse.looking || g.pinned > 0)) return;
+    const glass = this.run?.id === "house" && canKnock(g, peer.actor?.game);
+    if (g && !glass && (g.mode !== "play" || !p.grounded || p.act || p.climbing || p.purse.looking || g.pinned > 0)) return;
     s.nextTap = this.time + RING;
     const at = { x: p.x, y: p.y, z: p.z };
+    if (glass) at.glass = true;
     if (g) this.night.hear(s.actor, at, .24);
     if (calling) {
       // Only the person outside can initiate a call. The knock is as loud

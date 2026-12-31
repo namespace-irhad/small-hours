@@ -166,6 +166,13 @@ function instruments({ ctx, ears, play }) {
   function ring(e, eye) {
     const out = signal(e.x, e.z, eye);
     const hz = e.from === "a" ? 988 : 1318;
+    if (e.glass) {
+      // Knuckle on a thin wall. A short low knock under a ringing overtone.
+      play("clink", out, { level: .12, rate: 1.58 });
+      brass(1632, .028, .005, .78, out);
+      brass(1640, .018, .009, .87, out);
+      return;
+    }
     if (e.thread === "out") {
       brass(hz * 1.49, .034, .005, .54, out);
       brass(hz, .035, .156, .61, out);

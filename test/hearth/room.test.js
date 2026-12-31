@@ -182,6 +182,34 @@ test("the thimble has a real position and cooldown, and wakes the same listener 
   assert.deepEqual(heard(a), []);
 });
 
+test("only a settled captive can knock at the table, never wherever a client claims", () => {
+  const { room, add, advance } = session();
+  const a = add("host"), b = add("join");
+  a.touch();
+  b.touch("house", .357);
+  advance(168);
+  const look = c => c.frame.events.filter(e => e.type === "thimble");
+  const knock = () => {
+    a.receive({ type: "tap", x: 101, y: -1, z: 38, loud: 0, token: room.run.token });
+    advance(6);
+  };
+  a.seat().actor.game.walker.grabbed = true;
+  advance(330);
+  assert.equal(a.seat().actor.game.mode, "jar");
+  knock();
+  assert.deepEqual(look(b), []);
+  advance(222);
+  knock();
+  const [signal] = look(b);
+  assert.deepEqual(signal, { type: "thimble", from: "a", glass: true, x: -.88, y: .82, z: -.2 });
+  assert.deepEqual(look(a), [signal]);
+  const asleep = b.seat().actor.game.monster;
+  assert.ok(asleep.hasHeard);
+  assert.equal(asleep.arousal, a.seat().actor.game.monster.arousal);
+  knock();
+  assert.deepEqual(look(b), []);
+});
+
 test("a shared plan sends one chosen place per seat, never a trace, and freezes on departure", () => {
   const { room, add, advance } = session();
   const a = add("host"), b = add("join");

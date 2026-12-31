@@ -19,8 +19,35 @@ export function helpPush(free, captive, input, held) {
   const side = brace(free.game, captive.game, input);
   if (!side) return held;
   free.using = true;
-  captive.help = side;
-  return held.x || held.z ? held : { ...held, x: side, run: !!input.run };
+  free.help = captive.help = side;
+  return held.x || held.z || finger(captive.game) ? held : { ...held, x: side, run: !!input.run };
+}
+
+export const canKnock = (game, other) =>
+  game?.mode === "jar" && game.since >= 1.6 && other?.mode === "play";
+
+// From be_under in night.blood. W leans towards +X, S towards -X.
+// With two inside, the keeper starts. From outside, the helper has the
+// first push and the captive takes the other half. Never inject that key.
+export function myPush(g, other, seat, help) {
+  if (g.mode !== "jar" || g.since < 1.6) return 0;
+  if (other?.mode === "jar") return seat === "a" ? 1 : -1;
+  return help ? -help : 0;
+}
+
+export const finger = g => g.walker.mood === "table" && g.walker.act === "peer";
+
+// Read the glass as a pendulum, 5 radians/s. Light the key 100 ms before
+// the turn, then dim it short of the half-second at full stretch. This is
+// a hint only. The actual shove, clink and break all come from Blood.
+export function pushBeat(g, side) {
+  if (!side || finger(g)) return false;
+  const { rate, swing, arms } = g.night;
+  // If one helper has held a push to exhaustion, the other can restart
+  // a stalled glass even when no previous beat is left to read.
+  if (Math.hypot(rate, swing * 5) < .007) return side === (Math.abs(arms) > .4 ? -Math.sign(arms) : 1);
+  const phase = Math.atan2(5 * swing * side, rate * side);
+  return phase > -Math.PI / 2 - .5 && phase < .43;
 }
 
 // The table has one jar. If the other thief joins it, the Walker sets

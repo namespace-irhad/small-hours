@@ -72,7 +72,7 @@ export function thimble(state, model, mix) {
     const scene = (home || house) ? state.scene : state.adventures?.root;
     if (!scene) return;
     source = e;
-    span = e.thread === "out" ? 6.4 : e.thread ? 4 : 2.75;
+    span = e.thread === "out" ? 6.4 : e.thread || e.glass ? 4 : 2.75;
     age = 0;
     const keeper = e.from === "a";
     wave ??= rings();
@@ -86,7 +86,7 @@ export function thimble(state, model, mix) {
     compass ??= label();
     compass.querySelector(".arrow").setAttribute("fill", keeper ? "#d34d31" : "#5ea9a9");
     const dy = e.y - base().y;
-    compass.querySelector("span").textContent = e.thread === "out" ? "Towards home" :
+    compass.querySelector("span").textContent = e.glass ? "Glass on the kitchen table" : e.thread === "out" ? "Towards home" :
       e.thread === "in" ? "A knock at the desk" : Math.abs(dy) < .22 ? "A tap" : dy > 0 ? "Above you" : "Below you";
     update(0);
   }

@@ -97,7 +97,7 @@ If only one thief is left outside, that player can still press **Q**. The knock 
 
 After a safe return, look at the carpet. A heavy sack leaves a deeper print in the flour, salt or soot. The marks wear off in a few steps. Only your own drawer, coins and ledger are visible to you.
 
-On the first grab, look for the jar on the kitchen table. A companion standing on the table can face its left or right side and hold **E** to push. The captive presses the opposite key when the glass comes their way and lets go on the return. Under the same jar, alternate **W** and **S** between you. Watch for the giant's finger.
+On the first grab the free thief can already move towards the kitchen table. Once the jar has settled, the captive can knock on it with **Q**. The giants can hear that. A companion standing on the table can face its left or right side and hold **E** to push. The captive presses the opposite key when the glass comes their way and lets go on the return. Under the same jar, alternate **W** and **S** between you. Push as your key lights up. The keeper starts. Watch for the giant's finger.
 
 If a second grab ends one thief’s night, listen for the spill. Look for the sewing pins on the floor where that thief last carried the sack. A companion can still get these pieces home. The first thief keeps only what their false bottom saved.
 

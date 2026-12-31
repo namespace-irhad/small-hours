@@ -74,23 +74,46 @@ async function glass(t) {
     await a.key("q");
     await advance(168);
   }
-  assert.ok(["caught", "jar"].includes((await a.status()).phase), "The giant must actually catch the keeper");
+  assert.equal((await a.status()).phase, "caught", "The giant must actually catch the keeper");
+  const waiting = await b.status();
+  await b.down("w");
+  await advance(22);
+  await b.up("w");
+  await advance(24);
+  const ready = await b.status();
+  assert.equal((await a.status()).phase, "caught");
+  assert.ok(ready.x > waiting.x + .018);
+  assert.equal(ready.clock, (await a.status()).clock);
+  console.log("Stepped to the rim as the keeper was lifted (mm)", Math.round(1000 * (ready.x - waiting.x)));
   for (let i = 0; i < 18 && (await a.status()).phase === "caught"; i++) await advance(36);
   assert.equal((await a.status()).phase, "jar");
   await advance(245);
   assert.equal((await b.status()).phase, "play");
   assert.equal(await b.read(() => thief.hearth.views.guest.mode), "jar");
+  await a.key("q");
+  await advance(12);
+  assert.equal(await b.read(() => document.querySelector("#thimble span")?.textContent), "Glass on the kitchen table");
   console.log("Keeper under glass. Guest view", await b.draw("glass", 3));
   await b.down("e");
   await advance(12);
   assert.equal(await a.read(() => thief.hearth.model.help), 1);
+  assert.equal(await b.read(() => thief.hearth.model.help), 1);
   let pressed = false, high = 0, pushes = 0;
+  const seen = [false, false, false];
   for (let i = 0; i < 280; ++i) {
-    const [phase, rate, swing] = await a.read(() => [thief.game.mode, thief.game.night.rate, thief.game.night.swing]);
+    const [phase, cue, swing] = await a.read(() => {
+      // live() deliberately omits the picture. Read the real prompt at
+      // 20 Hz without asking the GPU to re-render the House on each packet.
+      thief.hearth.before(thief.game.night.clock);
+      thief.hearth.after();
+      return [thief.game.mode, document.querySelector("#stitch kbd.press")?.textContent === "S", thief.game.night.swing];
+    });
     if (phase !== "jar") break;
     high = Math.max(high, Math.abs(swing));
-    if (!pressed && rate < -.005) { await a.down("s"); pressed = true; ++pushes; }
-    if (pressed && rate >= -.005) { await a.up("s"); pressed = false; }
+    seen.push(cue);
+    const push = seen.shift();
+    if (!pressed && push) { await a.down("s"); pressed = true; ++pushes; }
+    if (pressed && !push) { await a.up("s"); pressed = false; }
     await advance(6);
   }
   if (pressed) await a.up("s");

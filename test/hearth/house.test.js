@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { CHANGES, createGame } from "../../src/rules.js";
 import { atHome, atWick, handleFind, houseFinds, houseReceipt, nearFind, packFinds, stepThief, traveller } from "../../src/hearth/house-run.js";
 import { arrive, releaseBody, reserved, stepPair } from "../../src/hearth/pair.js";
-import { brace, witness } from "../../src/hearth/glass.js";
+import { brace, myPush, pushBeat, witness } from "../../src/hearth/glass.js";
 import { FIND, GLASS, GRAB, tracing, validTrace } from "../../src/hearth/tracing.js";
 
 const idle = { x: 0, z: 0, yaw: 0, pitch: 0 };
@@ -231,6 +231,41 @@ test("the lining changes real movement weight without feeding rendered interpola
   for (const actor of [bare, laden]) assert.equal(actor.game.player.load, 0.06);
 });
 
+test("while one is being lifted the other can take a key, run, make noise and reach the table", () => {
+  for (const seat of ["a", "b"]) {
+    const a = thief("a"), b = thief("b"), finds = houseFinds(17);
+    const [held, free] = seat === "a" ? [a, b] : [b, a];
+    const during = (steps, wish) => pair(a, b, finds, steps, free === a ? wish : {}, free === b ? wish : {});
+    position(held, 1.31, 0, 1.11);
+    position(free, .608, 0, 1.273);
+    held.game.walker.grabbed = true;
+    during(seat === "a" ? 0 : 4, {});
+    during(1, { take: true });
+    const { game: h } = held, { game: g } = free;
+    assert.equal(h.mode, "caught");
+    assert.equal(g.mode, "play");
+    assert.deepEqual(free.picks.map(f => [f.itemId, f.owner]), [["brass_key", free.id]]);
+    assert.ok(g.events.some(e => e.type === "clink"));
+    during(82, { run: true, x: 1 });
+    assert.ok(g.player.x > .83);
+    assert.ok(g.monster.arousal || g.monster.state !== "sleep");
+    assert.equal(h.monster.arousal, g.monster.arousal);
+    assert.equal(h.walker.palm.y, g.walker.palm.y);
+    assert.equal(h.walker.grabbed, true);
+    assert.equal(h.night.clock, g.night.clock);
+    position(free, -1.3, .82, .5);
+    during(1, { take: true });
+    assert.deepEqual([...reserved(g)], [0]);
+    during(237, {});
+    assert.equal(h.mode, "jar");
+    assert.equal(g.mode, "play");
+    assert.equal(g.night.grabs, 0);
+    assert.deepEqual(g.player.bag.map(it => it.name), ["crust"]);
+    assert.equal(h.items[0].bagged, true);
+    assert.deepEqual(houseReceipt(free, "home").goods, ["brass_key"]);
+  }
+});
+
 test("a grab belongs to one body. The other thief gets a first chance too", () => {
   const a = thief("a"), b = thief("b");
   for (const actor of [a, b]) {
@@ -262,6 +297,31 @@ test("a grab belongs to one body. The other thief gets a first chance too", () =
   assert.equal(b.game.mode, "play");
   assert.equal([...a.game.events, ...b.game.events].filter(e => e.type === "shatter").length, 1);
   assert.equal(b.game.night.broke, 1);
+});
+
+test("trading the two lit keys at 20 Hz works with a delayed response from either side", () => {
+  for (const together of [false, true]) {
+    const a = thief("a"), b = thief("b");
+    a.game.walker.grabbed = true;
+    pair(a, b, [], 543);
+    if (together) {
+      b.game.walker.grabbed = true;
+      pair(a, b, [], 543);
+    } else position(b, -1.075, .82, -.2);
+    const cue = (thief, other) => {
+      const side = myPush(thief.game, other.game, thief.id, thief.help);
+      return { z: pushBeat(thief.game, side) ? -side : 0 };
+    };
+    const left = Array(3).fill({}), right = Array(4).fill({});
+    for (let i = 0; i < 318 && a.game.mode === "jar"; ++i) {
+      left.push(cue(a, b));
+      if (together) right.push(cue(b, a));
+      pair(a, b, [], 6, left.shift(), together ? right.shift() : { yaw: -Math.PI / 2, pitch: -.28, hold: true });
+    }
+    assert.equal(a.game.mode, "play");
+    assert.equal(b.game.mode, "play");
+    assert.equal(b.game.night.broke, 1);
+  }
 });
 
 test("the other thief gets the same firelight after the Walker blows the candle out", () => {
@@ -323,7 +383,13 @@ test("a final grab cannot take an innocent survivor or hold their supper hostage
   b.game.player.bag = [b.game.items[1]];
   for (let i = 0; i < 370 && a.game.mode !== "over"; i++) pair(a, b, [], 1);
   assert.equal(a.game.night.how, "caught");
+  assert.ok(b.game.night.clock > 2.59);
+  assert.equal(b.game.night.day, 0);
+  assert.equal(b.game.night.safe, 1);
+  assert.equal(b.meals, 1);
   releaseBody(b.game, a.game);
+  assert.equal(b.game.items[0].bagged, false);
+  assert.equal(b.game.items[1].home, true);
   assert.equal(b.game.walker.grabbed, false);
   for (let i = 0; i < 420; i++) stepThief(b, [], 1 / 120, idle);
   assert.equal(b.game.night.safe, 1);
