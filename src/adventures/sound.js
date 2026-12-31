@@ -264,6 +264,13 @@ export function score(ctx, run, volume) {
       case "split":
         knock(e, .29, 1204, .83, { hiss: true, q: .4 });
         knock(e, .091, 561, .64, { end: 82 });
+        // A quiet overtone picked up by the film in the big band. Once
+        // the little ring is gone, the sound behind him has no answer.
+        if (sea && !g.changed && !g.level.drum.open) {
+          const at = g.level.hoops[0];
+          knock(at,.034,1404,1.14,{ rise:.071, after:.017 });
+          knock(at,.019,934,.836,{ rise:.18, after:.017 });
+        }
         break;
       case "press": case "dent": case "slam":
         knock(e, v, 97, .44, { end: 36 });
@@ -284,6 +291,9 @@ export function score(ctx, run, volume) {
         break;
       case "turn":
         if (sea) {
+          const wet = g.level.hoops[0];
+          knock(wet,.136,331,.236,{ rise:.067, end:1446 });
+          knock(wet,.199,3882,1.31,{ hiss:true, rise:.113, after:.243 });
           // A fog signal with the same fifth as the two bells on the door.
           for (const h of [1, 1.499, 2.003, 2.995]) {
             knock(e, .125 / h, 94 * h, 3.4, { rise: .259, end: 91 * h });

@@ -34,47 +34,86 @@ const soles = `void main() {
     gl_FragColor = vec4(colour, strength * how.x);
   }`;
 
+// The ribbon and its return through the wet band share one silhouette.
+// h runs from the foot at zero to one, even beneath a low roof.
+export const fissure = `
+  float fold(float n){ return abs(2. * fract(n) - 1.) - .5; }
+  vec4 profile(float h,float t) {
+    float beat = t * .182 + .34 * h;
+    float kink = fold(3.1 * h + .12 * sin(beat * 3. + h));
+    float ripple = fold(h * 12.4 - .14 * t) + .46 * fold(h * 23. + .33 * t);
+    vec2 axis = vec2(.019 * sin(8. * h - .76 * t) + kink * .042 + ripple * .022,
+      .018 * cos(11. * h + beat * 3.) + .021 * fold(4.7 * h + .07 * t) + .008 * ripple);
+    float shape = smoothstep(.0,.126,h) * (1. - smoothstep(.46,.996,h));
+    float width = (.041 + .019 * sin(6. * h + .2) + .018 * ripple + .013 * kink) * shape;
+    float turn = .9 * sin(beat * 4.) + h * 2.19 + .45 * fold(2.9 * h - .061 * t);
+    return vec4(axis * smoothstep(0., .18, h),width,turn);
+  }`;
+
+export function extent(g, time) {
+  const room = g.space.roof(g.threat.head, THIEF.radius - .002) - .004;
+  return Math.max(.001,Math.min(.551 + .036 * Math.sin(time * 2.13), room));
+}
+
 // Use one continuous circumferential mesh. A jagged vertical cut opens and
 // closes inside its real reach. Reflection and thin, double edges keep the
 // seam visible in silhouette even when the sky behind it is nearly black.
-function fracture(k, parent, g) {
+function fracture(k, parent, g, world) {
+  const b = g.level.bounds, visible = { value: new T.Vector4() };
   const m = k.own(new T.ShaderMaterial({
     uniforms: {
       houses: { value: waterfront(k) }, pits: { value: k.map },
       t: { value: 0 }, spread: { value: 1 }, ceiling: { value: .56 },
+      site: { value:world }, span: { value:new T.Vector2(b.x,b.z) }, visible,
     },
     vertexShader: `uniform float t, spread, ceiling;
       varying vec3 v, upright;
       varying float high;
-      float fold(float n){ return abs(2. * fract(n) - 1.) - .5; }
+      #ifdef BENEATH
+        varying vec2 brine;
+      #endif
+      ${fissure}
       void main(){
         float h = position.y;
         high = h;
-        float beat = t * .182 + .34 * h;
-        float kink = fold(3.1 * h + .12 * sin(beat * 3. + h));
-        float ripple = fold(h * 12.4 - .14 * t) + .46 * fold(h * 23. + .33 * t);
-        vec2 axis = vec2(.019 * sin(8. * h - .76 * t) + kink * .042 + ripple * .022,
-          .018 * cos(11. * h + beat * 3.) + .021 * fold(4.7 * h + .07 * t) + .008 * ripple);
-        float shape = smoothstep(.0,.126,h) * (1. - smoothstep(.46,.996,h));
-        float width = (.041 + .019 * sin(6. * h + .2) + .018 * ripple + .013 * kink) * shape;
-        float turn = .9 * sin(beat * 4.) + h * 2.19 + .45 * fold(2.9 * h - .061 * t);
+        vec4 f = profile(h,t);
+        float turn = f.w;
         mat2 R = mat2(cos(turn), sin(turn), -sin(turn), cos(turn));
         vec2 section = vec2(.513 + .1 * sin(13. * h - t), 1.);
         vec2 q = R * (section * position.xz);
         vec2 tangent = R * (position.xz / section);
         upright = vec3(tangent.x,0.,tangent.y);
-        vec2 side = axis * smoothstep(0., .18, h) + spread * width * q;
+        vec2 side = f.xy + spread * f.z * q;
         vec3 p = vec3(side.x, .0004 + ceiling * h, side.y);
         v = (modelMatrix * vec4(p, 1.)).xyz;
-        gl_Position = projectionMatrix * viewMatrix * vec4(v, 1.);
+        #ifdef BENEATH
+          // Reflect in the salt and project onto its surface. The actual
+          // depth of the water lets the rail or a stair hide the image.
+          float from = (cameraPosition.y-.00014)/max(.001,cameraPosition.y+v.y);
+          brine = mix(cameraPosition.xz,v.xz,from);
+          brine += sin(vec2(171.,118.)*v.y+t*2.)*.004*from;
+          gl_Position = projectionMatrix * viewMatrix * vec4(brine.x,.00014,brine.y,1.);
+        #else
+          gl_Position = projectionMatrix * viewMatrix * vec4(v, 1.);
+        #endif
       }`,
     fragmentShader: `varying vec3 v, upright;
       varying float high;
       uniform sampler2D pits, houses;
       uniform float t;
+      #ifdef BENEATH
+        varying vec2 brine;
+        uniform vec2 span;
+        uniform vec4 visible;
+        uniform sampler2D site;
+      #endif
       ${windowLight}
       void main() {
-        vec3 toEye = normalize(cameraPosition - v);
+        vec3 eye = cameraPosition;
+        #ifdef BENEATH
+          eye.y = -eye.y;
+        #endif
+        vec3 toEye = normalize(eye - v);
         vec3 N = normalize(upright);
         float face = dot(N, toEye);
         float h = high;
@@ -93,21 +132,50 @@ function fracture(k, parent, g) {
         vec3 colour = deep + cold * ((1.71 * skin + 2.32 * edge + .47 * echo + .052 * silk) * flux);
         colour += windows * (.36 * smoothstep(.58,.87,within)) * (.47 + flow.g);
         colour += cold * (.42 * smoothstep(.68,.99,h) + .92 * (1. - smoothstep(.0,.146,h)));
-        gl_FragColor = vec4(colour, 1.);
+        #ifdef BENEATH
+          vec4 field = texture2D(site,.5+.5*brine/span);
+          float wet = smoothstep(.49,.65,field.r);
+          float crease = .59+.39*field.g;
+          float ray = mix(visible.x,visible.y,smoothstep(.125,.375,h));
+          ray = mix(ray,visible.z,smoothstep(.375,.625,h));
+          ray = mix(ray,visible.w,smoothstep(.625,.875,h));
+          float clear_ = .38+.37*flow.g+.39*flow.r;
+          gl_FragColor = vec4(colour*vec3(.72,.86,.98),.88*wet*crease*min(1.,clear_)*ray);
+        #else
+          gl_FragColor = vec4(colour, 1.);
+        #endif
       }`,
   }));
   const shell = new T.CylinderGeometry(1, 1, 1, 22, 44, true).translate(0, .5, 0);
   const tear = k.mesh(parent, shell, m, 0, 0, 0, false);
-  return (t, time) => {
+  const returnLight = k.own(new T.ShaderMaterial({
+    uniforms:m.uniforms, vertexShader:m.vertexShader, fragmentShader:m.fragmentShader, defines:{BENEATH:1},
+    side:T.BackSide, transparent:true, depthWrite:false,
+  }));
+  const reflection = k.mesh(parent,shell,returnLight,0,0,0,false);
+  reflection.frustumCulled = false;
+  reflection.renderOrder = -1;
+  const point = new T.Vector3(), water = new T.Vector3();
+  return (t, time, eye) => {
     tear.visible = t.active;
+    reflection.visible = false;
     if (!tear.visible) return 0;
     const { x, y, z } = t.head;
-    const room = g.space.roof(t.head, THIEF.radius - .002) - .004;
-    const h = Math.max(.001,Math.min(.551 + .036 * Math.sin(time * 2.13), room));
+    const h = extent(g,time);
     tear.position.set(x, y, z);
     m.uniforms.t.value = time;
     m.uniforms.spread.value = .31 + 5.1 * t.radius;
     m.uniforms.ceiling.value = h;
+    // Probe the other half of the reflected ray at four heights. An
+    // inverted slit should not shine through the hull of the wreck.
+    reflection.position.copy(tear.position);
+    if (eye.y > .001) for (let i=0;i<4;i++) {
+      point.set(x,y+h*(i+.5)*.25,z);
+      water.lerpVectors(eye,point,(eye.y-.00014)/(eye.y+point.y)).y = .00014;
+      const clear = g.space.clear(water,point);
+      visible.value.setComponent(i,+clear);
+      if (clear) reflection.visible = true;
+    }
     return h;
   };
 }
@@ -155,9 +223,9 @@ const pressure = `void main(){
     gl_FragColor = vec4(c, max(max(edge * .91, burst), dark * .97) * how.x);
   }`;
 
-export function trace(k, root, g) {
+export function trace(k, root, g, world) {
   const ink = impressions(k, root, 96, soles,g.space), roll = random(g.seed ^ 587),
-    base = impressions(k, root, 2, pressure,g.space), cut = fracture(k, root, g), up = crystals(k, root);
+    base = impressions(k, root, 2, pressure,g.space), cut = fracture(k, root, g,world), up = crystals(k, root);
   const spray = spindrift(k, root, g);
   const peel = Array.from({ length: 34 }, () => ({
     angle: 2 * Math.PI * roll(), rate: .47 + roll() * .37, seed: roll(),
@@ -174,7 +242,7 @@ export function trace(k, root, g) {
     const t = g.threat, time = g.tick / RATE;
     ink.start(); up.start(eye.position); base.start();
     spray(eye);
-    const height = cut(t, time);
+    const height = cut(t, time, eye.position);
     for (const m of t.marks) {
       const age = g.tick - m.tick, wait = t.delay - age;
       const rising = smooth(t.lead + 1, 11, wait) * smooth(-RATE, 0, wait);

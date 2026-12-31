@@ -144,7 +144,7 @@ export function makeView(state, run) {
     air(renderer.domElement.height);
     floor.update();
     devices(dt);
-    place(dt, renderer.domElement.height);
+    place(dt, renderer.domElement.height, camera);
     listen();
     remember();
     signs(camera);

@@ -4,6 +4,19 @@ import * as T from "three";
 import { workshop } from "../../src/adventures/view/craft.js";
 import { shade, shadeLayer, sunlight } from "../../src/adventures/view/scenery.js";
 import { createAdventure } from "../../src/adventures/index.js";
+import { glint } from "../../src/adventures/view/meniscus.js";
+import { pt } from "../../src/adventures/measure.js";
+
+test("the reflection of a split beside the altar clears the stone only at the top", () => {
+  const run = createAdventure({ id:"cellar", seed:623 });
+  const { space,level } = run.game, ring = level.hoops[0];
+  const eye = pt(0,.172,0), at = pt(0,0,-.856);
+  assert.equal(glint(space,ring,eye,at,.55,.1),false);
+  assert.equal(glint(space,ring,eye,at,.55,.91),true);
+  assert.equal(glint(space,ring,pt(0,.498,ring.z-.03),at,.55,.91),false);
+  assert.equal(glint(space,ring,eye,pt(2.1,0,-.856),.55,.91),false);
+  run.dispose();
+});
 
 function brass() {
   const k = workshop(true), root = new T.Group();

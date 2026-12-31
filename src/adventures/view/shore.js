@@ -10,6 +10,7 @@ import { keel } from "./wreck.js";
 import { relay } from "./drum.js";
 import { ebb } from "./ebb.js";
 import { rigging } from "./stages.js";
+import { meniscus } from "./meniscus.js";
 
 const tau = 2 * Math.PI;
 const flat = (mesh) => { mesh.rotation.x = Math.PI / 2; return mesh; };
@@ -225,5 +226,6 @@ export function shore(k, scenery, root, g) {
   harbour(k, root, g);
   const water = tide(k, root, g), gate = sluice(k, scenery, root, g);
   const message = relay(k, scenery, g), way = ebb(k, scenery, root, g), rail = inlay(k,g);
-  return (_dt, height) => { water(height); gate(); message(); way(); rail(); };
+  const silver = meniscus(k,root,g);
+  return (_dt, height, camera) => { water(height); gate(); message(); way(); rail(); silver(camera); };
 }

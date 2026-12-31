@@ -20,6 +20,8 @@ On a trip with a spool, find the little brass reel by the ring or on the anvil. 
 
 The far wedding band frames the smaller ring. The white dry bank holds a light load. Wet salt records where you stand. Look back for your prints and listen for a second set of footsteps. Crystals rise before the split arrives. A little over six seconds in the same patch is too long. Step onto the striped iron to cut the old trail, take the high timber walk or use the sluice to wash away the tracks.
 
+Watch the thin skin of water held inside the big band. From the gap in the iron, you can see the split behind you reflected in that water. After you lift the little ring, the film breaks and the band falls silent.
+
 Follow the gap between the broken rails to the two lips of salt. Climb to the altar and take the ring. Even the dry crust cracks under its weight. Turn the wheel on the right, then make for the light where you came in. Another arch lies where the western rail ends. If the first touch tears away the sack, an immediate E can recover it. Keep moving.
 
 Try one trip with an empty sack and leave the ring where it is. Follow the iron on the far left, pass outside the smaller wedding band and look for a piece of chequered cloth on the wooden block. Pick up just the silver spoon. Open the sack on the wood and look at the little balance on the left. The needle is just shy of the red.

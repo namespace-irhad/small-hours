@@ -128,5 +128,5 @@ function hollow(k, root, g, world) {
 }
 
 export function danger(k, root, g, world) {
-  return k.sea ? trace(k, root, g) : hollow(k, root, g, world);
+  return k.sea ? trace(k, root, g, world) : hollow(k, root, g, world);
 }
