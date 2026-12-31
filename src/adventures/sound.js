@@ -3,7 +3,7 @@
 // volume control. No downloads and no browser input devices are involved.
 import { ways } from "../title/ways.js";
 import { DAWN, RATE, clamp, flat, random } from "./measure.js";
-import { cycle, drip, impact, presses } from "./places/foundry.js";
+import { cycle, drip, impact, presses, tin } from "./places/foundry.js";
 import { waterline } from "./places/sea.js";
 import { answerAt, listening } from "./places/station.js";
 import { braid } from "./braid.js";
@@ -271,6 +271,13 @@ export function score(ctx, run, volume) {
           knock(at,.034,1404,1.14,{ rise:.071, after:.017 });
           knock(at,.019,934,.836,{ rise:.18, after:.017 });
         }
+        break;
+      case "tin":
+        // Two close notes beat against one another as the membrane rings.
+        knock(e,.29,217,.097,{ end:762 });
+        knock(e,.15,2851,.218,{ hiss:true });
+        for (const f of [653,657.3]) knock(e,.096,f,tin.seconds,{ rise:.036 });
+        knock(e,.045,1159,2.15,{ rise:.062 });
         break;
       case "press": case "dent": case "slam":
         knock(e, v, 97, .44, { end: 36 });

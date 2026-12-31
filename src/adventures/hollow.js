@@ -4,6 +4,7 @@
 import { RATE, STEP, clamp, flat, here, pt } from "./measure.js";
 import { shadowWays } from "./shadows.js";
 import { escapeTime } from "./walk.js";
+import { rings, tin } from "./places/foundry.js";
 
 const GATHER = Math.round(0.58 * RATE);
 // A heavier impression takes longer to raise. Start the clock once, at
@@ -30,21 +31,39 @@ export function makeHollow(g) {
   const ways = shadowWays(), origin = ways.origin(), mark = ways.origin();
   // The shared press is made before its first visitor arrives. Its actor,
   // clock and controls are available only while the host is stepping it.
-  let call = null, heardAt = -Infinity, echo = 0, quiet = 0, walked = 0, rest = 0;
-  let wait = GATHER, lastPull = -Infinity;
+  let call = null, ringing = false, through = -Infinity, echo = 0, quiet = 0, walked = 0, rest = 0;
+  let wait = GATHER, lastPull = -Infinity, note;
   const hollow = {
     kind: "hollow", ways, head: ways.origin(), active: false, marking: false, dents: [],
     strike: null, near: Infinity, connected: false, warning: false, wake: 0, radius: 0.194,
     hear(event) {
       if (event.type === "bounce" || event.type === "sack" || event.type === "other" || event.type === "roll") {
         const at = ways.closest(event);
-        if (at && event.loud > 0.075) { call = at; heardAt = g.tick; }
+        if (at && event.loud > 0.075) {
+          // A crumb skips again after touching the tin. Its soft second
+          // bounce cannot drown out a note that is still ringing.
+          const struck = rings(event);
+          if (!struck && ringing && call?.e.live && g.tick <= through) return;
+          ringing = struck;
+          call = at;
+          through = g.tick + Math.round((ringing ? tin.seconds : 2.7)*RATE);
+          if (ringing) note = event;
+        }
       }
       if (["step", "land", "climb", "gasp", "take", "place"].includes(event.type))
         echo = Math.max(echo, event.loud);
     },
     update() {
       const p = g.player, t = g.tick, h = hollow.head;
+      // Sound the shared note here, after both thieves have stepped. A
+      // bounce during the first walk would otherwise reach the second
+      // seat just before its old frame sounds are cleared.
+      if (note) {
+        hollow.peal = t;
+        through = t + Math.round(tin.seconds*RATE);
+        g.sound("tin", note, Math.min(.347,note.loud*.93),"metal");
+        note = null;
+      }
       const shifted = ways.change(g.changed, g.open("iris"), g.open("wick"));
       if (shifted && hollow.strike && !ways.spans(h, hollow.strike)) {
         // The shadow at the target can be severed while the travelling
@@ -66,7 +85,7 @@ export function makeHollow(g) {
       }
       const target = p.grounded && !p.climbing ? ways.closest(p, true, mark) : null;
       hollow.connected = !!target;
-      if (t - heardAt > 2.7 * RATE || !call?.e.live) call = null;
+      if (t > through || !call?.e.live) call = null;
       const aim = call ?? target;
       hollow.marking = !!aim;
       echo *= Math.exp(-1.8 * STEP);

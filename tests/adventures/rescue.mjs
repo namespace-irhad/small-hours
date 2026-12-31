@@ -22,11 +22,11 @@ const guide = room.enter({...common,actorId:"b"});
 const mirror = createAdventure(carrier.ticket);
 const g = carrier.game;
 const ignore = () => {};
-function travel(actor) {
+function travel(actor, crossing = room, tell = ignore) {
   return traveller(actor.sim, (dt, input) => {
     const wishes = { a:{}, b:{}, [actor.id]:input };
     for (let i=0;i<Math.round(dt*RATE);i++) {
-      room.update(wishes,ignore,ignore);
+      crossing.update(wishes,ignore,tell);
       wishes[actor.id] = { ...input, take:false, drop:false, toss:false };
     }
   });
@@ -71,3 +71,36 @@ assert.equal(room.leave(guide.id).goods.length,0);
 mirror.dispose();
 room.dispose();
 console.log("One Hollow, both feeds. The lamp freed the keeper and the wax came home.");
+
+// Lure the same Hollow from across the dark strip. The other thief can
+// take the whole round. No second copy may remain after they leave.
+const ticket = { ...common, token:"breakfast" };
+const west = leave(ticket), heard = new Set();
+const note = (id,e) => { if (e.type === "tin") heard.add(id); };
+const pay = west.enter({...ticket,actorId:"a"});
+const eat = west.enter({...ticket,actorId:"b"});
+const bait = travel(pay,west,note), grab = travel(eat,west,note);
+bait.go(-2.104,2.229);
+bait.go(-2.087,.651);
+grab.go(-1.436,2.144);
+grab.go(-1.436,.678);
+const aim = {yaw:-2.65,pitch:-.088};
+bait.tick({...aim,toss:true});
+bait.wait(1.34,aim);
+assert.deepEqual(heard,new Set(["a","b"]));
+assert.ok(pay.game.threat.peal && pay.game.threat.peal === eat.game.threat.peal);
+grab.go(-1.557,.647);
+grab.press("wheel");
+assert.ok(!eat.game.pinned && pay.game.items.find(i => i.slot === "round").away);
+grab.go(-1.434,.661,{run:true});
+grab.go(-1.436,2.144);
+grab.go(0,2.53);
+grab.press("arch");
+grab.wait(1.75);
+const supper = west.leave(eat.id);
+assert.ok(validSlip(supper));
+assert.equal(supper.food,9);
+assert.ok(pay.game.items.find(i => i.slot === "round").away);
+assert.equal(west.leave(pay.id).food,0);
+west.dispose();
+console.log("Two rims, one note. The keeper paid one crumb and the visitor took the round.");

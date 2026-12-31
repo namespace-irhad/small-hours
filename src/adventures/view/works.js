@@ -5,6 +5,7 @@ import { dimensions } from "./fixtures.js";
 import { wallPieces } from "./threshold.js";
 import { block, blade, flue } from "./press.js";
 import { carousel, daylight, pour, pressLine } from "./daylight.js";
+import { stamper } from "./stamper.js";
 import { hoist } from "./hoist.js";
 
 const tau = Math.PI * 2;
@@ -155,11 +156,13 @@ export function works(k, scenery, root, g) {
     g.progression.clues.includes("tide_ring"));
   const drops = pour(k, scenery, root, g, time);
   const chains = hoist(k, scenery, root, g);
+  const jaws = stamper(k,scenery,root,g);
   return () => {
     time.value = g.night.clock;
     wheel(g);
     drops();
     chains();
+    jaws();
     line();
   };
 }

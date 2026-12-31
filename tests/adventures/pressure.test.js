@@ -76,6 +76,58 @@ test("a friend opens the shutter in time to lift the press and save the sack", (
 test("a friend can take both feeds out with a lamp on the upper step", () => twoHands(true,false));
 test("the shutter cannot release a thief pinned upstream of the cut", () => twoHands(false,true));
 
+test("the west press takes a direct grab and leaves the meal for a second attempt", () => {
+  const run = createAdventure({id:"attic",seed:312});
+  const t = traveller(run), g = run.game, wheel = g.items.find(i => i.slot === "round");
+  t.go(-2.104,2.229);
+  t.go(-2.087,.651);
+  t.go(-1.871,.641,{run:true});
+  t.press("wheel");
+  assert.ok(g.pinned > 0);
+  assert.ok(!wheel.inHand && !wheel.bagged && !wheel.away);
+  t.wait(.27,{hold:true});
+  assert.ok(g.slipped && !g.body.hasSack);
+  t.wait(.32);
+  t.press("lift");
+  t.go(-2.087,.651,{run:true});
+  t.wait(2.7);
+  assert.ok(!g.pinned && !g.threat.connected && !g.immune);
+  const aim = {yaw:-2.65,pitch:-.088};
+  t.tick({...aim,toss:true});
+  t.wait(1.68,aim);
+  assert.ok(g.threat.peal && g.body.crumbs === 2);
+  t.go(-1.871,.641,{run:true});
+  t.press("wheel");
+  assert.ok(wheel.bagged && !g.pinned);
+  t.go(-2.233,.694,{run:true});
+  t.go(-2.102,2.211);
+  t.go(0,2.53);
+  t.press("arch");
+  assert.equal(run.outcome.food,9);
+  run.dispose();
+});
+
+test("the tin can still be rung from beside the camera on a later night", () => {
+  const run = createAdventure({id:"attic",seed:137,
+    progression:{clues:["tide_ring","sun_crumb"],equippedIds:["felt_wraps"]}});
+  const t = traveller(run), g = run.game;
+  t.go(-1.436,2.144);
+  t.go(-1.436,.678);
+  assert.ok(!g.threat.connected);
+  const aim = {yaw:2.776,pitch:-.099};
+  t.tick({...aim,toss:true});
+  t.wait(1.27,aim);
+  assert.ok(g.threat.peal);
+  t.go(-1.557,.647);
+  t.press("wheel");
+  t.go(-1.434,.661,{run:true});
+  t.go(-1.436,2.144);
+  t.go(0,2.53);
+  t.press("arch");
+  assert.equal(run.outcome.food,9);
+  run.dispose();
+});
+
 test("daylight stops a blow even if the long way round is still open", () => {
   const w = shadowWays(), a = pt(-.979,0,.22), b = pt(-.798,0,.22);
   w.change(true,false,false);

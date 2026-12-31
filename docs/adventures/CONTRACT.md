@@ -124,3 +124,5 @@ An accepted `seam` can release a pinned carrier. Forward it promptly as usual. T
 Along with the ledger check, run `node --test test/hearth/crossing.mjs` in a disposable combined checkout that includes Hearth's room adapter. It checks the single pressure point, separate bags, delivery, recovery after a loss and resuming with a live claim.
 
 For a two-seat rescue in the cooled works, pass an exported Hearth source tree to `node tests/adventures/rescue.mjs <directory>`. It uses the real shared pressure, serializes a frame at the pin, operates the lamp from the other seat, reads back another frame and checks the two receipts.
+
+The round under the west press (`attic:<seed>:round`) is ordinary food. The tin uses the existing impact position and noise. One shared Hollow sounds `tin` for the two listeners in `game.events` after both bodies have stepped. No new event needs to be sent through `receive`. The second trip in `rescue.mjs` checks that a throw from one rim lets a friend on the other take the only round.

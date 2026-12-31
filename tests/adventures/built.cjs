@@ -244,6 +244,9 @@ async function runChecks(page, c) {
   if (mode === "stations") {
     await c.rise();
     return require("./stations.cjs").stations(page, c);
+  } else if (mode === "tin") {
+    await c.rise();
+    return require("./tin.cjs").tin(page, c);
   } else if (mode === "cargo" || mode === "thread") {
     await c.rise();
     return require("./cargo.cjs")[mode](page, c);
@@ -294,7 +297,7 @@ async function runChecks(page, c) {
 }
 
 async function main() {
-  const modes = ["doors", "cellar", "attic", "mistakes", "cargo", "thread", "stations", "live"];
+  const modes = ["doors", "cellar", "attic", "mistakes", "cargo", "thread", "stations", "tin", "live"];
   assert.ok(modes.includes(mode), "expected one of " + modes.join(", "));
   const file = path.resolve("Small-Hours.html"), size = fs.statSync(file).size;
   if (output) fs.mkdirSync(output, { recursive: true });

@@ -18,6 +18,12 @@ export const bearings = {
   east: [1.65, -0.54], spill: [1.65, 0.84], tail: [1.65, 1.5],
   fork: [1.65, .494], lunch: [2.481, .494],
 };
+// A resonant tin at the very end of the west lane. A morsel striking
+// the membrane keeps it ringing a little longer than ordinary loose ash.
+export const tin = Object.freeze({ x:bearings.left[0], z:bearings.left[1], r:.119, height:.00023, seconds:3.89 });
+export function rings(at) {
+  return Math.abs(at.y-tin.height) < .017 && (at.x-tin.x)**2 + (at.z-tin.z)**2 <= tin.r**2;
+}
 export const shades = [
   // Endpoints, half-width, appears when the sun is gone, broken by.
   ["mouth", "feed", 0.19], ["feed", "latch", 0.153, false, "iris"],
@@ -57,6 +63,14 @@ export function noonFoundry(seed, recovered = []) {
   box("press-east", 0.62, 1.26, -0.253, 0.31, 0, 0.398, "metal", "stamp");
   box("press-key", 0.985, 1.26, 0.31, 0.57, 0, 0.198, "metal", "die");
   post("main-valve", -2.296, 0.23, 0.27, 0, 1.765, "none", "stack");
+  // The west press stamps a great round from the house. Even at full
+  // reach both feet must be in the connected strip to lay hands on it.
+  // Its moving collar stays *above* the fixed safety plate. The danger
+  // is always the travelling dent, wherever the thief has lured it.
+  const mill = level.mill = { x:bearings.mouth[0], z:.581, seat:.00023, guard:.357 };
+  post("platen",mill.x,mill.z,.134,0,mill.seat,"ash","platen");
+  post("bell",mill.x,mill.z,.158,mill.guard,1.457,"none","headstock");
+  post("tin",tin.x,tin.z,tin.r,0,tin.height,"metal","platen");
   // A real way through behind the brazier. The ash chute is 17.6 cm
   // across at the collar and too low to use standing up. Both ways round
   // still have to cross the shadow at the mouth of the lunch recess.
@@ -118,5 +132,6 @@ export function noonFoundry(seed, recovered = []) {
   pickup("fruit", "apple", roll() < 0.5 ? 2.306 : 2.19, 0, 0.494, -0.6);
   if (level.cooled) pickup("breakfast", "egg", -.687, .57, -.166, -.347);
   if (level.cooled && recovered.includes("tide_ring")) cameraObscura(level, box, pickup);
+  pickup("round", "wheel", mill.x, mill.seat, mill.z, -.176);
   return level;
 }
