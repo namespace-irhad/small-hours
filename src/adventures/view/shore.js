@@ -1,7 +1,8 @@
 import * as T from "three";
-import { random } from "../measure.js";
+import { random, smooth } from "../measure.js";
 import { dimensions } from "./fixtures.js";
 import { tide } from "./tide.js";
+import { harbour } from "./harbour.js";
 
 const tau = 2 * Math.PI;
 const flat = (mesh) => { mesh.rotation.x = Math.PI / 2; return mesh; };
@@ -56,38 +57,6 @@ function mast(k, o, r, h) {
   k.peg(o, m.iron, 0, h - .012, 0, r * .22, .024, 16);
 }
 
-function telegraph(k, o, roll) {
-  const m = k.mat;
-  for (let row = 0; row < 2; row++) {
-    const side = row === 0 ? -1 : 1;
-    let previous = null;
-    for (let i = 0; i < 7; i++) {
-      const x = side * (3.48 + i * .362 + .34 * roll()), z = 4 - 2.2 * i;
-      const h = 2.44 + .73 * roll() + .28 * Math.cos(i), lean = side * (.16 + .22 * roll());
-      k.rod(o, m.oak, [x + lean, -.32, z], [x, h, z], .072, 10);
-      k.box(o, m.wood, x, h - .18, z, .87, .067, .081);
-      for (const s of [-1, 1]) {
-        const dx = s * .365;
-        k.peg(o, m.pearls, x + dx, h - .112, z, .066, .072, 12, .037);
-        k.peg(o, m.iron, x + dx, h - .065, z, .02, .075, 10);
-        if (previous) {
-          const [a, b, c] = previous;
-          const y = (h + b) / 2;
-          k.cord(o, m.soot, [[x + dx, h - .06, z], [(x + a) * .5 + dx, y - .42, (c + z) / 2],
-            [a + dx, b - .06, c]], .009, 16, 5);
-        }
-      }
-      previous = [x, h, z];
-    }
-  }
-  for (const z of [-1.4, .3, 1]) {
-    const y = 3.6 + .23 * z;
-    k.cord(o, m.iron, [[-4.5, y, z - 2.5], [.6, y * .55, z - 2], [4.42, y - .22, z - 1.55]], .006, 24, 5);
-  }
-  k.cord(o, m.copper, [[-1.45, 1.59, 1.29], [-2.28, 1.61, .51], [-3.9, 2.79, -1.15]], .011);
-  k.cord(o, m.copper, [[2.12, 1.12, -.32], [2.97, 1.38, -.05], [3.73, 2.74, .17]], .013);
-}
-
 function iron(k, o, b) {
   const { w, h, d } = dimensions(b), m = k.mat, long = w > d;
   const width = Math.min(w, d), length = Math.max(w, d);
@@ -103,22 +72,54 @@ function iron(k, o, b) {
     k.box(o, m.iron, 0, h, i - length * .5, width * .56, .0012, .003);
 }
 
+// A cut through the dried bed. The dark bands are old tide lines. Keep the
+// face within three millimetres of the solid rim wherever he can reach it.
+// At the top the crust flakes away into big angular grains of rock salt.
 function coast(k, root, b, roll) {
   const m = k.mat, { x, z, w, d } = dimensions(b), along = w > d;
-  const length = Math.max(w, d), count = Math.ceil(length / .279);
+  const length = Math.max(w, d), steps = Math.ceil(length / .062);
   const o = k.group(root, x, 0, z);
-  if (!along) o.rotation.y = Math.PI / 2;
-  for (let i = 0; i < count; i++) {
-    const width = length / count, at = width * (i + .5) - length * .5;
-    const h = .425 + .054 * roll();
-    k.box(o, i % 3 ? m.salt : m.stone, at, (h - .02) * .5, 0, width + .012, h, .196, .014);
-    const ridge = k.box(o, m.salt, at, h, 0, width + .005, .065, .184, .022);
-    ridge.rotation.z = roll() * .16 - .08;
-    if (i % 4 === 1) for (let j = 0; j < 6; j++) {
-      const height = .034 + .17 * roll();
-      const crystal = k.peg(o, j % 3 ? m.salt : m.pearls, at + width * (roll() - .5),
-        h + height * .36, .14 * (roll() - .5), .023 + .041 * roll(), height, 5, .004);
-      crystal.rotation.z = (roll() - .5) * .86;
+  o.rotation.y = along ? z < 0 ? 0 : Math.PI : x < 0 ? Math.PI / 2 : -Math.PI / 2;
+
+  const section = [
+    [-.04, -.102, .38], [.353, -.1, .61], [.415, -.097, .92], [.445, -.041, 1.21],
+    [.446, .061, 1.09], [.416, .092, .87], [.393, .102, 1.23], [.366, .094, .59],
+    [.337, .097, .7], [.295, .099, .93], [.238, .1, .91], [.216, .097, .38],
+    [.204, .098, .49], [.192, .101, .88], [.152, .098, .8], [.117, .099, .97],
+    [.101, .101, 1.16], [.096, .099, .34], [.076, .1, .48], [.036, .101, .81],
+    [.023, .102, .86], [-.019, .098, .43],
+  ];
+  const cut = new T.PlaneGeometry(length, 1, steps, section.length - 1);
+  const p = cut.attributes.position, tint = new Float32Array(p.count * 3);
+  for (let i = 0; i <= steps; i++) {
+    const u = i / steps, x = length * (u - .5);
+    const fold = .044 * Math.sin(4.7 * x) + .033 * Math.cos(8 * x + .61);
+    const chip = fold + .062 * (roll() - .5), seam = Math.sin(7 * x) * .011 + .007 * roll();
+    const salt = .36 * roll() + .58, rust = roll() * .33;
+    for (let j = 0; j < section.length; j++) {
+      const [height, z, tone] = section[j], n = j * (steps + 1) + i;
+      const top = smooth(.22, .427, height);
+      const edge = i === 0 || i === steps;
+      const warp = edge ? 0 : .017 * (roll() - .5);
+      const level = height + top * chip + (1 - top) * (seam + .003 * (roll() - .5)) + .025 * top * roll();
+      const cleft = (roll() - .5) * (.0017 + top * .013);
+      p.setXYZ(n, x + warp, level, z + cleft);
+      const value = tone * salt * (.8 + .4 * roll());
+      const oxide = tone < .72 && height < .265 ? rust : 0;
+      tint.set([value * (.91 + oxide), value, value * (1.1 - oxide)], n * 3);
+    }
+  }
+  cut.setAttribute("color", new T.BufferAttribute(tint, 3));
+  cut.computeVertexNormals();
+  k.mesh(o, cut, m.strata);
+  for (let i = 6; i < steps; i += 6 + Math.floor(roll() * 9)) {
+    const peak = i / steps * length - length * .5;
+    const h = .44 + .044 * Math.sin(4.7 * peak) + .033 * Math.cos(8 * peak + .61);
+    for (let j = 0; j < 6; j++) {
+      const width = .039 + .091 * roll(), offset = (roll() - .5) * .29;
+      const crystal = k.box(o, j % 3 ? m.salt : m.pearls, peak + offset,
+        h - .038 + width * .48, .082 * (roll() - .5), width * .96, .043 + width * .94, width);
+      crystal.rotation.set(.36 + (roll() - .5) * .89, .32 * roll(), (roll() - .5) * 1.36);
     }
   }
 }
@@ -140,6 +141,8 @@ function keel(k, o, w, h, d) {
 export function shore(k, scenery, root, g) {
   const m = k.mat, roll = random(g.seed ^ 32);
   m.salt = k.metal(0xe2e1d5, .67, .059, 1.67, 1.16);
+  m.strata = k.metal(0xe9efe5, .62, .043, 2.93, 1.4);
+  m.strata.vertexColors = true;
   m.stone = k.metal(0xa0aca9, .59, .1);
   m.glass = k.metal(0x528583, .19, .23, 1.38, .67);
   m.pearls = k.metal(0xb0d5ca, .21, .075, 1.68, .68);
@@ -176,9 +179,6 @@ export function shore(k, scenery, root, g) {
     }
   }
   for (const hoop of g.level.hoops) vow(k, scenery, hoop);
-  const distant = k.group(root);
-  telegraph(k, distant, roll);
-  k.batch(distant);
-  for (const mesh of distant.children) mesh.castShadow = mesh.receiveShadow = false;
+  harbour(k, root, g);
   return tide(k, root, g);
 }
