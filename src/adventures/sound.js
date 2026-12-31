@@ -5,6 +5,7 @@ import { ways } from "../title/ways.js";
 import { DAWN, RATE, clamp, flat, random } from "./measure.js";
 import { cycle, drip, impact, presses } from "./places/foundry.js";
 import { waterline } from "./places/sea.js";
+import { answerAt, listening } from "./places/station.js";
 import { braid } from "./braid.js";
 
 function hiss(ctx, roll) {
@@ -430,6 +431,35 @@ export function score(ctx, run, volume) {
       knock(right, .025, 856, 1.14, { after: .69 + after, rise: .129 });
     }
   }
+  // A distant pair of taps. Only after his own breathing stops do the
+  // copper and the glass carry a much nearer breath in the other yard.
+  const port = g.level.station;
+  let nextCall = 4.87, answered = -Infinity, speaking = false;
+  function telephone(t) {
+    if (!port || g.mode !== "play") return;
+    const listeningNow = listening(g);
+    if (listeningNow < .01) speaking = false;
+    if (listeningNow >= answerAt && !speaking && t - answered > 3.46) {
+      speaking = true;
+      answered = t;
+      nextCall = t + 12.7;
+      knock(port, .136, 553, .164, { end: 397 });
+      knock(port, .101, 1763, .317, { after: .251, end: 1233 });
+      knock(port, .215, 1611, .697, { after: .427, hiss: true, q: .48, rise: .185 });
+      knock(port, .163, 564, 1.568, { after: .59, hiss: true, q: .73, rise: .396 });
+      knock(port, .043, sea ? 643 : 429, 1.65, { after: .76, rise: .113 });
+      knock(port, .023, 856, 1.461, { after: 1.086, rise: .211 });
+    } else if (t >= nextCall) {
+      nextCall += 13.71 * (1 + Math.floor((t - nextCall)/13.71));
+      const close = Math.hypot(g.player.x - port.x, g.player.y - port.y, g.player.z - port.z);
+      if (speaking || close > 3 || (g.threat.near ?? Infinity) < .41) return;
+      for (const after of [0,.286]) {
+        knock(port, .063, 629, .102, { after, end: 331 });
+        knock(port, .065, 1636, .154, { after, hiss: true });
+        knock(port, .033, sea ? 429 : 643, .786, { after: after+.017 });
+      }
+    }
+  }
   return {
     volume(level) { ease(mix.gain, clamp(level)); },
     tick(stopped) {
@@ -449,6 +479,7 @@ export function score(ctx, run, volume) {
         tension();
       }
       inside(t);
+      telephone(t);
       if (sea && t > when) {
         const distant = { x: 3 * (roll() - .5), z: -1.6 };
         bell(distant, 548 * out([0, 5, 7][Math.floor(roll() * 3)]), .039);

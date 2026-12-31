@@ -13,6 +13,7 @@ import { cargo } from "./cargo.js";
 import { travellingBag } from "./bag.js";
 import { glass } from "./glass.js";
 import { places } from "./cloth.js";
+import { telephone } from "./telephone.js";
 
 function lights(k, scene, g) {
   const { sea } = k;
@@ -63,6 +64,7 @@ export function makeView(state, run) {
   const devices = fixtures(kit, setting, scene, g);
   const place = (sea ? shore : works)(kit, setting, scene, g);
   places(kit, setting, g);
+  const listen = telephone(kit, setting, scene, g);
   const remember = memorySetting(kit, setting, scene, g);
   kit.batch(setting, kit.fixed.keep);
   shade(kit, setting, illumination.direction);
@@ -134,6 +136,7 @@ export function makeView(state, run) {
       hands.update(dt, camera, g, g.night.clock, load.food);
       figure.update(dt, camera, g, wish, 1 - bag.open);
     }
+    bag.contents();
     load.light();
     title.after();
     illumination.update(camera);
@@ -142,6 +145,7 @@ export function makeView(state, run) {
     floor();
     devices(dt);
     place(dt, renderer.domElement.height);
+    listen();
     remember();
     signs(camera);
     kit.fixed.prepare(camera);

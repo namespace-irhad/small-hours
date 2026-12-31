@@ -61,7 +61,6 @@ export function travellingBag(kit, root, state, g, food) {
     floor += (y - floor) * (previous.size ? 1 - Math.exp(-dt / .12) : 1);
     bed.position.y = floor;
     if (g.keep.open > .5) for (const it of heap.list) {
-      const o = food.get(it.name);
       // Keep the packed transform separate from the one used for loose
       // and carried things. When a support is pulled out from beneath the
       // rest of the heap it settles in the sack, even if he turns.
@@ -75,10 +74,6 @@ export function travellingBag(kit, root, state, g, food) {
         packed.at.lerp(spot, settle);
         packed.turn.slerp(it.q, settle);
       }
-      o.visible = true;
-      o.position.copy(packed.at).applyMatrix4(nest.matrixWorld);
-      o.quaternion.copy(nest.quaternion).multiply(packed.turn);
-      o.scale.setScalar(SMALL * (.6 + .4 * smooth(.45, 1, g.keep.open)));
     }
     const under = g.keep.open > .8 && !p.act ? heap.at(input.handX, -input.handY) : null;
     bag.pick = under ? g.items.findIndex((i) => i.name === under.name) : -1;
@@ -99,6 +94,23 @@ export function travellingBag(kit, root, state, g, food) {
       spot.set(under.x, floor + under.y, under.z).applyMatrix4(nest.matrixWorld);
       bag.hand.lerp(spot, initial ? 1 : 1 - Math.exp(-dt / .05));
     } else if (bag.reach < .01) bag.hand.copy(bag.right);
+  }
+  // The normal hand pass relaxes the scale of released objects each
+  // frame. Apply the heap's measured scale after that pass, so the rind
+  // stays inside the mouth and under the fingertips even on long frames.
+  function contents() {
+    if (!nest.visible || g.keep.open <= .5) return;
+    const scale = SMALL * (.6 + .4 * smooth(.45, 1, g.keep.open));
+    for (const it of p.bag) {
+      if (it === moving?.it || it.away || it.inHand) continue;
+      const packed = previous.get(it.name);
+      if (!packed) continue;
+      const o = food.get(it.name);
+      o.visible = true;
+      o.position.copy(packed.at).applyMatrix4(nest.matrixWorld);
+      o.quaternion.copy(nest.quaternion).multiply(packed.turn);
+      o.scale.setScalar(scale);
+    }
   }
   function lift(a) {
     const it = a.item, o = food.get(it.name), u = clamp((a.t - .14) / .72);
@@ -141,7 +153,7 @@ export function travellingBag(kit, root, state, g, food) {
   const bag = {
     open: 0, reach: 0, pick: -1, over: null, both: 0,
     hand: new T.Vector3(), left: new T.Vector3(), right: new T.Vector3(), other: new T.Vector3(),
-    room, aim, arrange, put,
+    room, aim, arrange, contents, put,
   };
   return bag;
 }

@@ -1,4 +1,5 @@
 import * as T from "three";
+import { camera } from "./obscura.js";
 import { random } from "../measure.js";
 import { dimensions } from "./fixtures.js";
 import { wallPieces } from "./threshold.js";
@@ -144,6 +145,7 @@ export function works(k, scenery, root, g) {
       case "flue": flue(k, scenery, b); break;
     }
   }
+  if (g.level.station) camera(k,scenery,g.level);
   const far = k.group(root);
   furnaces(k, far, random(g.seed ^ 8350));
   const line = pressLine(k, far, root, time);

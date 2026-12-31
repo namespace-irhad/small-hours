@@ -1,4 +1,5 @@
 import { plan } from "./build.js";
+import { cameraObscura } from "./station.js";
 import { pt } from "../measure.js";
 
 // The press line behind the return arch. Use the same eccentric drive for
@@ -116,5 +117,6 @@ export function noonFoundry(seed, recovered = []) {
   pickup("lunch", "loaf", 0.094, 0.495, -2.1, 0.12);
   pickup("fruit", "apple", roll() < 0.5 ? 2.306 : 2.19, 0, 0.494, -0.6);
   if (level.cooled) pickup("breakfast", "egg", -.687, .57, -.166, -.347);
+  if (level.cooled && recovered.includes("tide_ring")) cameraObscura(level, box, pickup);
   return level;
 }

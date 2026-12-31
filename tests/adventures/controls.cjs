@@ -100,7 +100,9 @@ function controls(page, output, report = console.log) {
           const d = Math.hypot(x - p.x, z - p.z);
           if (b.id !== id || g.mode !== "play" || g.pinned) return "lost";
           if (!p.climbing && p.grounded && d <= (fast ? 0.185 : Math.max(0.011, p.speed * 0.088))) return "close";
-          stale = !p.climbing && !p.stunned && d >= last - 0.00001 ? stale + 1 : 0;
+          // Keep pressing through the hesitation at a high drop. Lifting
+          // W too early puts the thief back on his heels every time.
+          stale = !p.climbing && !p.stunned && !g.edge && d >= last - 0.00001 ? stale + 1 : 0;
           if (stale > 22) return "reorient";
           last = d;
         }

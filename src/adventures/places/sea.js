@@ -1,4 +1,5 @@
 import { plan } from "./build.js";
+import { stages } from "./station.js";
 import { pt, RATE } from "../measure.js";
 
 // The dark, wet ribbon meanders between two dry banks. Positive distances
@@ -135,5 +136,6 @@ export function standingSea(seed, recovered = []) {
   pickup("lunch", "loaf", -1.28, 0.255, -0.36, 0.2);
   pickup("fruit", "pear", 1.47, 0.48, roll() < 0.5 ? -0.78 : 0.58, -0.26);
   if (level.drum.open) pickup("silvering", "mirror_shard", level.drum.x, 0, 0.707, -0.48);
+  if (level.drum.open && recovered.includes("sun_crumb")) stages(level, box, pickup);
   return level;
 }

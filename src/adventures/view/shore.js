@@ -9,6 +9,7 @@ import { sluice } from "./sluice.js";
 import { keel } from "./wreck.js";
 import { relay } from "./drum.js";
 import { ebb } from "./ebb.js";
+import { rigging } from "./stages.js";
 
 const tau = 2 * Math.PI;
 const flat = (mesh) => { mesh.rotation.x = Math.PI / 2; return mesh; };
@@ -194,7 +195,8 @@ export function shore(k, scenery, root, g) {
   m.glass = k.metal(0x528583, .19, .23, 1.38, .67);
   m.pearls = k.metal(0xb0d5ca, .21, .075, 1.68, .68);
   for (const b of g.level.boxes) {
-    if (["arc", "drum", "deck", "line", "notice", "mount", "anchor", "bar"].includes(b.kind)) continue;
+    if (["arc", "drum", "deck", "line", "notice", "mount", "anchor", "bar",
+      "stage", "brace", "web", "receiver"].includes(b.kind)) continue;
     const { x, w, z, d, h, base } = dimensions(b);
     const o = k.group(scenery, x, base, z);
     switch (b.kind) {
@@ -219,6 +221,7 @@ export function shore(k, scenery, root, g) {
     }
   }
   for (const hoop of g.level.hoops) vow(k, scenery, hoop);
+  if (g.level.station) rigging(k, scenery, g.level);
   harbour(k, root, g);
   const water = tide(k, root, g), gate = sluice(k, scenery, root, g);
   const message = relay(k, scenery, g), way = ebb(k, scenery, root, g), rail = inlay(k,g);
