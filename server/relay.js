@@ -17,6 +17,7 @@ const code = () => Array.from({ length: 6 }, () => ALPHABET[randomInt(ALPHABET.l
 
 function serve(req, res) {
   const path = req.url.split("?")[0];
+  if (path === "/favicon.ico") return res.writeHead(204).end();
   if ((req.method !== "GET" && req.method !== "HEAD") || !["/", "/Small-Hours.html"].includes(path)) {
     res.writeHead(404).end();
     return;
