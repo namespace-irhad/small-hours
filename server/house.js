@@ -3,7 +3,8 @@
 import { createGame } from "../src/rules.js";
 import { FINDS } from "../src/hearth/catalog.js";
 import { arrive, releaseBody, stepPair } from "../src/hearth/pair.js";
-import { atHome, houseFinds, houseReceipt, stepThief, traveller } from "../src/hearth/house-run.js";
+import { atHome, contact, houseFinds, houseReceipt, stepThief, traveller } from "../src/hearth/house-run.js";
+import { areaAt, spill } from "../src/hearth/scatter.js";
 import { encoder } from "../src/hearth/state.js";
 import { STEP } from "../src/hearth/wire.js";
 
@@ -68,7 +69,7 @@ export function houseNight(run) {
     for (const [id, result] of results) finish(id, result);
   }
 
-  function leave(id, result) {
+  function leave(id, result, tell) {
     const actor = actors.get(id);
     const receipt = houseReceipt(actor, result);
     actors.delete(id);
@@ -76,12 +77,16 @@ export function houseNight(run) {
       other.help = 0;
       releaseBody(other.game, actor.game);
     }
-    if (result !== "home") {
-      // Re-open abandoned finds. A false bottom actually consumes its piece.
-      let safe = receipt.goods[0];
-      for (const item of actor.picks) {
-        if (item.itemId === safe) safe = null;
-        else item.owner = null;
+    if (result !== "home" && actors.size && actor.picks.length) {
+      const loose = spill(actor, finds, receipt.goods[0]);
+      // A noisy spoon is a reason to go back, and a reason to wait a
+      // moment before doing so. One fall, one sound at the fallen metal.
+      const loudest = loose.sort((a, b) => contact(b) - contact(a))[0];
+      if (loudest) for (const other of actors.values()) {
+        const { x, y, z, itemId } = loudest, loud = contact(loudest);
+        other.game.monster.hear(loud, loudest);
+        tell?.(other.id, { type: loud > .05 ? "clink" : "stow", x, y, z, loud, weight: FINDS[itemId].grams / 100 });
+        tell?.(other.id, "A lining tore in the " + areaAt(loudest) + ".");
       }
     }
     return receipt;
@@ -93,8 +98,8 @@ export function houseNight(run) {
     // The order in the lining matters for the false bottom.
     const cargo = seat.actor.picks.map((item) => finds.indexOf(item));
     const laid = [];
-    finds.forEach(({ version, x, y, z, turn }, i) => {
-      if (version) laid.push([i, version, x, y, z, turn]);
+    finds.forEach(({ version, x, y, z, turn, padded, rest }, i) => {
+      if (version) laid.push([i, version, x, y, z, turn, padded ? 1 : 0, rest]);
     });
     return { bodies, claims: finds.map((item) => item.owner), cargo, laid: laid.length ? laid : undefined,
       help: seat.actor.help || undefined, candleOut: candleOut || undefined };

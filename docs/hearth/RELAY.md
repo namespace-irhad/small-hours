@@ -60,3 +60,17 @@ The second browser journey starts with a real invitation. It takes the long clim
 ```sh
 CHROMIUM=/usr/bin/chromium node test/hearth/supper.cjs
 ```
+
+### Wax and a torn lining
+
+A third lining request, `pad`, names the metal and the exact curl of wax that was offered, each with its latest revision. The authority checks both again on firm ground. It consumes the wax, lightens the lining and sets the waxed flag on the existing key or spoon. Its claim can move to a partner as usual. The protection ends with this night. Each metal piece can be treated only once.
+
+On a loss, the other player can retrieve loose finds where the sack was last on firm ground. The relay searches the same House collision boxes, rejects blocked or crowded spots and keeps the old position of a piece if there is no place to put it. The loudest loose piece gives away the spill. A saved false-bottom item stays with the original carrier.
+
+The following optional trip passes a waxed key to the visitor. The visitor takes it up to the table after a socket change. The keeper walks to the giant's feet and taps the thimble until the giant grabs them. Both use the normal keyboard controls against Blood to tip the glass. The test ends after the escape, with the keeper's lost sack still to recover.
+
+```sh
+CHROMIUM=/usr/bin/chromium node test/hearth/glass.cjs
+```
+
+![The visitor braces the glass over the other player](preview/under-glass.jpg)

@@ -1,32 +1,46 @@
 // The original sleeping nook is the way out of a House heist. The cloth sack,
 // wick, hunger, pursuit and jar are Blood's. Finds go in a separate sewn lining.
 import { FOOD, HOME } from "../layout.js";
-import { FINDS, small } from "./catalog.js";
+import { FINDS, POCKETS, small } from "./catalog.js";
 import { stackOf } from "./grid.js";
 import { pack } from "./packing.js";
+import { patch } from "./scatter.js";
 import { reward } from "./ledger.js";
 
 export const WICK = { x: 0.6142, z: 2.5 };
 const CORK = FOOD.findIndex((f) => f.name === "cork"), THREAD = FOOD.findIndex((f) => f.name === "thread");
 const LINE = { x: -0.7, y: 0.82, z: 0.12 };
 
-// Metres. A low-risk first trip gives the parts for wraps. The key lies
-// on a noisy patch of bone, the spoon on the table within reach of a giant.
+// Metres. The last two columns are the turn in radians and the difference
+// in mm between Blood's flat support and the carved plank or cobblestone.
+// The bent tooth lies BETWEEN two noisy bones. The kitchen silver stays well
+// clear of the old cutlery and the jar on this side of the table.
 const places = [
-  ["wax", 1.34, 0, 1.54, 0.025],
-  ["red_thread", 1.44, 0, 1.12, 0.03],
-  ["copper_wire", 0.94, 0, 1.43, 0.09],
-  ["brass_key", 0.62, 0, 1.17, 0.19],
-  ["silver_spoon", -0.79, 0.82, -0.1, 0.33],
-  ["mirror_shard", -2.51, 0.45, 2.38, 0.12],
-  ["wax", -4.25, 0.34, 1.54, 0.025],
-  ["copper_wire", -6.86, 0.64, -2.32, 0.09],
+  ["wax", 1.34, 0, 1.552, .025, 1.068, -17.5],
+  ["red_thread", 1.446, 0, 1.132, .03, .406, -9.8],
+  ["copper_wire", .994, 0, 1.442, .09, 1.988, -2],
+  ["brass_key", .608, 0, 1.152, .19, 3.121, -6.6],
+  ["silver_spoon", -.814, .82, -.795, .33, .883, -.6],
+  ["mirror_shard", -2.51, .45, 2.38, .12, 1.348, -1.4],
+  ["wax", -4.256, .34, 1.552, .025, 1.808, 1],
+  ["copper_wire", -6.804, .64, -2.312, .09, 3.39, -1],
+  // A second route through the crack in the hall. The pantry's spoon lies
+  // lengthwise on the low shelf. The last has slipped under the raised trunk
+  // beside the bed. At 13 cm a standing thief cannot follow it in there.
+  ["red_thread", -3.388, 0, 1.776, .03, 3.85, 1.8],
+  ["silver_spoon", -5.791, .4, 2.571, .33, 1.041, -5.9],
+  ["silver_spoon", -4.706, 0, -3.122, .3, -1.502, -2.4],
+  ["mirror_shard", -6.862, .5, -2.101, .12, 1.483, -1.4],
 ];
 
 export function houseFinds(seed) {
-  return places.map(([itemId, x, y, z, loud], i) => ({
-    id: "house:" + seed + ":" + i, itemId, quantity: 1, x, y, z, loud, owner: null, version: 0,
-  }));
+  return places.map(([itemId, x, y, z, loud, turn, rest], i) => {
+    // The same coin toss on both pages and on the relay. On some nights
+    // the spoon is further along the shelf, beyond the egg.
+    if (i === 9 && seed & 1) { z = 3.45; turn = 1.49; rest = -3; }
+    if (i === 10 && seed & 2) { z = -3.54; rest = -2.7; }
+    return { id: "house:" + seed + ":" + i, itemId, quantity: 1, x, y, z, loud, turn, rest, owner: null, version: 0 };
+  });
 }
 export const atHome = (p) => p.x > HOME.x[0] && p.x < HOME.x[1] && p.z > HOME.z[0] && p.z < HOME.z[1];
 
@@ -48,8 +62,14 @@ export function nearFind(game, finds, yaw) {
 }
 
 export function packFinds(finds) {
-  return pack("lining", finds.map(f => stackOf(f.itemId)));
+  return pack("lining", finds.map(f => ({
+    ...stackOf(f.itemId), claim: f.id, padded: !!f.padded,
+  })));
 }
+
+export const clatter = f => f.padded ? 0 : f.itemId === "silver_spoon" ? .15 : f.itemId === "brass_key" ? .06 : 0;
+export const contact = f => f.padded ? .029 : f.loud;
+export const lastWax = pieces => pieces.findLast(f => f.itemId === "wax");
 
 export function traveller(ticket, game) {
   return { id: ticket.actorId, ticket, game, using: false, picks: [], carried: 0, meals: 0, message: "", plan: null };
@@ -59,28 +79,36 @@ function claim(actor, find) {
   if (find.owner) return;
   const item = FINDS[find.itemId];
   if (!packFinds([...actor.picks, find])) {
-    actor.message = "Sack lining full. Carry it home first.";
+    const extra = actor.carried + item.grams - POCKETS.lining.grams;
+    actor.message = (extra > 0 ? extra + " g too heavy" : "No room in the lining") + "   ·   I to set something down";
     return;
   }
   find.owner = actor.id;
   actor.picks.push(find);
   actor.carried += item.grams;
-  actor.message = item.title + " \u00b7 in the lining";
+  actor.message = item.title + (clatter(find) ? "   ·   I to quiet it with wax" : "   ·   in the lining");
 }
 
 // A click names the physical piece and its last known version. The authority
 // supplies the position, noise, inventory and worn kit at the next Blood tick.
 // An old click cannot drop a piece again, even if the same thief got it back.
-export function handleFind(actor, { op, id, version }) {
+export function handleFind(actor, { op, id, version, wax }) {
   const f = actor.picks.find((f) => f.id === id && f.version === version && f.owner === actor.id);
   if (!f || actor.plan) return "Check the lining again.";
-  if (op === "tuck") {
+  if (op === "pad") {
+    if (!clatter(f)) return "Only a bare key or spoon needs wax.";
+    const piece = lastWax(actor.picks);
+    if (!piece || piece.id !== wax?.id || piece.version !== wax?.version || piece.owner !== actor.id)
+      return "Check the beeswax in the lining.";
+    actor.plan = { op, f, piece };
+    return;
+  } else if (op === "tuck") {
     if (!small(f.itemId) || !actor.ticket.progression.equippedIds.includes("false_bottom")) return "It won't fit under the flap.";
   } else if (op !== "lay") return "The stitching holds.";
   actor.plan = { op, f };
 }
 
-function handle(actor, finds, { op, f }) {
+function handle(actor, finds, { op, f, piece }) {
   const { game: g, picks } = actor, p = g.player;
   if (g.mode !== "play" || !g.body.hasSack || p.act || p.climbing || p.carrying || !p.grounded ||
     p.purse.looking || g.body.slip) {
@@ -88,27 +116,37 @@ function handle(actor, finds, { op, f }) {
     return;
   }
   const title = FINDS[f.itemId].title;
-  if (op === "tuck") {
+  if (op === "pad") {
+    // A single curl goes into the cut and a little on each exposed edge.
+    // The rest of the warm wax is lost. The fitting lasts for this trip,
+    // even if the other thief later picks the metal up.
+    if (picks.indexOf(piece) < 0 || piece.owner !== actor.id || !clatter(f)) return;
+    picks.splice(picks.indexOf(piece), 1);
+    actor.carried -= FINDS.wax.grams;
+    piece.owner = "spent";
+    piece.version++;
+    f.padded = true;
+    actor.message = title + " · waxed for this night";
+  } else if (op === "tuck") {
     picks.splice(picks.indexOf(f), 1);
     picks.unshift(f);
     actor.message = title + " · under the false bottom";
   } else {
     // Set it within a toe's reach. Never push pieces through walls, stack two
     // models in the same place, or spawn a second copy for the other thief.
-    const { x, y, z, yaw } = p;
-    if (finds.some((it) => !it.owner && Math.abs(it.y - y) < 0.04 && Math.hypot(it.x - x, it.z - z) < 0.052)) {
-      actor.message = "Take a step. Another find is in the way.";
+    if (!patch(g, finds, p)(f)) {
+      actor.message = "Take a step. There is no clear patch here.";
       return;
     }
     picks.splice(picks.indexOf(f), 1);
     actor.carried -= FINDS[f.itemId].grams;
-    Object.assign(f, { owner: null, x, y, z, turn: yaw });
     actor.message = title + " · at your feet";
   }
   f.version++;
-  const loud = op === "tuck" ? .015 : f.loud;
-  g.monster.hear(loud, p);
-  g.events.push({ type: loud > .05 ? "clink" : "stow", x: p.x, y: p.y, z: p.z, loud,
+  const loud = op === "lay" ? contact(f) : .015;
+  const at = op === "lay" ? f : p;
+  g.monster.hear(loud, at);
+  g.events.push({ type: loud > .05 ? "clink" : "stow", x: at.x, y: at.y, z: at.z, loud,
     weight: FINDS[f.itemId].grams / 100, laid: op === "lay" ? f.itemId : undefined });
 }
 
@@ -185,17 +223,25 @@ export function stepThief(actor, finds, dt, input, allBack = true) {
     wish.drop = false;
   }
   if (g.mode === "over") wish.take = false;
+  if (actor.picks.length && g.mode === "play" && p.grounded && !p.climbing) {
+    const at = actor.foothold ??= {};
+    const here = g.body.hasSack ? p : g.body.sack;
+    at.x = here.x;
+    at.y = here.y;
+    at.z = here.z;
+    at.yaw = p.yaw;
+  }
   const waiting = equipment(actor, dt, wish);
   if (plan) handle(actor, finds, plan);
   if (find && find.owner === actor.id) {
-    const { x, y, z, loud, itemId } = find;
+    const { x, y, z, itemId } = find, loud = contact(find);
     g.monster.hear(loud, find);
     g.events.push({ type: loud > 0.05 ? "clink" : "stow", x, y, z, loud, weight: FINDS[itemId].grams / 100 });
   }
   // Metal rattles against a running thief. Feed the very same sound into both
   // listeners through the exported Blood hear() function.
   if (g.body.hasSack && g.events.some((e) => e.type === "step" && e.run)) {
-    const loud = actor.picks.reduce((v, f) => v + (f.itemId === "silver_spoon" ? 0.15 : f.itemId === "brass_key" ? 0.06 : 0), 0);
+    const loud = actor.picks.reduce((v, f) => v + clatter(f), 0);
     if (loud) {
       g.monster.hear(loud, p);
       g.events.push({ type: "rattle", x: p.x, y: p.y, z: p.z, loud, weight: actor.carried / 100 });

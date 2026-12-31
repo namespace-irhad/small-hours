@@ -181,9 +181,9 @@ export function createLine({ profile, hear, location = globalThis.location,
     acknowledge(token) { send({ type: "ack", token }); },
     tap() { if (status === "online") send({ type: "tap", token: ticket?.token ?? "" }); },
     touch(object, { yaw, pitch }, notes) { send({ type: "touch", object, aim: { yaw, pitch }, notes }); },
-    lining({ op, id, version }) {
+    lining({ op, id, version, wax }) {
       return status === "online" && ticket?.id === "house" &&
-        send({ type: "lining", token: ticket.token, op, id, version });
+        send({ type: "lining", token: ticket.token, op, id, version, wax });
     },
     cancel() { send({ type: "cancel" }); },
     retreat() { if (ticket) send({ type: "retreat", token: ticket.token }); },

@@ -4,6 +4,7 @@ import { routeTable } from "./routes.js";
 import { carpentry, FLAMES } from "./carpentry.js";
 import { keepsakes } from "./keepsakes.js";
 import { find } from "./pieces.js";
+import { pinLight } from "./glint.js";
 import { aperture, lint } from "./optics.js";
 
 // Four lamps is the house's shader contract. Borrow them for the exposure of
@@ -123,6 +124,7 @@ function litter(state, coat, finds) {
   const holder = new T.Group();
   holder.name = "Above the skirting board";
   state.scene.add(holder);
+  const catchLight = pinLight();
   const pieces = finds.map((f, i) => {
     const b = workshop(coat, i + 327, null);
     find(b, f.itemId);
@@ -130,20 +132,37 @@ function litter(state, coat, finds) {
       [-0.007, 0.001, 0.032]], 0.0011, cord);
     b.knob([-0.031, 0.002, -0.009], 0.0027, brass);
     const obj = b.assemble(f.itemId);
+    let padding;
+    if (f.itemId === "silver_spoon" || f.itemId === "brass_key") {
+      const c = workshop(coat, i + 79, null);
+      if (f.itemId === "silver_spoon") {
+        c.knob([-.045, .0065, 0], [.022, .0057, .013], 0xf3cc76, "paint");
+        c.knob([.065, .0053, .001], [.01, .0051, .009], 0xffdf90, "paint");
+      } else {
+        c.knob([.031, .0056, .011], [.014, .0052, .0088], 0xffdf90, "paint");
+        c.knob([.024, .0043, .014], [.006, .0038, .0062], 0xf3cc76, "paint");
+      }
+      padding = c.assemble("wax on the edge");
+      obj.add(padding);
+    }
     holder.add(obj);
-    return obj;
+    return { obj, padding, glint: catchLight(obj, i) };
   });
-  return { holder, show(items) {
+  return { holder, show(items, clock) {
     holder.visible = true;
-    pieces.forEach((obj, i) => {
+    pieces.forEach(({ obj, padding, glint }, i) => {
       const f = items[i];
       obj.visible = !f.owner;
-      if (!obj.visible || (obj.userData.id === f.id && obj.userData.version === f.version)) return;
-      obj.userData.id = f.id;
-      obj.userData.version = f.version;
-      obj.position.set(f.x, f.y + 0.0013, f.z);
-      obj.rotation.y = f.turn ?? .46 * i + .17;
-      state.house.follow(obj, f.x, f.y + .02, f.z, .067);
+      if (!obj.visible) return;
+      if (obj.userData.id !== f.id || obj.userData.version !== f.version) {
+        obj.userData.id = f.id;
+        obj.userData.version = f.version;
+        obj.position.set(f.x, f.y + .001 * f.rest + .0004, f.z);
+        obj.rotation.y = f.turn ?? .46 * i + .17;
+        if (padding) padding.visible = !!f.padded;
+        state.house.follow(obj, f.x, f.y + .02, f.z, .079);
+      }
+      glint(state.camera, clock);
     });
   } };
 }
@@ -160,7 +179,7 @@ export function displays(state) {
       } else den?.hide();
       if (model.mode === "house") {
         items ??= litter(state, coat, model.finds);
-        items.show(model.finds);
+        items.show(model.finds, clock);
       } else if (items) items.holder.visible = false;
     },
     after() {

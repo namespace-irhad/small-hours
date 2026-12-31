@@ -366,3 +366,53 @@ test("the optical setting is physical, shared, repeatable and does not mutate an
   assert.equal(profile.coins, 0);
   assert.equal(profile.home.storyRevision, 2);
 });
+
+test("a waxed key falls beside a torn lining while the tucked thread stays safe", () => {
+  const { room, add, advance } = session();
+  const a = add("host", { equippedIds: ["false_bottom"] }), b = add("join");
+  a.touch();
+  b.touch("house", .357);
+  advance(162);
+  const { token, seed } = room.run;
+  const id = i => "house:" + seed + ":" + i;
+  const take = (c, x, z) => {
+    Object.assign(c.seat().actor.game.player, { x, y: 0, z });
+    c.wish({ take: true });
+    advance(6);
+  };
+  take(a, 1.34, 1.62);
+  take(a, 1.44, 1.18);
+  take(a, .62, 1.22);
+  const spend = { type: "lining", op: "pad", token, id: id(3), version: 0, wax: { id: id(0), version: 0 } };
+  b.receive(spend);
+  a.receive({ ...spend, wax: { id: id(0), version: 3 } });
+  advance(6);
+  assert.deepEqual(a.frame.cargo, [0, 1, 3]);
+  a.receive(spend);
+  a.receive(spend);
+  advance(6);
+  assert.deepEqual(a.frame.cargo, [1, 3]);
+  assert.equal(a.seat().actor.carried, 26);
+  assert.equal(a.frame.claims[0], "spent");
+  assert.equal(a.frame.laid.find(r => r[0] === 3)[6], 1);
+  assert.deepEqual(a.frame.laid, b.frame.laid);
+  a.receive(spend);
+  const p = a.seat().actor.game.player;
+  Object.assign(p, { x: 1.15, y: 0, z: 1.1 });
+  advance(6);
+  room.finish("a", "caught");
+  advance(6);
+  assert.deepEqual(a.last("slip").receipt.goods, ["red_thread"]);
+  assert.equal(b.frame.claims[3], null);
+  const [, version, x, y, z, , padded] = b.frame.laid.find(r => r[0] === 3);
+  assert.ok(version === 2 && padded === 1 && y === 0 && Math.hypot(x - 1.15, z - 1.1) < .04);
+  assert.match(b.last("note").text, /kitchen/);
+  take(b, x, z + .06);
+  assert.deepEqual(b.frame.cargo, [3]);
+  assert.ok(b.seat().actor.picks[0].padded);
+  b.receive({ ...spend, op: "lay" }); // a stale click from the first carrier
+  advance(6);
+  assert.equal(b.frame.claims[3], "b");
+  room.finish("b", "home");
+  assert.deepEqual(b.last("slip").receipt.goods, ["brass_key"]);
+});

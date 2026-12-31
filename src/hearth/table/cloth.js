@@ -1,7 +1,7 @@
 import { GEAR, FINDS, KIT_LIMIT, POCKETS, ROUTES, small } from "../catalog.js";
 import { dimensions, empty, occupied, weight } from "../grid.js";
 import { available, quote } from "../ledger.js";
-import { packFinds } from "../house-run.js";
+import { clatter, contact, lastWax, packFinds } from "../house-run.js";
 import { mark } from "./marks.js";
 
 const coins = (n) => n + (n === 1 ? " coin" : " coins");
@@ -39,10 +39,10 @@ function cloth(from, grid, sel) {
     const selected = at === sel?.at && sel.from === from, [w, h] = s ? dimensions(s) : [1, 1];
     const x = at % width + 1, y = Math.floor(at / width) + 1;
     const long = w !== h;
-    const label = s ? FINDS[s.itemId].title + " ×" + s.quantity + (s.kept ? ", pinned" : "") : "Empty stitch";
+    const label = s ? FINDS[s.itemId].title + " ×" + s.quantity + (s.kept ? ", pinned" : "") + (s.padded ? ", waxed" : "") : "Empty stitch";
     return `<button type="button" data-slot="${at}" data-from="${from}" tabindex="${at === focus ? 0 : -1}"
       aria-label="${label}, ${title}, column ${x}, row ${y}" aria-pressed="${selected}"
-      class="cell${s ? " stack" : ""}${s?.kept ? " kept" : ""}"
+      class="cell${s ? " stack" : ""}${s?.kept ? " kept" : ""}${s?.padded ? " padded" : ""}"
       style="grid-area:${y}/${x}/span ${h}/span ${w};--length:${Math.max(w, h)}">
       ${s ? `<span class="item${h > w && long ? " tall" : ""}">${mark(s.itemId)}</span>` : ""}
       ${s?.quantity > 1 ? '<b>×' + s.quantity + "</b>" : ""}</button>`;
@@ -70,13 +70,18 @@ function loose(model, stack) {
     return "<p>Tap Tab to open the sack. Point at a piece and click to lift it out.</p>";
   }
   const { itemId } = stack;
-  const piece = model.cargo.find((f) => f.itemId === itemId);
+  const piece = model.cargo.find((f) => stack.claim ? f.id === stack.claim : f.itemId === itemId) ?? stack;
   const tuck = small(itemId) && model.equipped.includes("false_bottom");
   const safe = tuck && model.cargo.find((f) => small(f.itemId))?.itemId === itemId;
-  const warning = piece?.loud > .05 ? "It will ring against the floor." : "It will land softly.";
-  return `<p>${warning} Anyone can pick it up with E.</p>
+  const wax = lastWax(model.cargo);
+  const saved = wax && model.equipped.includes("false_bottom") && model.cargo.find(f => small(f.itemId)) === wax;
+  const warning = piece.padded ? "Waxed tonight. No rattle when running." :
+    clatter(piece) ? "It rattles when you run. Spend one beeswax to quiet it." :
+    contact(piece) > .05 ? "It will ring against the floor." : "It will land softly.";
+  const pad = clatter(piece) ? btn("pad", saved ? "Use tucked wax" : "Spend 1 wax", !wax || model.haveSack === false) : "";
+  return `<p>${warning}${pad ? "" : " Anyone can pick it up with E."}</p>
     <div class="operations">${btn("lay", "Lay one down", model.haveSack === false)}
-    ${tuck ? btn("tuck", safe ? "Tucked" : "Tuck one in", safe || model.haveSack === false) : ""}</div>`;
+    ${tuck ? btn("tuck", safe ? "Tucked" : "Tuck one in", safe || model.haveSack === false) : pad}</div>`;
 }
 
 function details(model, view, stock) {
@@ -103,7 +108,8 @@ function details(model, view, stock) {
       ${w !== h ? btn("turn", sel.turn ? "Straighten" : "Turn") : ""}</div>`;
   const bill = sale ? btn("sell", stack.kept ? "Pinned for keeping" : "Sell " + qty + " · " + coins(worth), stack.kept, "trade") : "";
   const pattern = patternFor(stack.itemId);
-  const use = out ? `<p class="ink">${item.use}</p>` :
+  const use = out ? `<p class="ink">${model.mode === "house" && stack.itemId === "wax" ?
+    "Choose a key or spoon to spend this wax on its edges." : item.use}</p>` :
     `<button class="ink pattern-link" data-action="inspect-gear" data-id="${pattern}"
       title="See ${GEAR[pattern].title}">${item.use} &nbsp;›</button>`;
   return `<aside class="paper"><i class="topseal"></i>

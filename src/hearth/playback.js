@@ -100,8 +100,8 @@ export function playback(model, input, local, self, mode = "home", ticket) {
       const finds = model.finds;
       model.help = frame.help ?? 0;
       for (let i = 0; i < finds.length; i++) finds[i].owner = frame.claims[i];
-      for (const [i, version, x, y, z, turn] of frame.laid ?? []) {
-        if (finds[i]?.version < version) Object.assign(finds[i], { version, x, y, z, turn });
+      for (const [i, version, x, y, z, turn, padded, rest = 0] of frame.laid ?? []) {
+        if (finds[i]?.version < version) Object.assign(finds[i], { version, x, y, z, turn, padded: !!padded, rest });
       }
       model.cargo = frame.cargo ? frame.cargo.map((i) => finds[i]) : finds.filter((f) => f.owner === self);
     } else {

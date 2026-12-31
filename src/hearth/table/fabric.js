@@ -139,6 +139,11 @@ svg{display:block;width:100%;height:100%;pointer-events:none;filter:drop-shadow(
   border-radius:50%;background:radial-gradient(circle at 31% 27%,#fff8d8,#b61718 39%,#740905);
   border:1px solid #face80;box-shadow:0 2px 5px #1c0000;
 }
+.cell.padded:after{
+  content:"";position:absolute;left:38%;top:45%;width:.6em;height:.49em;
+  border-radius:55% 39% 61% 40%;background:radial-gradient(ellipse at 30% 27%,#fff9dd,#efc263 64%,#b97820);
+  box-shadow:.08em .17em .13em #40140099;transform:rotate(-22deg);pointer-events:none;
+}
 .cell b{position:absolute;bottom:.08em;right:.17em;font:normal max(11px,.8em)/1.1 Georgia,serif;
   text-shadow:0 0 4px #130400,0 0 3px #130400,0 0 3px #130400}
 .item{position:absolute;inset:10%;display:flex;align-items:center;justify-content:center;pointer-events:none}

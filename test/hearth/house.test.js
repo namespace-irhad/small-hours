@@ -320,3 +320,22 @@ test("disconnect returns a reserved crust without changing what the other body h
   assert.equal(b.game.items[0].bagged, false);
   assert.deepEqual(b.game.player.bag.map((item) => item.name), ["crust2"]);
 });
+
+test("both deeper shelf and trunk placements have a Blood surface and can be reached at floor level", () => {
+  for (const seed of [17, 18]) {
+    const finds = houseFinds(seed);
+    assert.equal(packFinds(finds), null);
+    for (const f of finds.slice(8)) {
+      const a = thief("a", [], 0, seed), g = a.game;
+      position(a, f.x, f.y, f.z + .03);
+      const input = { ...idle, low: f.z < -2.8 };
+      for (let i = 0; i < 24; ++i) stepThief(a, finds, 1 / 120, input);
+      assert.equal(g.player.grounded, true);
+      assert.ok(Math.abs(g.player.y - f.y) < .003);
+      assert.equal(nearFind(g, finds, 0), f);
+      stepThief(a, finds, 1 / 120, { ...input, take: true });
+      assert.equal(f.owner, "a");
+      assert.deepEqual(houseReceipt(a, "home").goods, [f.itemId]);
+    }
+  }
+});

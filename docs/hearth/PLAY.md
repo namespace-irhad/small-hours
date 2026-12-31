@@ -22,6 +22,8 @@ Open [Small Hours](http://127.0.0.1:4343/) in a desktop browser with WebGL 2. Th
 Use **I** to inspect your lining. During a heist the clock keeps running. Tab still handles food. At home **I** or Tab opens both the 5 × 3 lining and the 7 × 5 drawer. The small one takes 120 g, the large one 900 g. Look at the drawers beside the brass hatch and press E for the same inspection.
 
 * In the House, select a find in the lining and choose **Lay one down**. Anyone can tap E to pick it up. Metal makes a sound the giants hear. Stand on firm ground with a free hand. If several pieces share a stitch, this sets down just one.
+* A bare key or spoon rattles when you run. Pick it in **I** and spend one curl of beeswax to stop the rattle and soften the clink. The wax stays on the piece when a companion picks it up and wears off at the end of the night. Your steps still make noise. Save the wax instead if you need it for your wraps.
+* Look under the hall skirting in the left-hand wall way. Listen for the floorboards and stay low under the beams. Beyond the hall, check along the pantry's low shelf and under the raised bedroom trunk for silver. The whole house holds more than one lining can take.
 * The false bottom catches the first small piece you take. In the House, select another small find and choose **Tuck one in** to switch it. The flap works if caught. Withdrawing or being caught in daylight costs the whole haul.
 * Beyond the House, Tab opens the physical sack with both food and valuables. Click a piece to take it out. A companion can see you checking the bag. Only the thief who gets a piece home can store it, sell it or fit it.
 * Pick a piece to inspect its pattern, mass, price and use. Drag it to a free stitch or pick the destination with a second click. R turns a long piece, even during a drag. Shift-click quickly transfers a whole stack. Drop a whole stack on the first stitch of a different one to swap them. Watch for the green edge.
@@ -43,6 +45,7 @@ Pin a find you want to keep. Look left of the route desk, just above the cracked
 ```sh
 npm run test:hearth
 node scripts/hearth-pressure.mjs
+node scripts/hearth-ground.mjs
 ```
 
 For the browser test, also install Python Playwright with Chromium. Start the local relay in another terminal after building. The script starts fresh browser storage and requires a loopback URL. If Playwright manages the browser, omit the browser argument.
@@ -67,6 +70,8 @@ Start the [local relay](RELAY.md). Open the same game address on both devices. P
 **Q** taps your thimble. A little needle points to the spot for your companion, even if you move. The high and low notes come from different thieves. Use it to lead someone home, or take a risk and draw attention away from them. Anyone listening can hear it.
 
 On the first grab, look for the jar on the kitchen table. A companion standing on the table can face its left or right side and hold **E** to push. The captive presses the opposite key when the glass comes their way and lets go on the return. Under the same jar, alternate **W** and **S** between you. Watch for the giant's finger.
+
+If a second grab ends one thief’s night, listen for the spill. Look for the sewing pins on the floor where that thief last carried the sack. A companion can still get these pieces home. The first thief keeps only what their false bottom saved.
 
 ### The other two models
 

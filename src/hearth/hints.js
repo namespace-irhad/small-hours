@@ -1,5 +1,5 @@
 import { FINDS, ROUTES } from "./catalog.js";
-import { atHome, atWick, nearFind } from "./house-run.js";
+import { atHome, atWick, clatter, nearFind } from "./house-run.js";
 import { brace } from "./glass.js";
 import { notes, TINES, TUNE, PULSE } from "./ferry.js";
 
@@ -60,7 +60,8 @@ export function prompt(model, state) {
     const near = nearFind(g, model.finds, input.yaw);
     if (near) {
       const item = FINDS[near.itemId];
-      return ["E", item.title, item.grams + " g   ·   " + item.price + (item.price === 1 ? " coin" : " coins") + " at the hatch"];
+      const risk = near.padded ? "   ·   Waxed" : clatter(near) ? "   ·   Rattles when running" : near.loud > .05 ? "   ·   Clinks" : "";
+      return ["E", item.title, item.grams + " g   ·   " + item.price + (item.price === 1 ? " coin" : " coins") + " at the hatch" + risk];
     }
     if (atHome(p) && atWick(p, input.yaw)) {
       if (model.other?.player && !atHome(model.other.player))

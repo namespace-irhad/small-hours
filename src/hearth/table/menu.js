@@ -1,5 +1,6 @@
 import { FINDS, GEAR, POCKETS } from "../catalog.js";
 import { dimensions, matches, move, occupied } from "../grid.js";
+import { lastWax } from "../house-run.js";
 import { bar, currentStock, page, pick, selection } from "./cloth.js";
 import { mark } from "./marks.js";
 import { style, weave } from "./fabric.js";
@@ -160,10 +161,14 @@ export function table({ state, model, clear, apply, withdraw, lining, speak, ret
       } else if (action === "confirm") {
         close();
         withdraw();
-      } else if (model.mode === "house" && (action === "lay" || action === "tuck")) {
-        const item = view.held.findLast((f) => f.itemId === view.sel?.itemId);
+      } else if (model.mode === "house" && ["lay", "tuck", "pad"].includes(action)) {
+        const stack = selection(stock, view.sel);
+        if (!stack) return draw("Check the lining again.");
+        const item = FINDS[stack.itemId].stack === 1 ? view.held.find(f => f.id === stack.claim) :
+          view.held.findLast(f => f.itemId === stack.itemId);
         if (!item) return draw("Check the lining again.");
-        const problem = lining({ op: action, id: item.id, version: item.version });
+        const wax = action === "pad" ? lastWax(view.held) : undefined;
+        const problem = lining({ op: action, id: item.id, version: item.version, wax });
         if (problem) return draw(problem);
         close();
       } else hint();

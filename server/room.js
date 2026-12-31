@@ -240,7 +240,7 @@ export class Room {
   finish(id, result) {
     const s = this.members.get(id);
     if (!s?.actor) return;
-    s.pending = this.night.leave(id, result);
+    s.pending = this.night.leave(id, result, (other, e) => this.tell(other, e));
     recover(this.home, s.pending.clues);
     if (s.pending.result === "home") {
       // One stroke for a successful party, even if only the visitor escaped.
