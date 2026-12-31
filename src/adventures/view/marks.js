@@ -7,11 +7,22 @@ export function instances(k, parent, geometry, material, n) {
   cloud.instanceMatrix.setUsage(T.DynamicDrawUsage);
   parent.add(cloud);
   const place = new T.Object3D();
+  let eye;
   return {
     cloud,
-    start() { cloud.count = 0; },
+    start(at) { cloud.count = 0; eye = at; },
     add(x, y, z, w, h, d, yaw = 0, tilt = 0, lean = 0) {
       if (cloud.count >= n) return;
+      // A flying chip at the four-millimetre near plane can fill the
+      // whole picture. Feather small debris out before it hits the lens.
+      if (eye) {
+        const square = (x - eye.x) ** 2 + (y - eye.y) ** 2 + (z - eye.z) ** 2;
+        if (square < .0016) return;
+        if (square < .0072) {
+          const fade = (square - .0016) / .0056;
+          w *= fade; h *= fade; d *= fade;
+        }
+      }
       place.position.set(x, y, z);
       place.scale.set(w, h, d);
       place.rotation.set(tilt, yaw, lean, "YXZ");

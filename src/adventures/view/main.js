@@ -37,7 +37,7 @@ function lights(k, scene, g) {
     const p = g.threat;
     const pos = p.strike ?? (p.warning && !p.active ? p.next : p.head);
     flame.position.set(pos.x, pos.y + .084, pos.z);
-    flame.intensity = p.active ? (sea ? .029 : .024) : p.warning ? .017 : 0;
+    flame.intensity = p.active ? (sea ? .029 : .024 * p.wake) : p.warning ? .017 : 0;
     if (p.strike) flame.intensity = .075;
   }
   return { update, direction: key.position };

@@ -5,6 +5,7 @@ import * as T from "three";
 import { clamp, mix, random, smooth, RATE } from "../measure.js";
 import { instances, impressions } from "./marks.js";
 import { trace } from "./rift.js";
+import { impression } from "./impression.js";
 
 const dents = `void main(){
     float stain = how.x, deep = how.y, danger = how.z, waking = how.w;
@@ -48,8 +49,14 @@ function ridge(k, root) {
 
 function hollow(k, root, g) {
   const ink = impressions(k, root, 48, dents), rim = ridge(k, root), t = g.threat;
-  const pieces = instances(k, root, new T.IcosahedronGeometry(1, 0), k.mat.black, 128);
-  const dust = instances(k, root, new T.IcosahedronGeometry(1, 0), k.mat.heat, 134);
+  const pieces = instances(k, root, new T.IcosahedronGeometry(1, 0), k.mat.black, 174);
+  const dust = instances(k, root, new T.IcosahedronGeometry(1, 0), k.mat.heat, 204);
+  const stampAt = impression(k, root, g, pieces, dust);
+  const foot = { x: 0, y: 0, z: 0 };
+  function roof(x, z, width) {
+    foot.x = x; foot.z = z;
+    return g.space.roof(foot, width * 1.8) - 1.8 * width;
+  }
   const roll = random(g.seed ^ 81);
   const burst = Array.from({ length: 96 }, () => ({
     a: 2 * Math.PI * roll(), s: .73 + .56 * roll(), v: roll(),
@@ -59,14 +66,16 @@ function hollow(k, root, g) {
     ink.stamp(x, .00092, z, r * 3.26, r * 3.13, turn, fade, depth, danger, hot);
     if (fade > .08) rim.add(x, -.00031, z, r * 1.13, .004 * fade, r * 1.08, turn);
   }
-  return () => {
-    ink.start(); pieces.start(); dust.start(); rim.start();
+  return (eye) => {
+    ink.start(); pieces.start(eye.position); dust.start(eye.position); rim.start();
     const time = g.tick / RATE;
+    stampAt();
     for (const d of t.dents) {
       const age = (g.tick - d.tick) / RATE, r = d.deep ? .16 : .071;
-      const heat = 1 - smooth(.03, .68, age);
-      disturb(d.x, d.z, r, 1 - smooth(.28, 3.4, age), d.deep ? .94 : .35, 0, heat, d.tick);
-      if (d.deep && age < .41) {
+      const cold = !t.ways.closest(d);
+      const heat = cold ? 0 : 1 - smooth(.03, .68, age);
+      disturb(d.x, d.z, r, 1 - smooth(.28, 3.4, age), cold ? .12 : d.deep ? .94 : .35, 0, heat, d.tick);
+      if (d.deep && age < .41 && !cold) {
         // Short jets of hot filings fling themselves away from the dent
         // on contact. Gravity returns each one to the floor before it fades.
         for (let i = 0; i < 32; i++) {
@@ -76,7 +85,7 @@ function hollow(k, root, g) {
           const distance = .072 + age * (.34 + .741 * b.s);
           const x = d.x + Math.cos(b.a) * distance, z = d.z + Math.sin(b.a) * distance;
           const w = b.w * heat;
-          dust.add(x, h, z, w * .68, w * 1.71, w * .83, b.a, age * 8.3);
+          if (h <= roof(x,z,w)) dust.add(x, h, z, w * .68, w * 1.71, w * .83, b.a, age * 8.3);
         }
       }
     }
@@ -88,22 +97,19 @@ function hollow(k, root, g) {
       const x = mix(t.head.x, target.x, reach), z = mix(t.head.z, target.z, reach);
       const wake = locked ? 1 : t.wake;
       const stamp = locked ? 1 : smooth(0,.8,lift);
-      const r = .107 + .023 * Math.cos(time * 11) * (1 - stamp) + .087 * stamp;
-      disturb(x, z, r, wake, .77, stamp, 1, .34);
-      // There is time to leave the marked spot, even if the first heavy
-      // thud was behind the player. This mark never follows a dodging thief.
-      if (aim && lift < .68)
-        ink.stamp(aim.x, .0014, aim.z, .58, .58, 0, 1 - smooth(.36,.675,lift), .83, lift, 1);
+      const r = .107 + .023 * Math.cos(time * 11) * (1 - stamp) + .051 * stamp;
+      disturb(x, z, r, wake, .77, t.warning ? .14 : stamp, 1, .34);
       for (const b of burst) {
         const u = (time * b.s * 1.79 + b.v) % 1, swing = Math.sin(u * Math.PI);
         const free = (.073 + .084 * (1 - u)) * b.s;
         const a = b.a + swing * .5 * b.turn + lift * b.turn * .47;
-        const d = mix(free, (.067 + .089 * b.s), stamp);
+        const d = mix(free, (.015 + .089 * b.s), stamp);
         const kx = x + Math.sin(a) * d, kz = z + Math.cos(a) * d;
-        const heave = .044 + .061 * b.high;
-        const airborne = (.025 + .26 * b.high) * smooth(.013, .67, lift);
-        const y = wake * ((locked ? .051 : heave) * swing + airborne);
+        const heave = (.044 + .061 * b.high) * (t.warning ? 1.31 : 1);
+        const airborne = (.025 + .173 * b.high) * smooth(.013, .67, lift);
         const width = b.w * (.21 + .79 * swing) * wake;
+        const y = wake * ((locked ? .051 : heave) * swing + airborne) * (1 - smooth(.84,1,lift));
+        if (y > roof(kx,kz,width) || (aim && y > .128 && d < .074)) continue;
         pieces.add(kx, y, kz, width * 1.67, width * .41, width, a, 3 * u, a + 6 * b.turn);
         const ember = width * (.13 + .49 * b.v + .38 * stamp);
         dust.add(kx, y * .84, kz, ember, ember * (.74 + 1.26 * stamp), ember, a);

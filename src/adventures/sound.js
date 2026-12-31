@@ -98,6 +98,41 @@ export function score(ctx, run, volume) {
     knock(at, size * .41, f * 2.023, .78, { after: .008 });
     knock(at, size * .28, f * 3.83, .36, { after: .016 });
   }
+  // The pressure is continuous, so either the shutter or the lamp can
+  // silence it in mid-pull. Follow the actual strike, including a longer
+  // draw for a heavy sack. Do not queue another clang after a light cut.
+  function windlass() {
+    const stereo = pan(base,0), motor = gain(0,stereo), teeth = gain(0,stereo);
+    const pitch = source(motor, 92), rasp = source(teeth, 1755, true, 1.26);
+    pitch.start(); rasp.start();
+    sustained.push(pitch, rasp);
+    let before, tooth;
+    return () => {
+      const aim = g.threat.strike;
+      if (!aim) {
+        if (before != null) {
+          ease(motor.gain, 0, .019);
+          ease(teeth.gain, 0, .012);
+          before = null;
+        }
+        return;
+      }
+      const u = clamp((g.tick - aim.tick) / (aim.impact - aim.tick));
+      const at = spatial(aim), rise = u * u * (3 - 2 * u);
+      const slot = u < .41 ? 0 : u < .67 ? 1 : u < .872 ? 2 : 3;
+      if (aim.tick === before && slot > tooth) {
+        knock(aim, .094, 783 + slot * 69, .146, { end: 1257 });
+        knock(aim, .11, 1763, .109, { hiss: true });
+      }
+      tooth = slot;
+      before = aim.tick;
+      ease(stereo.pan, at.pan, .04);
+      ease(pitch.frequency, 92 + 428 * u * u, .026);
+      ease(motor.gain, (.012 + .071 * rise) * at.level, .042);
+      ease(teeth.gain, (.044 + .14 * rise) * at.level, .042);
+    };
+  }
+  const tension = sea ? null : windlass();
   const pace = { wood: 371, board: 297, brine: 1526, crust: 2660, stone: 628, cloth: 753,
     rail: 1802, metal: 1117, ash: 583 };
   // The loudest piece knocks against the lining with a little delay.
@@ -222,11 +257,13 @@ export function score(ctx, run, volume) {
         knock(e, v * 1.44, 211, .31, { hiss: true });
         knock(e, v * .24, 412, .39, { after: .042 });
         break;
+      case "scrape":
+        knock(e, .22, 1022, .33, { rise: .057, q: 2.08, hiss: true });
+        knock(e, .064, 245, .38, { rise: .062, end: 119 });
+        break;
       case "draw":
-        knock(e, .142, 92, .19, { rise: .65, end: 611 });
-        knock(e, .28, 1742, .17, { rise: .63, hiss: true });
-        for (const after of [.027, .31, .511])
-          knock(e, .115, 784, .176, { after, end: 1038 });
+        knock(e, .092, 784, .19, { end: 1038 });
+        knock(e, .16, 2169, .147, { hiss: true });
         break;
       case "strike":
         knock(e, .136, 207, .91, { end: 49 });
@@ -397,10 +434,13 @@ export function score(ctx, run, volume) {
       air(sea ? .028 + .04 * tide : g.changed ? .015 : .033);
       turn(sea ? .0032 * tide : .014 + .0048 * Math.sin(2.23 * t));
       harm(sea ? .0025 * tide : .0061);
-      presence(danger ? (sea ? .13 : .092) * at.level : 0, at.pan);
+      presence(danger ? (sea ? .13 : .092 * h.wake) * at.level : 0, at.pan);
       watch(t);
       if (sea) ebb();
-      else machinery(t);
+      else {
+        machinery(t);
+        tension();
+      }
       inside(t);
       if (sea && t > when) {
         const distant = { x: 3 * (roll() - .5), z: -1.6 };

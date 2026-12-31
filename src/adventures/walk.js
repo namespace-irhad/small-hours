@@ -5,6 +5,7 @@ import { STEP, THIEF, clamp, flat, here, mix, pt, smooth } from "./measure.js";
 import { RISER } from "./space.js";
 
 const LOW = 0.11, SOLE = THIEF.radius;
+const ACCELERATION = 8, STAND = .48, SHORTEN = .42;
 const height = (low) => mix(THIEF.height, LOW, low);
 const noise = { stone: 1, wood: 1.1, board: 1.3, cloth: 0.43, crust: 0.94, brine: 1.25, rail: 1.6, ash: 0.63, metal: 1.85 };
 
@@ -49,7 +50,7 @@ function stoop(g, input, dx, dz) {
   const tunnel = wall && wall.min[1] >= p.y + LOW && !space.hit(x, p.y, z, LOW);
   if (input.low || b.roof || tunnel) b.low = Math.min(1, b.low + STEP / (p.speed > 0.35 ? 0.15 : 0.32));
   else {
-    const up = Math.max(0, b.low - STEP / 0.48);
+    const up = Math.max(0, b.low - STEP / STAND);
     if (!space.hit(p.x, p.y, p.z, height(up))) b.low = up;
   }
 }
@@ -129,6 +130,20 @@ function step(g, run) {
   g.sound("step", p, Math.min(1, loud * tread + g.clink * (run ? 1 : 0.16)), surface);
 }
 
+function pace(p, run, wrapped) {
+  const load = .8 * p.load, snug = clamp(2 * p.purse.filled - 1);
+  const grip = wrapped ? .94 : 1;
+  const full = run ? .62 * grip * (1 - .45 * load) : .21 * (1 - .35 * load);
+  return full * (1 - .16 * snug);
+}
+
+// How long to clear a spot from rest in the open. Allow for the slower
+// of the two soles. The exponential pickup gives away at most v / k of
+// distance. Rising out of a crouch loses v * SHORTEN * STAND / 2 more.
+export function escapeTime(p, distance) {
+  return distance / pace(p, true, true) + 1 / ACCELERATION + SHORTEN * STAND * .5;
+}
+
 export function walk(g, input) {
   const { player: p, body: b, space } = g;
   p.yaw = input.yaw;
@@ -142,11 +157,9 @@ export function walk(g, input) {
   stoop(g, input, dx, dz);
   const busy = (p.act && p.act.kind !== "throw") || p.purse.looking || g.pinned;
   const run = g.running = input.run && !b.roof && !busy;
-  const load = 0.8 * p.load, snug = clamp(2 * p.purse.filled - 1);
-  const grip = g.gear.has("felt_wraps") ? 0.94 : 1;
-  const stride = run ? 0.62 * grip * (1 - 0.45 * load) : 0.21 * (1 - 0.35 * load);
-  const speed = busy ? 0 : stride * (1 - (run ? 0.42 : 0.45) * b.low) * (1 - 0.16 * snug) * (p.stunned > 0 ? 0.15 : 1);
-  const f = 1 - Math.exp(-STEP * (p.grounded ? (run ? 8 : 12) : 1.5));
+  const stride = pace(p, run, g.gear.has("felt_wraps"));
+  const speed = busy ? 0 : stride * (1 - (run ? SHORTEN : .45) * b.low) * (p.stunned > 0 ? .15 : 1);
+  const f = 1 - Math.exp(-STEP * (p.grounded ? (run ? ACCELERATION : 12) : 1.5));
   p.vx += (dx * speed - p.vx) * f;
   p.vz += (dz * speed - p.vz) * f;
   const x = p.x, z = p.z, heightNow = height(b.low);

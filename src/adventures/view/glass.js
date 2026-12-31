@@ -33,7 +33,8 @@ function glance(g, value, dt) {
       if (g.pinned) { distance = 0; striking = 1; }
     }
   }
-  const amount = 1 - smooth(.115, sea ? .49 : .86, distance);
+  const ready = sea || g.pinned || h.strike ? 1 : h.wake;
+  const amount = (1 - smooth(.115, sea ? .49 : .86, distance)) * ready;
   const speed = 1 - Math.exp(-dt * (amount > value.z ? 13 : 7));
   value.z += (amount - value.z) * speed;
   value.w += (striking - value.w) * (1 - Math.exp(-dt * 19));

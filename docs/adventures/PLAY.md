@@ -34,13 +34,17 @@ The bright lip around a shadow means a path back to the Hollow. The red handle o
 
 The casting goes out. Look back at the extra length of dark under the hoist. Set the lamp on the left side of the anvil to sever it. A friend can also hold a control. A second way back leads down the outer treads to the east arch. If a dent pins you, hold E to slip out of the sack. Get into the light before the next blow.
 
-Try turning the pressure around. At the edge of the first shadow, throw a crumb straight down the lane. Listen for it to strike the ash. The Hollow can follow a bounce or a rolling apple along a connected shadow. A shutter or lamp can cut the sound off from it. Once a blow is raised, step away from its mark.
+Try turning the pressure around. At the edge of the first shadow, throw a crumb straight down the lane. Listen for it to strike the ash. The Hollow can follow a bounce or a rolling apple along a connected shadow. A shutter or lamp can cut the sound off from it.
+
+Listen for a scrape. There is still time for a throw. Once the ash lifts round your feet and the winch starts ticking, the mark stays where it is. Release Space and sprint across the rim of filings. A heavy mark takes longer to rise, but the sack slows you down. The extra time is short. A slit of light stops a blow even when there is another way round for the Hollow.
 
 You have three loose crumbs. After the third click, a throw costs a meal or, with no food left, a valuable. It rolls or bounces until it comes to rest. Retrieve it before leaving. The secured find and the memories stay inside.
 
 From the spoon, take the far end of the grating for a close look at the cracked mirror. Go down the four treads. There is room to crouch through the flue between the tall stack and the outer wall. The apple on the far side is now in shadow. Listen for the pressure building as you head out past the oven. Sprint away from the mark once the Hollow commits to a blow.
 
 Once a crumb has made it home, both shadows will already be connected when you arrive. The shutter alone will no longer protect the centre. Start at the wooden lunch stand on the left and climb the two weights in the corner. Cross the fallen blade to pick up something to eat. Look down from the press before you drop.
+
+For a full sack on a later night, start with the red thread under the right cheek. Come out the same way and climb its two steps for the wire on top of the press beyond. Return to the lunch stand for wax and cheese. Cross the blade for the egg. Drop off the outside edge of the press and sprint through the narrow shade to the west steps. Take the silver spoon above them and the glass at the far end of the grating. Leave the loaf where it is. Go down and crawl through the flue for the apple. If the Hollow finds you there, wait for the mark, dash past it toward the press and double back around the oven. Leave by the side arch with five goods and nine mouthfuls.
 
 ## What comes back
 

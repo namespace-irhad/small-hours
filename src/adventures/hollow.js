@@ -3,20 +3,25 @@
 // committed to a spot on the floor so stepping back into light still works.
 import { RATE, STEP, clamp, flat, here, pt } from "./measure.js";
 import { shadowWays } from "./shadows.js";
+import { escapeTime } from "./walk.js";
 
-// A sprint starts from rest. Allow a quarter second to react, then enough
-// time to clear the 194 mm strike with a load, including acceleration.
-const GATHER = Math.round(0.58 * RATE), RAISE = Math.round(0.83 * RATE);
+const GATHER = Math.round(0.58 * RATE);
+// A heavier impression takes longer to raise. Start the clock once, at
+// commitment. A quarter second to react, then a dash from rest on open
+// ground, including the rise out of a crouch and 16 mm beyond the lip.
+function raise(p, radius) {
+  return Math.ceil(RATE * Math.max(.83, .25 + escapeTime(p, radius + .016)));
+}
 export const PIN = Math.round(2.15 * RATE);
 export function makeHollow(g) {
   const ways = shadowWays(), origin = ways.origin(), mark = ways.origin();
   // The shared press is made before its first visitor arrives. Its actor,
   // clock and controls are available only while the host is stepping it.
   let call = null, heardAt = -Infinity, echo = 0, quiet = 0, walked = 0, rest = 0;
-  let wait = GATHER;
+  let wait = GATHER, lastPull = -Infinity;
   const hollow = {
     kind: "hollow", ways, head: ways.origin(), active: false, marking: false, dents: [],
-    strike: null, near: Infinity, connected: false, wake: 0, radius: 0.194,
+    strike: null, near: Infinity, connected: false, warning: false, wake: 0, radius: 0.194,
     hear(event) {
       if (event.type === "bounce" || event.type === "sack" || event.type === "other" || event.type === "roll") {
         const at = ways.closest(event);
@@ -28,7 +33,7 @@ export function makeHollow(g) {
     update() {
       const p = g.player, t = g.tick, h = hollow.head;
       const shifted = ways.change(g.changed, g.open("iris"), g.open("wick"));
-      if (shifted && hollow.strike && !ways.closest(hollow.strike)) {
+      if (shifted && hollow.strike && !ways.spans(h, hollow.strike)) {
         // The shadow at the target can be severed while the travelling
         // pressure itself is still on the connected side of the gap.
         g.sound("snuff", hollow.strike, .28, "ash");
@@ -63,7 +68,7 @@ export function makeHollow(g) {
       if (hollow.active && --wait <= 0) {
         const stride = STEP * (0.46 + 0.32 * clamp(echo * 1.4) + 0.04 * p.load);
         const left = ways.advance(h, aim ?? origin, rest > 0 || hollow.strike ? 0 : stride);
-        if (quiet > 1 && !aim && left < 0.001) hollow.active = false;
+        if (quiet > 1 && !aim && !hollow.strike && left < 0.001) hollow.active = false;
         if (left > 0 && !hollow.strike && rest <= 0) walked += stride;
         if (walked >= 0.151) {
           walked -= 0.151;
@@ -71,8 +76,8 @@ export function makeHollow(g) {
           g.sound("dent", h, 0.32 + 0.11 * echo, "ash");
         }
         if (target && !call && rest <= 0 && !hollow.strike && left < 0.11 &&
-            g.space.clear(pt(h.x, 0.07, h.z), pt(p.x, 0.07, p.z), 0.018)) {
-          hollow.strike = { ...here(p), tick: t, impact: t + RAISE };
+            ways.spans(h, p) && g.space.clear(pt(h.x, 0.07, h.z), pt(p.x, 0.07, p.z), 0.018)) {
+          hollow.strike = { ...here(p), tick: t, impact: t + raise(p, hollow.radius) };
           g.sound("draw", p, 0.54, "ash");
         }
       }
@@ -80,7 +85,7 @@ export function makeHollow(g) {
       if (attack && t >= attack.impact) {
         hollow.dents.push({ ...here(attack), tick: t, deep: true });
         g.sound("slam", attack, 0.9, "ash");
-        const landed = target && ways.closest(attack) && flat(p, attack) < hollow.radius &&
+        const landed = target && flat(p, attack) < hollow.radius && ways.spans(attack, p) &&
           g.space.clear(pt(attack.x, .07, attack.z), pt(p.x, .07, p.z));
         if (landed) g.strike();
         // It cannot wind up another blow while its weight is still on the
@@ -89,8 +94,18 @@ export function makeHollow(g) {
         hollow.strike = null;
       }
       while (hollow.dents.length && t - hollow.dents[0].tick > 3.4 * RATE) hollow.dents.shift();
-      hollow.wake = clamp(hollow.wake + STEP * (hollow.active ? 4 : -3));
+      // After a miss the filings settle. They begin to rise a third of
+      // a second before it can close on a new mark.
+      hollow.wake = clamp(hollow.wake + STEP * (hollow.active && rest < .34 ? 4 : -5));
       hollow.near = hollow.active && target ? ways.advance(h, target) : Infinity;
+      // A scrape before it settles on a mark. A throw can still turn it
+      // aside. Once the filings stand up it will never move the blow.
+      const pull = !call && rest <= 0 && !hollow.strike && hollow.near <= .49;
+      if (pull && !hollow.warning && t - lastPull > 1.2 * RATE) {
+        lastPull = t;
+        g.sound("scrape", h, .31, "ash");
+      }
+      hollow.warning = pull;
       const fear = hollow.strike ? 1 : target ? 0.18 + 0.82 * clamp(1 - hollow.near / 1.65) : 0;
       p.fear += (fear - p.fear) * (1 - Math.exp(-STEP * (fear > p.fear ? 12 : 1.5)));
     },
