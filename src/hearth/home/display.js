@@ -4,6 +4,7 @@ import { routeTable } from "./routes.js";
 import { carpentry, FLAMES } from "./carpentry.js";
 import { keepsakes } from "./keepsakes.js";
 import { find } from "./pieces.js";
+import { aperture, lint } from "./optics.js";
 
 // Four lamps is the house's shader contract. Borrow them for the exposure of
 // this room only. Restore every lamp before the house's next visibility pass.
@@ -16,7 +17,7 @@ const pools = [
   [[0.012, 0.338, 4.142], [0.71, 0.026, 3.755], [0.38, 0.66, 1], 0.124],
 ];
 
-function lend({ house, camera, picture }) {
+function lend({ house, camera, picture, game }) {
   const lamps = house.lamps.map(({ light }) => {
     const { shadow, target } = light, eye = shadow.camera;
     const pos = new T.Vector3(), aim = new T.Vector3(), color = new T.Color();
@@ -53,9 +54,9 @@ function lend({ house, camera, picture }) {
     };
   });
   const point = new T.Vector3();
-  let frame = 0;
+  let frame = 0, next = 0, yaw = 0, pitch = 0;
   return {
-    take(levels) {
+    take(levels, clock, company) {
       camera.layers.mask = MASK;
       let strongest = 0;
       for (let i = 0; i < lamps.length; i++) {
@@ -63,8 +64,17 @@ function lend({ house, camera, picture }) {
         const strength = power / (0.04 + d);
         if (strength > strongest) { strongest = strength; picture.toward.set(...at); }
       }
-      for (let i = 0; i < lamps.length; i++) lamps[i].take(i, levels[i] ?? 1, frame === 0 || i === frame % 4);
-      frame++;
+      // The candles vary in intensity, but their positions stay fixed. When
+      // a lone thief stands still only slow breathing casts a moving shadow.
+      const p = game.player;
+      const moving = company || p.speed > .018 || Math.abs(yaw - p.yaw) + Math.abs(pitch - pitch) > .04;
+      const due = !frame || moving || clock >= next;
+      for (let i = 0; i < lamps.length; i++) lamps[i].take(i, levels[i] ?? 1, !frame || (due && i === frame % 4));
+      if (due) {
+        yaw = p.yaw; pitch = p.pitch;
+        next = clock + .09;
+        frame++;
+      }
       picture.uniforms.exposure.value = 2.26;
       picture.haze.fireLight.value.set(0, 0, 0);
       picture.haze.candleLight.value.set(0, 0, 0);
@@ -81,7 +91,8 @@ function lend({ house, camera, picture }) {
 function room(state, coat) {
   let view;
   const shop = workshop(coat);
-  const build = carpentry(shop), pins = routeTable(shop, () => view), shelf = keepsakes(shop, coat);
+  const build = carpentry(shop), pins = routeTable(shop, () => view, coat), shelf = keepsakes(shop, coat);
+  const draught = lint(shop, candles);
   const object = shop.assemble("The drawer behind the bed"), light = lend(state);
   state.scene.add(object);
   return {
@@ -89,15 +100,20 @@ function room(state, coat) {
     before(clock, model) {
       view = model;
       object.visible = true;
-      const levels = build(clock, model.online);
+      const company = model.line.other?.online && !model.line.other.away;
+      const levels = build(clock, model.online, company);
+      const lightOnWall = aperture(model.projection);
+      coat.glints.set(levels[0], levels[1], levels[2], lightOnWall);
+      draught(clock, lightOnWall, state.renderer.domElement.height);
       pins(clock);
-      shelf(model);
-      light.take(levels);
+      shelf(model, clock);
+      light.take(levels, clock, company);
     },
     after() { light.give(); },
     hide() {
       if (!object.visible) return;
       object.visible = false;
+      coat.glints.set(1, 1, 1, 0);
       light.release();
     },
   };

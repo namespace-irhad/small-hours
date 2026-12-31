@@ -1,7 +1,7 @@
 import * as T from "three";
 import { atlas, tag, tide } from "./prints.js";
 import { button, coin, spool } from "./pieces.js";
-import { HALF, PI, TURN, bronze, brass, cord, iron, linen, silver, tar } from "./workshop.js";
+import { HALF, PI, TURN, bronze, brass, cord, iron, linen, silver, tar, workshop } from "./workshop.js";
 
 const running = 0xe9b85b;
 const warm = () => new T.MeshBasicMaterial({ color: new T.Color(1.52, 0.58, 0.105) });
@@ -70,7 +70,22 @@ function foundry(b) {
   b.box([0, -0.067, 0.012], [0.143, 0.012, 0.053], bronze, "metal");
 }
 
-export function routeTable(shop, source) {
+// Only the standalone file or a companion carrying a different set of
+// routes needs the ties. Leave the type on the edge of the stand clear.
+function binding(coat) {
+  const tie = workshop(coat, 975);
+  for (const direction of [-1, 1]) {
+    tie.wire([[-.081, .067 + direction * .021, .014], [-.061, .074 + direction * .016, .032],
+      [0, .074, .043], [.063, .074 - direction * .014, .031], [.081, .068 - direction * .02, .012]],
+    .0027, 0xc68b51, "sack", 15, 5);
+  }
+  tie.ring([0, .074, .047], .008, .0022, brass, "metal", [], 15);
+  tie.box([0, .062, .047], [.025, .018, .009], bronze, "metal");
+  tie.knob([0, .062, .052], [.002, .0034, .0014], tar);
+  return tie.assemble("Line tied shut");
+}
+
+export function routeTable(shop, source, coat) {
   const b = shop.sub([0.79, 0, 3.486]);
   for (const x of [-0.385, 0.385]) for (const z of [-0.148, 0.075]) {
     b.box([x, 0.033, z], [0.048, 0.066, 0.042], 0xe4c8a5);
@@ -99,18 +114,21 @@ export function routeTable(shop, source) {
     label.box([0, 0, -0.003], [0.211, 0.041, 0.007], 0x765435, "metal");
     label.panel([0, 0, 0.001], [0.211, 0.041], tag(id));
     for (const x of [-0.093, 0.093]) label.knob([x, 0, 0.002], 0.003, iron);
-    const lock = new T.Mesh(new T.BoxGeometry(0.003, 0.013, 0.006), new T.MeshStandardMaterial({ color: bronze }));
-    lock.scale.x = 16;
-    stand.add(lock, [0, 0.043, 0.036], [0, 0, 0.052]);
+    const lock = id === "house" ? null : stand.add(binding(coat));
     const pins = [0xd84128, 0x86b9ab].map((color, i) => {
-      const pin = new T.Mesh(new T.SphereGeometry(0.0074, 12, 7),
+      const pin = new T.Mesh(i ? new T.OctahedronGeometry(0.009) : new T.SphereGeometry(0.0074, 12, 7),
         new T.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.47 }));
-      stand.add(pin, [(i - 0.5) * 0.029, 0.044, 0.043]);
+      const stem = new T.Mesh(new T.CylinderGeometry(.0012, .0012, .024, 6),
+        new T.MeshStandardMaterial({ color: brass, metalness: .53 }));
+      stem.rotateX(Math.PI / 2);
+      stem.position.z = -.012;
+      pin.add(stem);
+      stand.add(pin, [(i - 0.5) * 0.032, 0.046, 0.065]);
       return pin;
     });
     const gleam = new T.Mesh(new T.OctahedronGeometry(0.004), new T.MeshBasicMaterial({ color: 0xffc979 }));
     label.add(gleam, [0, -0.024, 0.004]);
-    markers.push({ id, pins, gleam, lock });
+    markers.push({ id, pins, gleam, lock, placed: [0, 0] });
   }
   spool(b, [0.366, 0.077, 0.025], 0.023, 0.062, cord, [0, 0, -0.08]);
   b.wire([[0.37, 0.114, 0.046], [0.388, 0.079, 0.066], [0.359, 0.075, 0.099],
@@ -122,12 +140,16 @@ export function routeTable(shop, source) {
   b.rod([-0.188, 0.081, 0.09], [-0.177, 0.081, 0.091], 0.0046, brass);
   return (clock) => {
     const { routes, focus, votes } = source();
-    for (const { id, pins, gleam, lock } of markers) {
-      lock.visible = !routes.includes(id);
+    for (const { id, pins, gleam, lock, placed } of markers) {
+      if (lock) lock.visible = !routes.includes(id);
       gleam.visible = focus === id;
       gleam.position.y = -0.002 + 0.0015 * Math.sin(clock * 3.1);
-      pins[0].visible = votes.a === id;
-      pins[1].visible = votes.b === id;
+      for (let k = 0; k < 2; k++) {
+        const pin = pins[k], here = votes[k ? "b" : "a"] === id;
+        if (here && !pin.visible) placed[k] = clock;
+        pin.visible = here;
+        if (here) pin.position.z = .026 * (1 - T.MathUtils.smoothstep(clock - placed[k], 0, .145));
+      }
     }
   };
 }

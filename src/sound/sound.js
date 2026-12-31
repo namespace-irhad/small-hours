@@ -34,6 +34,8 @@ export async function loadSound({ context } = {}) {
     },
     frame(dt, camera, game) { desk?.frame(dt, camera, game); },
     setVolume(v) { volume = clamp(v); desk?.setVolume(volume); },
+    // Optional room effects follow the same pause, volume, ears and limiter.
+    get effects() { return desk?.effects; },
   };
 }
 
@@ -365,6 +367,7 @@ function build(ctx, buffers, volume, live) {
 
   return {
     ctx,
+    effects: { ctx, ears, play },
     setVolume(v) { ease(master.gain, v, 0.03); },
     frame(dt, camera, game) {
       dt = Math.min(dt, 0.1);

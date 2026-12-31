@@ -16,7 +16,7 @@ const one = (stock) => {
 
 // One modal work surface. Escape goes back to the room, not to the title.
 // The sealed drawer remains inaccessible from an expedition.
-export function table({ state, model, clear, apply, withdraw, speak }) {
+export function table({ state, model, clear, apply, withdraw, speak, cue = () => {} }) {
   const host = document.createElement("div");
   host.id = "hearth-table";
   host.hidden = true;
@@ -80,6 +80,7 @@ export function table({ state, model, clear, apply, withdraw, speak }) {
     clear();
     host.hidden = true;
     model.menu = false;
+    if (grab) cue(atHatch() || atLine() ? "shut" : "fold");
     if (grab && state.title.mode === "play") canvas.requestPointerLock?.()?.catch?.(() => {});
   }
 
@@ -88,6 +89,7 @@ export function table({ state, model, clear, apply, withdraw, speak }) {
     if (state.title.mode !== "play" || model.mode === "title" ||
       (out() && !["lining", "line"].includes(station))) return;
     if (!ready) host.style.setProperty("--grain", weave()), ready = true;
+    cue(station);
     clear();
     if (!out()) model.line?.cancel();
     model.menu = true;
@@ -104,6 +106,7 @@ export function table({ state, model, clear, apply, withdraw, speak }) {
   function change(details, message, follow) {
     if (out()) return;
     const result = apply({ ...details, revision });
+    cue(result.ok ? details.type : "refused");
     if (result.ok) follow?.(result.profile.stock);
     draw(result.ok ? message : result.why);
   }
@@ -132,10 +135,12 @@ export function table({ state, model, clear, apply, withdraw, speak }) {
     }
     const part = selection(stock, view.sel);
     if (action === "panel") {
+      cue("page");
       view.panel = id;
       return draw("", '[data-action="panel"][aria-pressed=true]');
     }
     if (action === "inspect-gear") {
+      cue("inspect");
       if (id) view.fitting = id;
       view.panel = "gear";
       return draw("", '[data-action="inspect-gear"][aria-pressed=true]');
@@ -157,6 +162,7 @@ export function table({ state, model, clear, apply, withdraw, speak }) {
     const { from, at, quantity, itemId } = view.sel;
     if (action === "turn") {
       if (dimensions(part)[0] === dimensions(part)[1]) return hint("This piece is square.");
+      cue("turn");
       view.sel.turn = !view.sel.turn;
       return draw("", "[data-action=turn]");
     }
@@ -179,6 +185,7 @@ export function table({ state, model, clear, apply, withdraw, speak }) {
     if (!stack || (view.sel?.from === from && view.sel.at === at && view.sel.turn)) return transfer(from, at);
     view.sel = pick(stock, from, at);
     if (shift && !out()) return transfer(other(from));
+    cue("inspect");
     draw("", '[data-from="' + from + '"][data-slot="' + at + '"]');
   }
 

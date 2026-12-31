@@ -125,12 +125,87 @@ def solo(browser, options):
     print("PASS · title, no network, desk, keyboard pickup, wick, quick transfer, pin, sale and receipt")
 
 
+def fittings(browser, options):
+    """Carry four items back along the floor, then pay with parts or cash."""
+    p = Player(browser, options, "fittings")
+    p.context.set_offline(True)
+    p.rise()
+    p.walk(1, "e")
+    # A deterministic walk in the existing Blood house. The copper and the
+    # bent tooth both make enough noise for a giant to hear the pickup.
+    route = [
+        (125, "w", 0), (228, "d", 0), (208, "w", 0), (20, None, 0), (1, "e", 0),
+        (124, "w", 0), (20, None, 0), (1, "e", 0),
+        (104, "a", 0), (58, "s", 0), (18, None, 2), (1, "e", 2),
+        (69, "w", 0), (99, "a", 0), (19, None, 1.5), (1, "e", 1.5),
+    ]
+    for n, key, yaw in route:
+        p.walk(n, key, yaw, -.34)
+    assert p.get("m.cargo.map(o => o.itemId)") == ["wax", "red_thread", "copper_wire", "brass_key"]
+    assert not p.get("m.profile.stock.lining.some(Boolean)")
+    for n, key in [(206, "d"), (344, "s"), (231, "a"), (106, "s")]:
+        p.walk(n, key, 0)
+    p.walk(27, yaw=.55, pitch=-.34)
+    p.walk(64, "e")
+    p.walk(176)
+    assert p.get("m.mode === 'home' && m.profile.stock.lining.filter(Boolean).length === 4")
+    assert p.get("m.profile.sales === 0 && m.profile.coins === 0")
+    p.walk(120, yaw=-.3, pitch=-.1)
+    p.page.keyboard.press("i")
+
+    def button(action):
+        return p.page.locator("[data-action=" + action + "]")
+
+    def slot(index):
+        return p.page.locator("[data-from=lining][data-slot='" + str(index) + "']")
+
+    for at in [2, 3]:
+        slot(at).click(modifiers=["Shift"])
+    slot(0).click()
+    if options.out:
+        p.draw("stock")
+    p.page.keyboard.press("r")
+    slot(6).click()
+    assert p.get("m.profile.stock.lining[6].itemId === 'brass_key' && m.profile.stock.lining[6].turned")
+    p.page.keyboard.press("Escape")
+    p.walk(124, "w", -1.466, .01)
+    p.walk(20)
+    assert p.get("m.focus === 'hatch'")
+    p.draw("kept")
+    echo = "s.hearth.object.getObjectByName('the wrong side').visible"
+    assert not p.get(echo)
+    p.walk(1, "e")
+    slot(6).click()
+    button("sell").click()
+    assert p.get("m.profile.sales === 1 && m.profile.coins === 5")
+    assert p.get("m.profile.soldIds") == ["brass_key"]
+    p.page.locator("[data-action=panel][data-id=gear]").click()
+    assert button("buy").is_enabled() and button("make").is_enabled()
+    if options.out:
+        p.draw("price")
+    button("make").click()
+    assert p.get("m.profile.equippedIds") == ["felt_wraps"]
+    assert p.get("m.profile.coins === 4 && !m.profile.stock.drawer.some(Boolean)")
+    assert p.get("m.profile.stock.lining[4].itemId === 'copper_wire'")
+    button("equip").click()
+    assert p.get("m.profile.equippedIds.length === 0 && m.profile.gear.length === 1")
+    button("equip").click()
+    p.page.keyboard.press("Escape")
+    p.draw("sold")
+    assert p.get(echo)
+    assert p.get("JSON.parse(localStorage['thief-hearth']).equippedIds") == ["felt_wraps"]
+    assert not p.sockets
+    p.close()
+    print("PASS · four finds, both cloths, turn, keep control, key sale, plate echo, parts and fittings")
+
+
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--url", default="http://127.0.0.1:4343/")
     cli.add_argument("--browser", help="Path to Chromium if installed separately from Playwright")
     cli.add_argument("--width", default=704, type=int)
     cli.add_argument("--height", default=396, type=int)
+    cli.add_argument("--fittings", action="store_true", help="Longer offline run with a four-item haul and a fitting")
     cli.add_argument("--out", type=Path, help="Optional directory for a few in-game views, outside the repo")
     options = cli.parse_args()
     assert urlsplit(options.url).hostname in ("127.0.0.1", "localhost", "::1"), "Use a local test relay"
@@ -140,7 +215,7 @@ def main():
             "--disable-dev-shm-usage", "--disable-background-timer-throttling", "--disable-renderer-backgrounding",
         ])
         try:
-            solo(browser, options)
+            (fittings if options.fittings else solo)(browser, options)
         finally:
             browser.close()
 

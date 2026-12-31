@@ -4,6 +4,7 @@ import { openJournal } from "./journal.js";
 import { focus, renderBody, spawn, walkDen } from "./den.js";
 import { houseFinds, houseReceipt, stepThief, traveller } from "./house-run.js";
 import { displays } from "./home/display.js";
+import { smallSounds } from "./home/small-sounds.js";
 import { hints } from "./hints.js";
 import { table } from "./table/menu.js";
 import { speakingLine } from "./table/speaker.js";
@@ -21,6 +22,7 @@ export function createHearth(state, ask, clear) {
   const { game, input, night, picture, figure, body } = state;
   const book = openJournal(night.record), display = displays(state), updateHints = hints(state), away = passage(state);
   const partner = guest(state, note), invitation = invite(location);
+  const accents = smallSounds(state.sound);
   let first = true, initial = true, pose = spawn(), active, message = "", left = 0, parcel;
   let room = publicHome(book.profile), pictures, pending, previousClock = 0;
 
@@ -39,7 +41,7 @@ export function createHearth(state, ask, clear) {
     get home() { return room; },
   };
   const speak = speakingLine(model, prepare, invitation);
-  const desk = table({ state, model, clear, apply, withdraw, speak });
+  const desk = table({ state, model, clear, apply, withdraw, speak, cue: accents.cue });
 
   function note(text, time = 2.8) { message = text; left = time; }
 
@@ -86,6 +88,7 @@ export function createHearth(state, ask, clear) {
   function reset() {
     desk.close(false);
     away.leave(true);
+    accents.quiet();
     partner.hide();
     clear();
     first = true;
@@ -105,6 +108,7 @@ export function createHearth(state, ask, clear) {
     parcel = null;
     if (shared) line.acknowledge(receipt.token);
     if (done) return;
+    accents.cue(receipt.result === "home" ? "safe" : "caught");
     const n = receipt.goods.length;
     note(receipt.result === "home" ? (n ? "Home · " + n + (n === 1 ? " find" : " finds") + " in the lining" : "Home again") :
       receipt.result === "caught" ? (n ? "Caught · one small find saved" : "Caught · the lining is empty") :
@@ -134,6 +138,8 @@ export function createHearth(state, ask, clear) {
     first = false;
     desk.close(false);
     partner.hide();
+    accents.quiet();
+    accents.cue("depart");
     left = 0;
     model.countdown = model.projection = 0;
     if (ticket.id !== "house") {
@@ -296,6 +302,7 @@ export function createHearth(state, ask, clear) {
       if (model.online) partner.draw(model.mode, pictures?.guest, Math.min(.1, clock - previousClock), clock);
       previousClock = clock;
       display.before(clock, model);
+      accents.frame(model, game.player, pictures?.guest?.player);
       updateHints(model);
     },
     after() { display.after(); },

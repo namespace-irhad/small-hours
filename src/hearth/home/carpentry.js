@@ -1,7 +1,9 @@
 import * as T from "three";
 import { HALF, PI, TURN, bronze, brass, cord, iron, linen, tar } from "./workshop.js";
 import { button, coin, spool, wax } from "./pieces.js";
-import { slit } from "./prints.js";
+import { matchPaper, slit } from "./prints.js";
+import { blanket, stitches } from "./stitches.js";
+import { salvage, windowSill } from "./salvage.js";
 import { candleFlame } from "../../room/fire.js";
 
 export const FLAMES = [
@@ -91,26 +93,20 @@ function carpet(b) {
 function bed(shop) {
   const b = shop.sub([0.188, 0, 4.558], [0, 0.12]);
   b.box([0, 0.024, 0], [0.392, 0.047, 0.233], 0xe6c79b, "plank", 0.006);
-  b.box([0, 0.027, -0.117], [0.273, 0.035, 0.006], 0x8e4536, "paint");
+  b.box([0, 0.024, -0.117], [0.308, 0.046, 0.006], 0x8e4536, "paint");
+  b.panel([0, 0.024, -0.121], [0.293, 0.045], matchPaper(), [0, PI]);
   b.box([0, 0.048, 0], [0.41, 0.01, 0.24], 0xd5ad86);
   b.knob([0.008, 0.064, -0.003], [0.22, 0.04, 0.139], linen, "sack", [], 25);
   b.knob([-0.133, 0.111, 0], [0.064, 0.031, 0.112], 0xffdfaa, "sack", [0, 0.024, -0.147], 22);
-  const cloth = new T.PlaneGeometry(0.281, 0.346, 33, 39);
-  const pos = cloth.attributes.position;
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i), z = pos.getY(i);
-    const gather = 0.005 * Math.sin(x * 185 + z * 28) + 0.003 * Math.sin(80 * z + 0.32);
-    const curl = Math.max(0, Math.abs(z) - 0.093);
-    const fold = 0.024 * Math.exp(-Math.pow((x + 0.11) / 0.016, 2));
-    pos.setXYZ(i, x, 0.114 - 11 * curl * curl - 0.032 * Math.pow((x + 0.053) / 0.198, 4) + gather + fold,
-      z - Math.sign(z) * curl * 0.53 + gather * 0.7);
-    cloth.attributes.uv.setXY(i, x * 7.4, z * 7.4);
-  }
-  cloth.computeVertexNormals();
-  b.cast(cloth, [0.056, 0, 0], 0xa3593d, "sack");
-  button(b, [0.136, 0.114, -0.054], 0.016, 0x584a3d, [0.05, 0.17, 0.11]);
+  blanket(b);
   b.box([0.312, 0.048, 0.006], [0.112, 0.095, 0.113], 0xb68c68);
-  for (const y of [0.025, 0.065]) b.box([0.312, y, -0.052], [0.105, 0.036, 0.011], linen);
+  for (const y of [0.025, 0.065]) {
+    const open = y > 0.04 ? 0.018 : 0;
+    b.box([0.312, y, -0.052 - open / 2], [0.105, 0.036, 0.011 + open], linen);
+    b.knob([0.312, y, -0.062 - open], [0.008, 0.007, 0.006], brass);
+  }
+  b.wire([[0.306, 0.084, -0.064], [0.288, 0.082, -0.078], [0.283, 0.053, -0.085], [0.255, 0.025, -0.079]], 0.0016, cord);
+  b.box([0.312, 0.094, 0], [0.13, 0.008, 0.125], linen, "wood");
 }
 
 function line(shop) {
@@ -133,14 +129,38 @@ function line(shop) {
   button(b, [0.147, 0.114, 0.04], 0.0237, 0xb77748);
   const eye = new T.Mesh(new T.SphereGeometry(0.012, 14, 8), new T.MeshStandardMaterial({ color: brass, emissive: 0xbb4c16 }));
   b.add(eye, [0, 0.254, 0]);
+  // A spare clapper on the copper wire. One knock as the second thimble
+  // picks up, another as it lets go. The eye alone means the line is open.
+  const hook = b.sub([0.123, 0.269, 0.007], [0, 0, -0.06]);
+  hook.wire([[-0.047, -0.06, -0.026], [-0.027, 0.022, -0.028],
+    [0, 0.032, 0.002], [0, 0.021, 0.006]], 0.0026, bronze);
+  hook.ring([0, 0.018, 0.006], 0.007, 0.0017, brass);
+  const bell = new T.Mesh(new T.LatheGeometry([[.003, .01], [.011, .004], [.012, -.011],
+    [.019, -.02], [.019, -.024], [.015, -.023], [.011, -.015], [.01, -.003]].map((p) => new T.Vector2(...p)), 16),
+    new T.MeshStandardMaterial({ color: 0xe3b466, emissive: 0x542300, metalness: .46, roughness: .39 }));
+  const clapper = new T.Mesh(new T.SphereGeometry(.005, 9, 6), eye.material);
+  clapper.position.y = -.025;
+  bell.add(clapper);
+  hook.add(bell, [0, 0.005, 0.006]);
   const port = b.sub([-0.258, 0.312, -0.004]);
   port.disc([0, 0, 0], 0.151, 0.025, 0x33261e, "metal", [HALF], 36);
   port.panel([0, 0, 0.014], [0.272, 0.272], slit());
   port.ring([0, 0, 0.02], 0.138, 0.009, bronze, "metal", [], 38);
   for (const a of [0.04, 0.04 + HALF]) port.box([0, 0, 0.021], [0.275, 0.008, 0.014], 0xbc9a76, "wood", 0.002, [0, 0, a]);
-  return (online) => {
+  windowSill(port);
+  let before = false, start = -4;
+  return (online, together, time) => {
     eye.material.color.setHex(online ? 0x99e4cd : brass);
     eye.material.emissive.setHex(online ? 0x328584 : 0x9c3a17);
+    if (Boolean(together) !== before) {
+      start = time;
+      before = !!together;
+    }
+    const t = time - start;
+    bell.rotation.z = Math.sin(28 * t) * 0.76 * Math.exp(-4.4 * t);
+    bell.material.emissive.setHex(together ? 0x71501f : 0x311300);
+    clapper.position.x = Math.cos(28 * t) * 0.009 * Math.exp(-4.3 * t);
+    eye.material.emissiveIntensity = together ? 1 + 0.24 * Math.sin(time * 2.3) : 0.47;
   };
 }
 
@@ -163,6 +183,8 @@ export function carpentry(shop) {
   plaster(shop.sub([1.69, 0, 3.985], [0, -HALF]), 1.53, [-0.658, -0.347, 0.35, 0.65]);
   carpet(shop.sub([0.79, 0, 3.995], [0, -0.025]));
   bed(shop);
+  stitches(shop);
+  salvage(shop);
   const signal = line(shop);
   // A line of mismatched buttons on the floor is their way to the latch.
   for (let i = 0; i < 11; i++) {
@@ -172,5 +194,5 @@ export function carpentry(shop) {
     else coin(shop, [x, 0.001, z], r());
   }
   const flames = candles(shop);
-  return (clock, online) => { signal(online); return flames(clock); };
+  return (clock, online, together) => { signal(online, together, clock); return flames(clock); };
 }

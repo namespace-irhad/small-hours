@@ -24,6 +24,10 @@ export const FURNITURE = {
   lens: [0.616, 0.967, 4.399, 4.75],
   chart: [1.033, 1.534, 4.526, 4.75],
   bed: [-0.11, 0.421, 4.365, 4.75],
+  nightstand: [0.436, 0.558, 4.463, 4.59],
+  sill: [-0.11, 0.053, 4.103, 4.305],
+  grain: [0.163, 0.279, 3.319, 3.43],
+  books: [1.237, 1.468, 3.258, 3.464],
 };
 const solids = Object.values(FURNITURE), radius = THIEF.radius;
 export const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));

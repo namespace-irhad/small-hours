@@ -98,7 +98,7 @@ export function atlas() {
       const c = Math.cos(a), s = Math.sin(a);
       path([[720 + 12 * s, 242 - 12 * c], [720 + l * c, 242 + l * s], [720, 242]], null, 0, i % 2 ? "#5841323f" : "#dda0454b");
     }
-    for (const r of [26, 138, 143, 167, 185, 193]) circle(720, 242, null, "#77472d84", 2);
+    for (const radius of [26, 138, 143, 167, 185, 193]) circle(720, 242, radius, null, "#77472d84", 2);
     ctx.setLineDash([11, 9]);
     path([[102, 442], [290, 135], [551, 420], [712, 126], [1196, 187], [999, 343], [1243, 430]], "#7b291a", 5);
     ctx.setLineDash([]);
@@ -210,4 +210,45 @@ export function slit() {
     }
   });
   return new T.MeshBasicMaterial({ map, alphaTest: 0.5, color: 0xcde7ff });
+}
+
+// The front of an old match sleeve. A scrap of the same lighthouse can be
+// recognised in the drawing even after its water has rubbed away.
+export function matchPaper() {
+  return paper(engraving(736, 112, ({ ctx, path, circle, sheet, r }) => {
+    sheet("#c7914e", 2);
+    ctx.fillStyle = "#78402a";
+    ctx.fillRect(11, 10, 712, 92);
+    const leading = "#dfac62", sky = "#334850";
+    for (const y of [15, 97]) path([[14, y], [718, y]], leading, 3);
+    for (const s of [-1, 1]) {
+      ctx.save();
+      ctx.translate(368, 56); ctx.scale(s, 1);
+      for (let i = 0; i < 6; i++) {
+        const x = i * 44 + 96, y = i % 2 ? -11 : 13;
+        path([[x - 17, y - 9], [x + 1, y + 4], [x + 21, y + 3]], "#b2663a", 3);
+        path([[x - 7, y], [x, y - 14], [x + 7, y], [x, y + 12]], leading, 2, i % 2 ? "#904029" : sky);
+        circle(x, y, 3.8, leading);
+      }
+      for (const y of [-30, 33]) path([[99, y], [339, y]], "#c08145", 2);
+      ctx.restore();
+    }
+    ctx.save();
+    ctx.translate(368, 56); ctx.scale(1.72, 1);
+    circle(0, 0, 51, sky, leading, 5); ctx.clip();
+    for (let i = 0; i < 38; i++) circle(-46 + 92 * r(), -47 + 61 * r(), 1.3 * r(), "#dfc883");
+    circle(-19, -15, 13, "#eeb365");
+    path([[4, 18], [10, -22], [16, -22], [20, 18]], leading, 2, leading);
+    path([[5, -24], [13, -34], [22, -24]], leading, 1, leading);
+    path([[14, -20], [11, -18], [-55, 12]], "#f7d388", 2);
+    for (let i = 0; i < 5; i++) {
+      const y = 17 + 6 * i;
+      path(Array.from({ length: 42 }, (_, j) => [j * 3 - 58, y + 2 * Math.sin(j * 0.83 + 1.5 * i)]), leading, 2);
+    }
+    ctx.restore();
+    for (let i = 0; i < 122; i++) {
+      const x = r() * 736, y = r() * 112;
+      path([[x, y], [x + r() * 18, y + 1]], "#ffd38d34", 0.4 + 2 * r());
+    }
+  }, 521));
 }

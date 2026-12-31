@@ -38,9 +38,10 @@ For the browser test, also install Python Playwright with Chromium. Start the lo
 
 ```sh
 python3 test/hearth/browser.py --browser /usr/bin/chromium
+python3 test/hearth/browser.py --browser /usr/bin/chromium --fittings
 ```
 
-The test opens the generated HTML through the server. It enters with the keyboard, disconnects the network after the initial page load, walks out and back, checks both records, transfers wax, pins it and sells it at the grille. It uses the existing manual game clock, precise look angles and real keyboard inputs. Supply `--out /tmp/hearth-views` for optional pictures. The software WebGL driver can check rendering and state. Physical GPU timing requires a separate measurement.
+The test opens the generated HTML through the server. It enters with the keyboard, disconnects the network after the initial page load, walks out and back, checks both records, transfers wax, pins it and sells it at the grille. The fittings route carries four pieces home, turns a key, sells it and buys wraps with parts. Both use the existing manual game clock, precise look angles and real keyboard inputs. Supply `--out /tmp/hearth-views` for optional pictures. The software WebGL driver can check rendering and state. Physical GPU timing requires a separate measurement.
 
 ## Take a second thief
 
