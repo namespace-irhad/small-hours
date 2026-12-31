@@ -41,3 +41,12 @@ If the run has an inventory outside the original house, its own player *view* ca
 ## Rig ownership
 
 Use one independent rig per actor. The local game calls `hands.update` before `figure.update`, which adjusts the camera it receives. Never pass the player's camera, live food objects or mutable inventory to a remote body. The head is hidden in first person and `figure.faceless(false)` enables it for observers. Reuse the same skeleton proportions for other players. Reset on a change of world, not for ordinary interpolated packets.
+
+## Shared anchors with the character artist
+
+Keep the bind hierarchy, the existing names, world scale and rest joint locations. Motion owns the joint solvers, foot placement, arm transport, finger curl and contact tests. Character owns the skin, hand surface, clothes, the physical sack in `src/sack.js` and inspection framing in `src/stash.js`. Both branches can use the original assets on their own.
+
+- After `bag.update(options)`, `bag.hem(angle, out)` returns the current rim position **in world metres**, as before. The angle is measured along the cut of the cloth, in radians. It is independent of the actor's yaw. The grip follows this visible surface. Preserve its winding and seam, including the sample at −2.3 for the neck.
+- `options.at` is the middle of the mouth. The strap runs in world space from the shoulder to the neck, with a null terminal point resolved by the sack itself. `floor` is the local floor height in the same world frame. No additional camera transform is needed.
+- An optional `options.load` in [0, 1] can convey the normalized burden for cloth response. Treat a missing field as the original behaviour. The existing `full` describes fill and `grow` describes size. The hands rig owns the mouth trajectory and its follow-through. Keep any secondary fabric motion relative to that frame.
+- No extra grip target is required. A new character accessory should leave the bearing pads of the fingers and the inner lip of the rim accessible. The movement tests measure contact after skinning and can be rerun against the integrated art.
