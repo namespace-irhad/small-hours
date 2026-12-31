@@ -1,6 +1,6 @@
 import * as T from "three";
 import { print, warning } from "./print.js";
-import { clamp, random, smooth } from "../measure.js";
+import { remaining } from "../measure.js";
 
 export const dimensions = ({ min: a, max: b }) => ({
   x: (a[0] + b[0]) * .5, y: (a[1] + b[1]) * .5, z: (a[2] + b[2]) * .5,
@@ -205,7 +205,8 @@ function wheel(k, parent, base, action, c) {
       arm.visible = stem.visible = !on;
       flame.position.y = on ? .009 : base + .018;
     }
-    if (action !== "tie" && action !== "lamp") arm.rotation.y = turn * 4.79;
+    if (action !== "tie" && action !== "lamp")
+      arm.rotation.y = turn * (.73 + 4.06 * remaining(g, c.name));
     flame.visible = on || (action === "tie" && g.gear.has("spool"));
     const ending = (g.until(c.name) - g.tick) / 120;
     flame.scale.y = 1 + .21 * Math.sin(g.tick * .09) + (ending > 0 && ending < 2 ? .58 * Math.sin(g.tick * .17) : 0);

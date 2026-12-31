@@ -18,11 +18,15 @@ Follow the gap between the broken rails to the two lips of salt. Climb to the al
 
 Watch the glass gauge beside the outlet or listen for three last drops. A companion holding the wheel can keep the salt washed. Alone, you have eight and a half seconds before it starts recording again. At the upturned boat, follow the red end below the painted hull for a low way through. Climb from the wood beside it to reach the bread on top.
 
+Bring the ring home and come back on another night. The cable drum by the end of the eastern rail is hollow now. Crouch before you reach its mouth. There is silvered glass inside and wet salt right under it.
+
 ## The Noon Foundry
 
 The bright lip around a shadow means a path back to the Hollow. The red handle on the left opens a shutter at the start. Cross the middle to the three black steps. On the anvil, turn right and climb toward the pouring lip. Lean over the spoon to take the still-warm crumb.
 
 The casting goes out. Look back at the extra length of dark under the hoist. Set the lamp on the left side of the anvil to sever it. A friend can also hold a control. A second way back leads down the outer treads to the east arch. If a dent pins you, hold E to slip out of the sack. Get into the light before the next blow.
+
+Once a crumb has made it home, both shadows will already be connected when you arrive. The shutter alone will no longer protect the centre. Start at the wooden lunch stand on the left and climb the two weights in the corner. Cross the fallen blade to pick up something to eat. Look down from the press before you drop.
 
 ## What comes back
 
@@ -34,7 +38,7 @@ The ten-minute night runs on simulation time. Only a successful return banks foo
 - `node tests/adventures/built.cjs live` opens the built page with no query. It checks the normal title, pointer lock, both trips from the burrow and the return arches on the game's ordinary frame loop. It prints input event delay and time to the first observed simulation movement. Neither includes scanout time.
 - `node tests/adventures/built.cjs doors` drives real keyboard and mouse events from the original title in a fresh Chromium context. It checks both trips, the house record and the return to a changed location.
 - `node tests/adventures/built.cjs mistakes` tests the torn sack, recovery and a failed escape, followed by an external clock handoff.
-- `node tests/adventures/built.cjs cellar` and `node tests/adventures/built.cjs attic` exercise the two direct starts. Append `?adventure=cellar&seed=137` or `?adventure=attic&seed=137` to the built page URL for the same starting layout.
+- `node tests/adventures/built.cjs cellar` and `node tests/adventures/built.cjs attic` exercise the direct starts and the new route on a second trip to each place. Append `?adventure=cellar&seed=137` or `?adventure=attic&seed=137` to the built page URL for the same starting layout on a fresh profile.
 
 Browser checks need Playwright for Node and Chromium. Neither is a game dependency. Expose an existing Playwright via `NODE_PATH`, if necessary. Set `CHROMIUM` to an executable path to use an installed browser, `WIDTH` and `HEIGHT` for viewport size and `SWIFTSHADER=1` for a software WebGL check on a trusted local build. The test opens only a loopback server. Outside the plain `live` launch the checks use the game's existing `?test&manual` clock, advancing `live` between selected `step` pictures. They sample gameplay without teleporting or granting items. `CAPTURE_DIR` writes optional JPEG samples outside the source tree. Software render times do not predict GPU frame rate.
 

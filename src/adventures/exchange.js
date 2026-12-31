@@ -94,7 +94,7 @@ export function exchange(g, actorId, onEvent, world) {
 
   function snapshot() {
     const events = [];
-    if (g.changed) events.push(event("seam", { name: "theft", closed: true }));
+    if (g.changed && !g.level.cooled) events.push(event("seam", { name: "theft", closed: true }));
     if (g.level.shortcut.active || g.level.shortcut.pending) events.push(event("shortcut", { name: "gangway" }));
     for (const [name, c] of controls) events.push(event("seam", { name, closed: c.until === c.tick, tick: c.tick, actorId: c.actorId }));
     for (const [id, e] of owns) {

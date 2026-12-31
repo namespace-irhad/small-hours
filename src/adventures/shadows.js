@@ -46,7 +46,11 @@ export function shadowWays() {
     const state = +stolen + 2 * iris + 4 * wick;
     if (pattern === state) return false;
     pattern = state;
-    for (const e of list) e.on = (!e.after || stolen) && !(e.control === "iris" ? (iris || wick) : e.control === "wick" && wick);
+    for (const e of list) {
+      const available = !e.after || stolen;
+      e.cut = available && (e.control === "iris" ? iris || wick : e.control === "wick" && wick);
+      e.on = available && !e.cut;
+    }
     paths = connect(list);
     return true;
   }

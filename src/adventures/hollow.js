@@ -4,9 +4,12 @@
 import { RATE, STEP, clamp, flat, here, pt } from "./measure.js";
 import { shadowWays } from "./shadows.js";
 
-const GATHER = 0.58 * RATE, RAISE = Math.round(0.54 * RATE);
+// A sprint starts from rest. Allow a quarter second to react, then enough
+// time to clear the 194 mm strike with a load, including acceleration.
+const GATHER = Math.round(0.58 * RATE), RAISE = Math.round(0.83 * RATE);
 export function makeHollow(g) {
   const ways = shadowWays(), origin = ways.origin(), mark = ways.origin();
+  ways.change(g.changed, false, false);
   let call = null, heardAt = -Infinity, echo = 0, quiet = 0, walked = 0, rest = 0;
   let wait = GATHER;
   const hollow = {
@@ -22,9 +25,19 @@ export function makeHollow(g) {
     },
     update() {
       const p = g.player, t = g.tick, h = hollow.head;
+      for (const c of g.level.controls) if (c.action !== "tie" && g.until(c.name) - t === RATE)
+        g.sound("ratchet", c, .21, "metal");
       const shifted = ways.change(g.changed, g.open("iris"), g.open("wick"));
+      if (shifted && hollow.strike && !ways.closest(hollow.strike)) {
+        // The shadow at the target can be severed while the travelling
+        // pressure itself is still on the connected side of the gap.
+        g.sound("snuff", hollow.strike, .28, "ash");
+        hollow.strike = null;
+        rest = 1.42;
+      }
       if (shifted && !h.e.live) {
         // An isolated dent sinks. Its next journey has to begin at the mouth.
+        if (hollow.active && rest <= 0) g.sound("snuff", h, .28, "ash");
         hollow.dents.push({ ...here(h), tick: t, deep: true });
         Object.assign(h, origin);
         hollow.active = false;

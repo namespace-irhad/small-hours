@@ -14,6 +14,8 @@ The host freezes `storyRevision`, `clues` and `soldIds` when the party leaves. E
 
 Only `outcome.result === "home"` can produce nonempty `outcome.clues`. These are stable ASCII IDs (`tide_ring`, `sun_crumb`), never shop goods. The host should union them into shared home memory once per ID, even if someone else was caught. Ignore a pickup-time `clue` event for banking. The false bottom never secures a memory. A missed memory remains obtainable on the next visit. Existing memories leave a physical trace in the level.
 
+On the **next departure** with `tide_ring` in the frozen clues, both peers see an open drum and a new `mirror_shard` pickup at `cellar:<seed>:silvering`. With `sun_crumb`, both see the dropped shutter, egg and second shadow from the start. These are initial layout choices, even on a repeat of the same seed. They require no extra messages. Do not substitute the current home clues on reconnect partway through a trip.
+
 For a reconnect, reuse the frozen departure and run token, a stable actor ID, and the host's `bridge.current.snapshot()` as `world` in `enter`. Forward world events after that snapshot. The snapshot contains shared changes and pickup ownership. It cannot grant another player's carried loot. Never replay an outcome as an input.
 
 ## Browser handoff

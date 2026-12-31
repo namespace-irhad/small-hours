@@ -80,14 +80,15 @@ export function makeTrace(g) {
       const near = trace.active ? flat(p, trace.head) : Infinity;
       const warn = trace.warning ? flat(p, trace.next) : Infinity;
       const low = Math.abs(p.y - trace.head.y) < .09;
-      trace.near = Math.min(low ? near : Infinity, Math.abs(p.y - trace.next.y) < .09 ? warn : Infinity);
+      const danger = low ? near : Infinity, approach = Math.abs(p.y - trace.next.y) < .09 ? warn : Infinity;
+      trace.near = Math.min(danger, approach);
       if (trace.warning && !covered) g.sound("crystal", trace.next, 0.27, "brine");
       if (trace.active && !sounding) g.sound("split", trace.head, 0.47, "brine");
       // Its second tread lands where the real sound came from, even if
       // the player is facing the other way or has stopped walking.
       if (steps[at]) g.sound("retread", trace.head, .083 + .57 * steps[at], "brine");
       const urgent = ink && trace.near < .355;
-      if (urgent && !close) g.sound("shear", near < warn ? trace.head : trace.next, .29, "brine");
+      if (urgent && !close) g.sound("shear", danger < approach ? trace.head : trace.next, .29, "brine");
       close = urgent;
       covered = trace.warning;
       sounding = trace.active;

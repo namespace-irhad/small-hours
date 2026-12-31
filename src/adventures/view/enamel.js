@@ -117,7 +117,7 @@ export function setting(k, parent, game) {
   // on the same tick as the other player's change of light and sound.
   return () => {
     const elapsed = (game.tick - game.changedAt) / RATE;
-    const read = game.changed ? smooth(.03, .73, elapsed) : 0;
+    const read = !mine && game.changed ? smooth(.03, .73, elapsed) : 0;
     const fade = game.changed ? 1 - smooth(1.92, 6.5, elapsed) : 0;
     metal.emissiveIntensity = (mine ? .43 : .095) + read * (.38 + .81 * fade);
   };

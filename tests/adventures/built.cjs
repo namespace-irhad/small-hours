@@ -68,7 +68,31 @@ async function acrossSalt(page, c) {
   assert.equal((await c.sample()).id, "house");
 }
 
+async function dodge(c) {
+  await c.go(0, .93);
+  await c.aim(0, -.285);
+  const ready = await c.read(() => {
+    const h = thief.adventures.game.threat;
+    for (let i = 0; i < 300 && h.near > .54 && !h.strike; i++) thief.live(1 / 60);
+    return h.connected && h.active && h.dents.length > 0;
+  });
+  assert.ok(ready);
+  await c.frame("hollow");
+  assert.ok(await c.read(() => {
+    const h = thief.adventures.game.threat;
+    for (let i = 0; i < 180 && !h.strike; i++) thief.live(1 / 60);
+    return !!h.strike;
+  }));
+  await c.time(.25);
+  await c.go(0, 1.98, { run: true });
+  assert.ok(await c.read(() => {
+    const g = thief.adventures.game;
+    return !g.pinned && g.body.hasSack && g.threat.dents.some(d => d.deep);
+  }));
+}
+
 async function castLight(c) {
+  if (mode === "attic") await dodge(c);
   await c.go(-0.22, 2.018);
   await c.use("iris");
   await c.go(0, 1.87);
@@ -102,6 +126,48 @@ async function castLight(c) {
   assert.deepEqual(o.extracted, []);
   await c.time(1.74);
   assert.equal((await c.sample()).id, "house");
+}
+
+async function later(c, id) {
+  // Start a second night with the public adapter and the local memory earned
+  // on the first. Never pass an inventory, position or progression override.
+  assert.ok(await c.read((id) => !!thief.adventures.enter({ id, seed: 137 }), id));
+  await c.time(1.05);
+  if (id === "cellar") {
+    await c.go(0, .15);
+    await c.go(2.172, .15);
+    await c.aim(Math.PI, -.21);
+    await c.frame("drum");
+    await c.go(2.172, .593, { low: true });
+    await c.use("mirror_shard");
+    await c.go(2.172, 1.487, { low: true });
+    await c.go(2.172, 2.313);
+    await c.go(0, 2.314);
+  } else {
+    await c.go(-.712, 1.803);
+    await c.go(-.91, 1.552);
+    await c.go(-1.211, 1.559);
+    await c.go(-1.208, 1.088);
+    await c.go(-1.21, .237);
+    assert.equal((await c.sample()).y, .57);
+    await c.aim(-.23, -.23);
+    await c.frame("shutter");
+    await c.go(-1.21, -.154);
+    await c.go(-.788, -.164);
+    await c.use("egg");
+    await c.go(-1.218, -.157);
+    await c.go(-1.211, 1.564);
+    await c.go(-.83, 1.561);
+    await c.go(-.709, 1.821);
+  }
+  await c.go(0, 2.52);
+  await c.use("arch");
+  const o = await c.read(() => thief.adventures.current.outcome);
+  assert.equal(o.result, "home");
+  assert.deepEqual(o.clues, []);
+  if (id === "cellar") assert.equal(o.extracted[0].itemId, "mirror_shard");
+  else assert.equal(o.food, 3);
+  await c.time(1.74);
 }
 
 async function mistakes(page, c) {
@@ -200,6 +266,7 @@ async function runChecks(page, c) {
     await c.frame("foundry");
     await castLight(c);
   }
+  if (mode === "cellar" || mode === "attic") await later(c, mode);
   assert.equal(await store(), record);
   if (mode === "doors") {
     const state = await c.read(() => JSON.parse(localStorage.getItem("thief-away-v1")));

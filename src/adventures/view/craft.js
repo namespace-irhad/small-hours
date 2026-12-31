@@ -57,11 +57,11 @@ export function tarnish() {
 
 // Surface dirt and small cool/warm reflection cards. The kitchen's baked
 // light belongs in the kitchen. The lacquer reflects this place's horizon.
-function finish(m, map, sea, wood, scale, wear) {
+function finish(m, map, sea, wood, scale, wear, furnace) {
   m.customProgramCacheKey = () => "away-finish-v1";
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, {
-      pits: { value: map }, coast: { value: +sea },
+      pits: { value: map }, coast: { value: +sea }, furnace,
       patina: { value: new T.Vector3(scale, wear, +wood) },
     });
     s.vertexShader = s.vertexShader
@@ -75,7 +75,7 @@ function finish(m, map, sea, wood, scale, wear) {
         varying vec3 vAt, vSide;
         uniform sampler2D pits;
         uniform vec3 patina;
-        uniform float coast;`)
+        uniform float coast, furnace;`)
       .replace("#include <color_fragment>", `#include <color_fragment>
         vec3 at = vAt * patina.x;
         vec3 weights = pow(abs(vSide), vec3(6.));
@@ -106,11 +106,23 @@ function finish(m, map, sea, wood, scale, wear) {
         #ifdef RE_IndirectSpecular
           vec3 r = inverseTransformDirection(reflect(-geometryViewDir, normal), viewMatrix);
           float sky = smoothstep(-.5, .55, r.y);
-          vec3 high = mix(vec3(.83, .45, .16), vec3(.21, .52, .78), coast);
-          vec3 low = mix(vec3(.094, .04, .021), vec3(.15, .2, .22), coast);
+          vec3 high = mix(vec3(.106, .145, .216), vec3(.21, .52, .78), coast);
+          vec3 low = mix(vec3(.058, .034, .041), vec3(.15, .2, .22), coast);
           float line = exp(-abs(r.y - .11) * 21.) + .52 * exp(-abs(r.y + .24) * 60.);
           float glare = pow(max(0., dot(r, normalize(vec3(-.24, .38, -.7)))), 42.);
-          vec3 light = mix(low, high, sky) + high * (1.66 * line + 4.3 * glare);
+          vec3 light = mix(low, high, sky) + high * (1.66 * line + 4.3 * glare * coast);
+          if (coast < .5) {
+            // Reflections of the pouring wheel and the two long rows of
+            // crucibles. An open shutter changes what you see in a spoon.
+            vec3 wheel = normalize(vec3(.25,2.36,-4.29) - vAt);
+            float opening = max(0., dot(wheel, r));
+            float heat = furnace * (7.23 * pow(opening, 52.) + 1.7 * pow(opening, 12.));
+            float rail = exp(-abs(r.y -.16) * 31.) + .47 * exp(-abs(r.y -.61) * 55.);
+            float columns = pow(abs(r.x), 2.) * (.5 + .5 * sin(r.z * 24. + vAt.z * .57));
+            float trough = exp(-abs(r.y + .24) * 38.) * smoothstep(.24,.83,columns);
+            heat += (2.38 * rail + 1.11 * trough) * (.12 + .88 * columns);
+            light += vec3(1.,.53,.117) * heat;
+          }
           radiance += light * (.24 + .69 * (1. - material.roughness));
         #endif`);
   };
@@ -120,9 +132,10 @@ export function workshop(sea) {
   const pieces = new Set();
   const own = (o) => { pieces.add(o); return o; };
   const map = own(tarnish());
+  const furnace = { value: 1 };
   function metal(color, roughness = 0.58, metalness = 0, scale = 2.85, wear = 0.9, wood = false) {
     const m = own(new T.MeshStandardMaterial({ color, roughness, metalness }));
-    finish(m, map, sea, wood, scale, wear);
+    finish(m, map, sea, wood, scale, wear, furnace);
     return m;
   }
   function bare(color, brightness = 1) {
@@ -207,5 +220,5 @@ export function workshop(sea) {
     for (const o of pieces) o.dispose();
     pieces.clear();
   }
-  return { sea, mat, map, own, metal, bare, paper, group, mesh, box, peg, ring, orb, rod, turn, cord, batch, dispose };
+  return { sea, mat, map, furnace, own, metal, bare, paper, group, mesh, box, peg, ring, orb, rod, turn, cord, batch, dispose };
 }

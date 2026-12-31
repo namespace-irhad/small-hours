@@ -14,9 +14,9 @@ import { glass } from "./glass.js";
 
 function lights(k, scene, g) {
   const { sea } = k;
-  const sky = new T.HemisphereLight(sea ? 0x75a3db : 0xffefc9, sea ? 0x2a4964 : 0x985249);
-  const key = new T.DirectionalLight(sea ? 0xbde5ff : 0xffdd9c);
-  key.position.set(sea ? -3.15 : .94, sea ? 3.75 : 4.53, sea ? -3.45 : -2.46);
+  const sky = new T.HemisphereLight(sea ? 0x75a3db : 0xb3d3ff, sea ? 0x2a4964 : 0x5c3b49);
+  const key = new T.DirectionalLight(sea ? 0xbde5ff : 0xffdda3);
+  key.position.set(sea ? -3.15 : .677, sea ? 3.75 : 3.38, sea ? -3.45 : -3.56);
   key.castShadow = true;
   key.shadow.mapSize.set(1536, 1536);
   Object.assign(key.shadow.camera, { near: .15, far: 13, left: -4.2, right: 4.2, top: 4.2, bottom: -4.2 });
@@ -32,17 +32,19 @@ function lights(k, scene, g) {
   scene.add(key, key.target, sky, light, shore, warm, flame);
   light.position.set(-.139, .206, 2.34);
   const at = g.level.pickups[0];
-  shore.position.set(at.x, at.y + .143, at.z);
+  shore.position.set(at.x, at.y + (sea ? .143 : .211), at.z);
   k.own(key.shadow);
   return (eye) => {
     const t = g.night.clock, day = g.night.day;
-    const changed = g.changed ? smooth(.07, 2, (g.tick - g.changedAt) / 120) : 0;
-    sky.intensity = (sea ? .51 : .87) + 1.24 * day;
-    key.intensity = (sea ? 1.49 : 5.24 - changed * 1.72) + 3.2 * day;
+    const changed = g.level.cooled ? 1 : g.changed ? smooth(.07, 2, (g.tick - g.changedAt) / 120) : 0;
+    const shutter = !sea && g.open("iris");
+    k.furnace.value = shutter ? 1.18 : 1 - changed * .87;
+    sky.intensity = (sea ? .51 : .961) + 1.24 * day;
+    key.intensity = (sea ? 1.49 : 3.78 + 3.13 * k.furnace.value) + 3.2 * day;
     light.intensity = (sea ? .242 : .162) * (1 + .09 * Math.sin(t * 7.7) * Math.sin(t * 43.1) + .045 * Math.sin(t * 14.7));
-    shore.intensity = (sea ? .148 : .48) * (1 - changed * .95);
+    shore.intensity = (sea ? .148 : .119) * (1 - changed * .95);
     warm.position.copy(eye.position).y += .071;
-    warm.intensity = sea ? .0062 : .013;
+    warm.intensity = sea ? .0062 : .0091;
     const p = g.threat;
     const pos = p.strike ?? (p.warning && !p.active ? p.next : p.head);
     flame.position.set(pos.x, pos.y + .084, pos.z);
@@ -59,7 +61,7 @@ export function makeView(state, run) {
   const g = run.game, p = g.player, sea = g.id === "cellar", kit = workshop(sea);
   const scene = new T.Scene(), root = kit.group(scene), setting = kit.group(scene);
   root.name = "Visitors";
-  scene.fog = new T.FogExp2(sea ? 0x153444 : 0x633125, sea ? .085 : .061);
+  scene.fog = new T.FogExp2(sea ? 0x153444 : 0x352837, sea ? .085 : .072);
   const before = {
     near: camera.near, far: camera.far, mask: camera.layers.mask,
     at: camera.position.clone(), facing: camera.quaternion.clone(),

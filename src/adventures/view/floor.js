@@ -60,12 +60,12 @@ export function shadows(n, bounds, list) {
   let before = -1;
   function paint() {
     let pattern = 0;
-    for (const e of list) pattern = (pattern << 2) | (e.live ? 2 : e.on ? 1 : 0);
+    for (const e of list) pattern = (pattern << 2) | (e.live ? 2 : e.on ? 1 : e.cut ? 3 : 0);
     if (pattern === before) return false;
     before = pattern;
     for (let k = 0; k < data.length; k += 4) data[k] = data[k + 1] = data[k + 2] = 0;
     for (const e of list) {
-      if (!e.on && !e.control) continue;
+      if (!e.on && !e.cut) continue;
       const pad = e.width + 0.063, x1 = e.x + e.dx, z1 = e.z + e.dz;
       const right = Math.min(n - 1, u(Math.max(e.x, x1) + pad));
       const top = Math.min(n - 1, v(Math.max(e.z, z1) + pad));
@@ -109,22 +109,48 @@ const salt = `
   relief += .0016 * (foam + fizz) - .0015 * edge - .0014 * splinter;
   float polish = mix(.74, .29, wet) + (stone.r - .61) * .24 + .21 * split;`;
 
+// Let the same marks, plate joints and bolt heads run through shadow and
+// light. A connected strip carries a thin, broken line of glowing filings.
+// The network decides the outline. Surface erosion moves it by at most 3 mm.
 const ash = `
+  vec2 yard = vWay.xz;
+  float score = texture2D(pits, yard * vec2(1.4, .43)).a;
+  float grains = .33 * fine.b + .28 * stone.g + .21 * fibre.g + .18 * fine.r;
+  vec2 tiles = (yard + vec2(.193,.214)) / vec2(.469,.551);
+  tiles.x += step(1.,mod(floor(tiles.y),2.)) * .5;
+  vec2 corner = abs(fract(tiles) - .5) * vec2(.469,.551);
+  vec2 rim = vec2(.2345,.2755) - corner;
+  float plate = min(rim.x, rim.y);
+  float notch = max(abs(.2345 - corner.x - .031), abs(.2755 - corner.y - .031));
+  float join = 1. - smoothstep(.002,.0057,plate);
+  float seamEdge = 1. - smoothstep(.0035,.017,plate);
+  float bevel = (1. - smoothstep(.0054,.0111,plate)) * (1. - join);
+  float bolt = 1. - smoothstep(.006,.0096,notch);
+  float collar = 1. - smoothstep(.0009,.0028,abs(notch - .0096));
+  float boltSlot = 1. - smoothstep(.00065,.0017,abs((rim.x - rim.y) * .71));
+  float lock = bolt * (1. - .85 * boltSlot);
+  float ash = smoothstep(.39,.75,.71 * stone.r + .29 * fine.r) * (.34 + .63 * fibre.b);
+  float grit = mix(.41,.86,grains) + .33 * stone.r + .23 * (score - .48);
+  float flake = smoothstep(.66, .91, fine.g + .27 * (fibre.r - .5));
+  vec3 alloy = mix(vec3(.17,.156,.143), vec3(.389,.351,.257), ash) * grit;
+  alloy *= 1. - .83 * join - .13 * seamEdge + .25 * bevel - .53 * collar;
+  alloy += vec3(.38,.217,.087) * lock * (grains + .4);
+  alloy += vec3(.055,.028,.009) * flake;
+
+  float erosion = .036 * (stone.g - .5) + .018 * (fine.g - .5) + .005 * (fibre.b - .5);
   float mark = max(field.r, field.g);
-  float edge = smoothstep(.31, .69, mark);
-  float live = smoothstep(.39, .60, field.r);
-  float seam = smoothstep(.01, .98, field.b) * (1. - edge);
-  float inner = smoothstep(.62, .96, mark);
-  float grains = fine.b * .36 + stone.g * .34 + fibre.g * .30;
-  vec2 grid = abs(fract((vWay.xz + vec2(.11, .315)) / vec2(.431, .52)) - .5);
-  float plate = smoothstep(.476, .5, max(grid.x, grid.y));
-  vec3 alloy = mix(vec3(.126, .087, .063), vec3(.36, .278, .185), grains + .26 * (stone.r - .5));
-  alloy *= 1. - .7 * plate;
-  vec3 hidden = vec3(.057, .062, .082) * (grains * .93 + .57);
-  diffuseColor.rgb = mix(alloy, hidden * (1. - live * .92), edge) * field.a;
-  diffuseColor.rgb *= 1. + 1.25 * seam;
-  float relief = (.43 * stone.g + .39 * fine.g + .38 * fibre.b) * .0019 - .0018 * plate;
-  float polish = .64 + .22 * (fine.r - .5) + .13 * edge;`;
+  float penumbra = .11 + min(.139, .5 * fwidth(mark));
+  float edge = smoothstep(.5 - penumbra, .5 + penumbra, mark + erosion);
+  float live = smoothstep(.37,.63,field.r + erosion);
+  float seam = smoothstep(.01,.82,field.b) * (1. - edge);
+  float cold = max(0., edge - live);
+  vec3 scaleAsh = vec3(.032,.046,.082) * (.28 + grains + .52 * stone.r) * (1. - .62 * join);
+  vec3 black = mix(.32 * alloy, scaleAsh, .68) * (1. - live * .82);
+  diffuseColor.rgb = mix(alloy, black, edge) * field.a;
+  float relief = (.41 * stone.g + .33 * fine.g + .16 * fibre.b) * .00147;
+  relief += .00027 * score - .0032 * join - .0012 * seamEdge + .00085 * bevel;
+  relief += .0014 * lock - .0017 * collar - .00038 * flake;
+  float polish = .37 + .3 * ash + .15 * grains - .17 * lock + .14 * edge;`;
 
 const waterlight = `
   vec3 r = inverseTransformDirection(reflect(-normalize(vViewPosition), normal), viewMatrix);
@@ -160,12 +186,38 @@ const waterlight = `
   }`;
 
 const soot = `
-  float rim = (1. - smoothstep(.07, .38, abs(field.r - .5))) * .65;
-  float spark = smoothstep(.7, .94, fibre.b) * (.6 + .4 * sin(t * 4. + 73. * stone.r));
-  totalEmissiveRadiance += vec3(.91, .161, .033) * (rim * (.31 + .83 * grains) + spark * live * .42);
-  totalEmissiveRadiance += vec3(1., .65, .18) * seam * (1.06 + .53 * stone.r);
-  totalEmissiveRadiance += vec3(.018, .033, .058) * edge * (1. - live);
-  totalEmissiveRadiance += vec3(.13, .066, .021) * (1. - edge) * field.a;`;
+  vec2 fall = vWay.xz + vec2(.09 * stone.r, .043 * fine.g);
+  float spark = smoothstep(.76,.89, fibre.g + .29 * (fine.b - .5));
+  float coal = smoothstep(.45,.89,.69 * fine.g + .31 * fibre.b);
+  float ashHot = field.r + erosion;
+  float distanceToHeat = abs(ashHot - .5);
+  float thickness = .036 + min(.102,.43 * fwidth(ashHot));
+  float ember = 1. - smoothstep(.008, thickness + .035, distanceToHeat);
+  float loose = 1. - smoothstep(.04, .32, distanceToHeat);
+  float flicker = .77 + .23 * sin(2. * t + 31. * stone.r + 13. * fine.r);
+  float gap = length(weight.xy - vWay.xz);
+  float close = (1. - smoothstep(.05,.74,gap)) * weight.z;
+  float wave = .5 + .5 * cos(gap * 56. - 18. * t);
+  float fire = (.14 + 2.3 * coal + .52 * grains) * (.77 + .21 * flicker);
+  float licks = (.37 + .63 * stone.r) * (1. + close * (1.62 + 2.2 * wave));
+  totalEmissiveRadiance += vec3(1.42,.244,.013) * licks *
+    (ember * fire + loose * (.072 + .35 * coal + .74 * spark));
+  totalEmissiveRadiance += vec3(.44,.125,.022) * spark * live * (.19 + .36 * flicker + close);
+  totalEmissiveRadiance += vec3(.004,.008,.023) * live * grit * (1. - .72 * join);
+  totalEmissiveRadiance += vec3(.016,.045,.094) * cold * grit * (1. - .67 * join);
+  float rimCold = (1. - smoothstep(.011,.094,abs(field.g - .49))) * (1. - live);
+  totalEmissiveRadiance += vec3(.048,.13,.197) * rimCold * (.23 + .76 * coal);
+  // A split beam crosses both tracks. The two hot stripes and a pale
+  // landing spot show which lengths of shade have actually been cut.
+  float slats = .65 + .35 * cos(81. * yard.x + 29. * yard.y + .31 * fine.r);
+  float shutter = .31 + .47 * smoothstep(.14,.29,slats) + .24 * slats;
+  totalEmissiveRadiance += vec3(1.7,.84,.159) * seam * (.72 + .41 * grains) * shutter * (1. - .7 * join);
+  vec3 spec = inverseTransformDirection(reflect(-normalize(vViewPosition), normal), viewMatrix);
+  vec3 furnace = normalize(vec3(.25 - vWay.x,2.36,-4.29 - vWay.z));
+  float gold = pow(max(0.,dot(spec,furnace)),44.);
+  float barLight = .63 + .37 * sin(13. * fall.y - 5.1 * fall.x + 3.17 * stone.r);
+  totalEmissiveRadiance += (vec3(.17,.079,.016) * (.59 + .45 * barLight) * grit + vec3(1.31,.797,.204) * gold)
+    * (1. - edge) * field.a * (1. - .8 * join - .15 * seamEdge);`;
 
 export function makeFloor(kit, root, g) {
   const { sea } = kit;
@@ -198,7 +250,8 @@ export function makeFloor(kit, root, g) {
         uniform sampler2D site, pits;
         uniform float t, tide;
         uniform vec2 span;
-        ${sea ? "uniform sampler2D houses; uniform vec3 tap, weight;" + windowLight : ""}`)
+        uniform vec3 weight;
+        ${sea ? "uniform sampler2D houses; uniform vec3 tap;" + windowLight : ""}`)
       .replace("#include <color_fragment>", `#include <color_fragment>
         vec4 field = texture2D(site, .5 + .5 * vWay.xz / span);
         vec4 stone = texture2D(pits, vWay.xz * .86);
@@ -214,6 +267,14 @@ export function makeFloor(kit, root, g) {
         normal = normalize(normal - slope * (a * dFdx(relief) + b * dFdy(relief)));`)
       .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
         ${sea ? waterlight : soot}`);
+    if (!sea) s.fragmentShader = s.fragmentShader.replace("#include <aomap_fragment>", `#include <aomap_fragment>
+        // The draw light may still reach his hands, but not the ash under
+        // the hoist. Keep bright reflections out of that connected shadow.
+        float cover = 1. - edge * (.74 + .24 * live);
+        reflectedLight.directDiffuse *= cover;
+        reflectedLight.directSpecular *= cover;
+        reflectedLight.indirectDiffuse *= cover;
+        reflectedLight.indirectSpecular *= cover;`);
   };
   const ground = kit.mesh(root, new T.PlaneGeometry(bounds.x * 2.04, bounds.z * 2.04).rotateX(-Math.PI / 2), m);
   ground.castShadow = false;
@@ -223,6 +284,9 @@ export function makeFloor(kit, root, g) {
       tide.value = remaining(g, "sluice");
       tap.value.set(wheel.x - .044, wheel.z + .412, (g.tick - g.threat.washAt) / RATE);
       weight.value.set(g.player.x, g.player.z, +g.threat.broke);
+    } else {
+      const h = g.threat, at = h.strike ?? h.head;
+      weight.value.set(at.x, at.z, h.wake);
     }
     if (field?.paint()) world.needsUpdate = true;
   };

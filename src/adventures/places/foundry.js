@@ -1,6 +1,12 @@
 import { plan } from "./build.js";
 import { pt } from "../measure.js";
 
+// The press line behind the return arch. Use the same eccentric drive for
+// the motion, the moment of contact and its sound, including after a pause.
+export const presses = Object.freeze([-2.44, -1.22, 0, 1.22, 2.44]);
+export const cycle = (time, index) => (time / 10.34 + .2 * index) % 1;
+export const impact = .27, drip = 1.687;
+
 // The shadow of the chain hoists, as a little railway. Each length is a
 // capsule between two endpoints. The very same strips are drawn in the ash.
 // All are on the bottom course, never on the bright steps above it.
@@ -20,11 +26,12 @@ export const shades = [
   ["east", "spill", 0.26], ["spill", "tail", 0.22, true],
 ];
 
-export function noonFoundry(seed) {
+export function noonFoundry(seed, recovered = []) {
   const { level, box, post, pickup, control, exit, anchor, rim, roll } =
     plan("attic", seed, () => "ash", pt(0, 0.016, 2.32));
   level.bounds = rim(2.65, 2.7, "quay");
   level.memory = "sun_crumb";
+  level.cooled = recovered.includes(level.memory);
   level.pitch = 0.15;
 
   // Brass collars and sunlit lips. Stand just outside the long shadow to
@@ -70,6 +77,15 @@ export function noonFoundry(seed) {
       0, (4 - i) * 0.164, "metal", "die");
   box("lunch", -1.11, -0.66, 1.22, 1.6, 0, 0.12, "wood", "deck");
 
+  // On the next trip the old shadow is still there, but the shutter has
+  // come off its hinges. Walk up the counterweights under its left edge.
+  // It stops at the press, short of the second, newly dark length of floor.
+  if (level.cooled) {
+    box("weight-foot", -1.344, -1.048, 1.487, 1.723, 0, .29, "metal", "die");
+    box("weight-top", -1.344, -1.048, 1.22, 1.487, 0, .46, "metal", "die");
+    box("fallen-shutter", -1.334, -1.099, -.06, .57, .518, .57, "metal", "blade");
+  } else box("standing-shutter", -1.334, -1.099, .518, .57, .57, 1.2, "none", "blade");
+
   // Carrying out the sun darkens a second route under the hoist. Set a
   // process lamp in the gap to cut it. A teammate may keep its cord tight.
   control("wick", "lamp", -0.427, 0.59, -1.58, 0.20);
@@ -93,5 +109,6 @@ export function noonFoundry(seed) {
   pickup("bites", "cheese", -0.883, 0.12, 1.343, -0.28);
   pickup("lunch", "loaf", 0.094, 0.495, -2.1, 0.12);
   pickup("fruit", "apple", roll() < 0.5 ? 2.306 : 2.19, 0, 0.494, -0.6);
+  if (level.cooled) pickup("breakfast", "egg", -.687, .57, -.166, -.347);
   return level;
 }

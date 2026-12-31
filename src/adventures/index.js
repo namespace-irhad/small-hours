@@ -34,12 +34,12 @@ function trip(id, seed, previous, progression) {
     equippedIds: Object.freeze(select(progression?.equippedIds, equipmentIds)),
   });
   const sea = id === "cellar";
-  const level = sea ? standingSea(seed) : noonFoundry(seed);
+  const level = sea ? standingSea(seed, frozen.clues) : noonFoundry(seed, frozen.clues);
   const game = {
     ...traveller(level.start), id, seed, level, space: makeSpace(level), progression: frozen, gear: new Set(frozen.equippedIds),
     mode: "play", since: 0, tick: 0, clink: 0, items: makeItems(level, frozen.clues), near: null,
     keep: { open: 0 }, night: { clock: 0, day: 0 }, events: [], crumb: { name: "crumb", weight: 0.02, flying: false },
-    changed: false, changedAt: -1, slipped: false, immune: 0, pinned: 0, intent: null,
+    changed: !!level.cooled, changedAt: level.cooled ? 0 : -1, slipped: false, immune: 0, pinned: 0, intent: null,
   };
   game.player.pitch = level.pitch;
   game.footing = game.space.footing;

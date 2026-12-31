@@ -11,7 +11,24 @@ export function brine(x, z) {
     0.34 - Math.abs(z + 0.97 - 0.23 * Math.cos(x * 1.8))) + ripple;
 }
 
-export function standingSea(seed) {
+// A broken cable drum lying half in the tide. Both ends are stopped until
+// the little ring has come home. Each vertical slice follows the outside
+// and the bore. Measure from the outer edge of the foot for head clearance.
+function cableDrum(level, box, open) {
+  const x = 2.172, z = .864, y = -.042, radius = .315, bore = .19, half = .432;
+  level.drum = { x, y, z, radius, bore, half, open };
+  const count = 24, height = (r, u) => Math.max(0, y + Math.sqrt(Math.max(0, r * r - u * u)));
+  for (let i = 0; i < count; i++) {
+    const a = radius * i / count, b = radius * (i + 1) / count;
+    const low = open ? height(bore, b) : 0, high = height(radius, a);
+    for (const side of [-1, 1]) {
+      const u = x + side * a, v = x + side * b;
+      box("relay" + side + "." + i, Math.min(u, v), Math.max(u, v), z - half, z + half, low, high, "none", "drum");
+    }
+  }
+}
+
+export function standingSea(seed, recovered = []) {
   const floor = (x, z) => brine(x, z) > 0 ? "brine" : "crust";
   const { level, box, post, pickup, control, exit, anchor, rim, roll } = plan("cellar", seed, floor, pt(0, 0.016, 2.35));
   level.bounds = rim(2.65, 2.7, "breakwater");
@@ -75,6 +92,7 @@ export function standingSea(seed) {
   post("west-stump", -2.36, -1.99, 0.19, 0, 0.77, "none", "porcelain");
   post("mooring", 0.96, 1.94, 0.17, 0, 0.43, "wood", "pile");
   box("capstan", -1.95, -1.46, -2.4, -2.03, 0, 0.13, "wood", "deck");
+  cableDrum(level, box, recovered.includes(level.memory));
 
   // Turn the sluice beside the altar to wash prints away. A spool adds a
   // taut path over the fen all the way to the unbroken part of the rail.
@@ -97,5 +115,6 @@ export function standingSea(seed) {
   pickup("bread", "crust", -0.645, 0.128, 0.521, 0.2);
   pickup("lunch", "loaf", -1.28, 0.255, -0.36, 0.2);
   pickup("fruit", "pear", 1.47, 0.48, roll() < 0.5 ? -0.78 : 0.58, -0.26);
+  if (level.drum.open) pickup("silvering", "mirror_shard", level.drum.x, 0, 0.707, -0.48);
   return level;
 }

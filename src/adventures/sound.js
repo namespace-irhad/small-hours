@@ -3,6 +3,7 @@
 // volume control. No downloads and no browser input devices are involved.
 import { ways } from "../title/ways.js";
 import { clamp, flat, random } from "./measure.js";
+import { cycle, drip, impact, presses } from "./places/foundry.js";
 
 function hiss(ctx, roll) {
   const b = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate), a = b.getChannelData(0);
@@ -127,6 +128,16 @@ export function score(ctx, run, volume) {
           knock(e, .16, 361, .32, { after: i * .33, hiss: true });
         }
         break;
+      case "ratchet":
+        for (const i of [0, 1, 2, 3]) {
+          knock(e, .11, 1384, .131, { after: i * .23, end: i % 2 ? 231 : 678 });
+          knock(e, .136, 1735, .169, { after: i * .23, hiss: true });
+        }
+        break;
+      case "snuff":
+        knock(e, .35, 5174, 1.11, { hiss: true, rise: .022 });
+        knock(e, .19, 511, .41, { end: 81 });
+        break;
       case "iris": case "wick":
         knock(e, .34, 271, .71, { hiss: true });
         knock(e, .122, 142, .97, { end: 83 });
@@ -164,8 +175,10 @@ export function score(ctx, run, volume) {
         knock(e, v * .24, 412, .39, { after: .042 });
         break;
       case "draw":
-        knock(e, .142, 92, .19, { rise: .39, end: 611 });
-        knock(e, .28, 1742, .17, { rise: .35, hiss: true });
+        knock(e, .142, 92, .19, { rise: .65, end: 611 });
+        knock(e, .28, 1742, .17, { rise: .63, hiss: true });
+        for (const after of [.027, .31, .511])
+          knock(e, .115, 784, .176, { after, end: 1038 });
         break;
       case "strike":
         knock(e, .136, 207, .91, { end: 49 });
@@ -190,7 +203,24 @@ export function score(ctx, run, volume) {
         break;
     }
   }
-  let paused = true, when = 3.8;
+  let paused = true, when = 3.8, previous = -1;
+  function machinery(t) {
+    if (previous > 0 && t > previous && t - previous < .47) {
+      for (let i = 0; i < presses.length; i++) {
+        if (cycle(previous, i) >= impact || cycle(t, i) < impact) continue;
+        const at = { x: presses[i], z: 4.05 };
+        knock(at, .17, 252, 1.36, { end: 92 });
+        knock(at, .26, 1395, .69, { hiss: true });
+        bell(at, 823 + 12 * i, .054);
+      }
+      const plate = g.level.pickups[0];
+      if (!g.changed && t % drip >= .454 && previous % drip < .454 && flat(g.player, plate) > .17) {
+        knock(plate, .086, 3641, .35, { hiss: true });
+        bell(plate, 1176, .027);
+      }
+    }
+    previous = t;
+  }
   return {
     volume(level) { ease(mix.gain, clamp(level)); },
     tick(stopped) {
@@ -203,11 +233,11 @@ export function score(ctx, run, volume) {
       turn(sea ? .0032 * tide : .014 + .0048 * Math.sin(2.23 * t));
       harm(sea ? .0025 * tide : .0061);
       presence(danger ? (sea ? .13 : .092) * at.level : 0, at.pan);
-      if (t > when) {
+      if (!sea) machinery(t);
+      else if (t > when) {
         const distant = { x: 3 * (roll() - .5), z: -1.6 };
-        if (sea) bell(distant, 548 * out([0, 5, 7][Math.floor(roll() * 3)]), .039);
-        else knock(distant, .21, 253, 1.89, { end: 62 });
-        when = t + (sea ? 9 : 5) + roll() * 7;
+        bell(distant, 548 * out([0, 5, 7][Math.floor(roll() * 3)]), .039);
+        when = t + 9 + roll() * 7;
       }
       for (const e of g.events) sound(e);
       if (g.pulse?.beat && g.pulse.level > .26) {
