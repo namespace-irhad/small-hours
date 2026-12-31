@@ -3,7 +3,7 @@ import { aperture, project } from "./optics.js";
 import { workshop, HALF, PI, TURN, brass, bronze, iron, silver, cord, linen, tar } from "./workshop.js";
 import { coin, key } from "./pieces.js";
 import { counter } from "./counter.js";
-import { paper, shore } from "./prints.js";
+import { paper, shore, slate } from "./prints.js";
 import { teaForTwo } from "./salvage.js";
 import { cabinet } from "./cabinet.js";
 import { theatre } from "./theatre.js";
@@ -82,12 +82,13 @@ function foldedPlan(board) {
     b.rod([x, 0.068, 0], [x, 0.069, 0.008], 0.0012, iron, "metal");
     b.knob([x, 0.069, 0.008], 0.0045, x < 0 ? cord : brass, "metal");
   }
-  let previous = null;
-  return profile => {
+  let previous = null, planned;
+  return (profile, chalk) => {
     const stamp = profile.settled.at(-1);
-    if (stamp === previous) return;
+    if (stamp === previous && planned === chalk) return;
     previous = stamp;
-    drawPlan(sheet, profile.voyages[lastTrace(profile)]?.trace, Infinity, 0.5);
+    planned = chalk;
+    drawPlan(sheet, profile.voyages[lastTrace(profile)]?.trace, Infinity, 0.5, chalk);
     map.needsUpdate = true;
   };
 }
@@ -99,19 +100,22 @@ function history(shop, coat) {
   b.box([0, 0.132, 0.121], [0.473, 0.018, 0.211], 0xd5a879);
   b.box([0, 0.257, 0.051], [0.391, 0.226, 0.018], 0xe7bd86, "wood", 0.006);
   b.box([0, 0.26, 0.065], [0.351, 0.175, 0.011], 0x403a33, "paint");
+  b.panel([0, .26, .07068], [.349, .173], paper(slate(), .14));
+  for (const sign of [-1, 1]) {
+    b.box([0, .26 + .091 * sign, .069], [.361, .009, .013], 0xcc9968, "wood", .0016);
+    b.box([.179 * sign, .26, .069], [.009, .182, .013], 0x9e6743, "wood", .0016);
+    for (const row of [-1, 1])
+      b.knob([.179 * sign, .26 + .091 * row, .076], [.0035, .0035, .0017], brass);
+  }
   // Three carved counts, in the same order as the pins on the chart.
   const tallies = [];
   for (const [row, id, ink] of [[0, "cellar", 0x9ababd], [1, "house", 0xd5a774], [2, "attic", 0xe6bd73]]) {
     const y = 0.31 - row * 0.05;
-    b.ring([-0.144, y, 0.074], 0.011, 0.002, ink);
-    if (row === 0) b.rod([-0.144, y - 0.008, 0.074], [-0.144, y + 0.009, 0.074], 0.002, ink);
-    else if (row === 1) b.rod([-0.151, y, 0.074], [-0.136, y, 0.074], 0.002, ink);
-    else b.knob([-0.144, y, 0.074], 0.004, ink);
     // Keep the strokes in scoring order so each row needs one draw, even
     // after the board has been cut through a dozen nights.
     const mark = workshop(coat, row + 41);
     for (let k = 0; k < 15; k++) {
-      const set = -0.113 + Math.floor(k / 5) * 0.089;
+      const set = -0.105 + Math.floor(k / 5) * 0.079;
       const x = set + (k % 5) * 0.015;
       mark.rod([k % 5 === 4 ? set - 0.003 : x, -0.012 + 0.001 * Math.sin(k), 0], [x + 0.002, 0.011, 0],
         0.0017, ink, "paint", 0.001, 4);
@@ -149,9 +153,9 @@ function history(shop, coat) {
   const treasure = workshop(coat, 836);
   for (let i = 0; i < 11; i++) coin(treasure, [0.004 * Math.sin(i), 0.002 * i + 0.001, 0.002 * Math.cos(i)], i);
   const hoard = b.add(treasure.assemble("stamped coins"), [-0.11, 0.142, 0.169]);
-  return ({ home, profile, line, projection }, clock) => {
+  return ({ home, profile, line, projection, planMarks }, clock) => {
     tea(clock, line.other?.online && !line.other.away, aperture(projection));
-    updatePlan(profile);
+    updatePlan(profile, planMarks);
     for (const { id, marks, geometry, per } of tallies) {
       const count = home.wins[id] + (id === "house" ? home.earlier.nights : 0);
       marks.visible = count > 0;

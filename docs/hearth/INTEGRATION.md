@@ -150,3 +150,13 @@ node scripts/hearth-checkout.mjs 0e3b22ec807f760f7856a9f4fbd7a005e275904e 8fd805
 For three tracks omit the final argument. At Hearth gameplay revision `5a424c489dfa8ae0138bbcefdf09f77707402c86` with these siblings and the setup changes above, the three-track build produced an 80.3 MB page, the four-track build a 79.0 MB page. Both passed the separate real-key and memory ledger handoff. The new batch of sack panels includes the lining in the draw range instead of exposing a child named `lining`. The browser check now reads both versions and checks that each visitor and wearer sees the full range open and none when folded.
 
 With those same three sibling pins, the new counter and the corrected draw-range check, `test/hearth/supper.cjs` passed the built 79.0 MB page with two separate players. In the House each saw the mouth spread to 81.12 mm and the full lining batch of 10,080 indices. Both saw the bag fold. Rejoining, bringing a crust across, earning a personal meal, two sales, two stamped slips, reading the physical ticket and using supper toward a fitting passed through the actual controls. The visitor's view during inspection drew 286 calls and 3,423,928 triangles at 716 × 402 on software WebGL. This count includes the original room and the sibling work. It is not an estimate of hardware frame rate.
+
+### Marks on the shared plan
+
+The newer Character snapshot detects Motion's attach hook at the source. It leaves the resting grip and hip intact and computes the cloth planes with no new arm target. The earlier adapters in `hearth-context.mjs` stay dormant for this pair. The two files still have overlapping patch context, so use the disposable checkout command.
+
+```sh
+node scripts/hearth-checkout.mjs 86489a1a356588c091837fe849d0966b57991288 8fd8054f8dadc8b2d8c16b8220a6ad0007a1a67e HEAD 4a3fafc20c98aff47c158fed4229169276e21571
+```
+
+With the map changes, the built four-way page measured 79.1 MB. At 768 × 432 the two-client `test/hearth/together.cjs` route checked two players [drawing on the same paper](preview/marks.jpg), a plan in the field, a contested pickup, a real socket loss and replacement, a handover including the physical inspection, separate home stock, a fresh night, a tug and a survivor. The room, crossing and Motion thief arm checks passed together (27). In the combined root `node tests/adventures/rescue.mjs .` also freed a carrier with the other thief's lamp and brought home the wax. Minor adjustments to the paper placement and connection copy followed this run.

@@ -33,7 +33,7 @@ export function table({ state, model, clear, apply, withdraw, lining, speak, ret
   const $ = (s) => root.querySelector(s);
   const header = $("header"), main = $("main"), footer = $("footer"), ghost = $(".ghost");
   const view = { panel: "piles", station: "", fitting: "felt_wraps", meal: false, sel: null };
-  let ready = false, releasing = false, revision = 0, drag, over, preview = [], stock, stopThread;
+  let ready = false, releasing = false, revision = 0, drag, over, preview = [], stock, sheet;
   const out = () => model.mode !== "home";
   const atLine = () => view.station === "line";
   const atHatch = () => view.station === "hatch";
@@ -70,7 +70,7 @@ export function table({ state, model, clear, apply, withdraw, lining, speak, ret
     else if (model.waiting) footer.textContent = "Your return is still unsaved. Retry before leaving.";
     else if (model.profile.parcel?.length) footer.textContent = "A parcel is tied to the drawer. Clear space and open it before the next night.";
     else if (view.panel === "book") footer.textContent = atHatch() ? "Pick a receipt to read the stamp" : "The last twelve entries";
-    else if (view.panel === "plan") footer.textContent = "Click the plan for a closer look · Blue chalk marks the wall ways";
+    else if (view.panel === "plan") footer.textContent = "Click to magnify · Hold M to read the plan in the House";
     else if (view.panel === "gear") footer.textContent = view.fitting === "cord" ?
       "Press F out on a heist to catch the thread in the light." : "Two fittings can go with you each night.";
     else if (out()) footer.textContent = "I · Close the lining";
@@ -82,8 +82,8 @@ export function table({ state, model, clear, apply, withdraw, lining, speak, ret
   function draw(message = "", target) {
     if (host.hidden) return;
     cancelDrag();
-    stopThread?.();
-    stopThread = undefined;
+    sheet?.close();
+    sheet = undefined;
     revision = model.profile.revision;
     stock = currentStock(model);
     // Leave the stamped slip in place until the next deliberate selection.
@@ -95,7 +95,7 @@ export function table({ state, model, clear, apply, withdraw, lining, speak, ret
     } else {
       header.innerHTML = bar(model, view);
       main.innerHTML = page(model, view, stock);
-      if (view.panel === "plan") stopThread = unfold(main, model.profile.voyages[view.trace]?.trace, cue);
+      if (view.panel === "plan") sheet = unfold(main, model.profile.voyages[view.trace]?.trace, cue, model, hint);
     }
     hint(message);
     ($(target ?? ".bench") || $(".bench")).focus({ preventScroll: true });
@@ -104,8 +104,8 @@ export function table({ state, model, clear, apply, withdraw, lining, speak, ret
   function close(grab = true) {
     if (host.hidden) return;
     cancelDrag();
-    stopThread?.();
-    stopThread = undefined;
+    sheet?.close();
+    sheet = undefined;
     clear();
     host.hidden = true;
     model.menu = false;
@@ -454,5 +454,6 @@ export function table({ state, model, clear, apply, withdraw, lining, speak, ret
     releasing = false;
   }, true);
   addEventListener("keydown", keys, true);
-  return { open, close, draw, hint, get station() { return host.hidden ? "" : view.station; } };
+  return { open, close, draw, hint, repin() { sheet?.repin(); },
+    get station() { return host.hidden ? "" : view.station; } };
 }

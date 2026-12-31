@@ -51,6 +51,10 @@ Turn to the left edge of the tally board and press **E** at the pins. Or open **
 
 Click the sheet to hold up the lens. Move it with the pointer or arrow keys. Selecting another mark brings the lens with it. Each copy of the map shows its owner's steps only. Entries from before the plan was added have no thread.
 
+Choose **Mark a place** and click the plan. From the keyboard, use the arrows, Shift for a finer step, then Enter. Use **Rub out** to remove your mark. Online the button reads **Share mark**. The keeper draws a pale cross, the visitor a blue circle. You can watch both marks arrive while looking at [the same sheet](preview/marks.jpg). Only the two chosen places are shared. Your old thread stays private.
+
+In the House, hold **M** for a quick look at the folded plan and your bearing. You can still move and hear the room. Your route, the giants and your companion's position stay off this copy. The marks stay through a reconnect and the next attempt with the same party. A solo mark lasts on the open page until you join a room. The plan is read-only while anyone is still outside.
+
 ![Following the red thread to the bent key after a real trip to the Kitchen](preview/house-thread.jpg)
 
 ### The paper ferry

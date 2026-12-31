@@ -6,6 +6,8 @@ import { publicHome, newProfile } from "../../src/hearth/ledger.js";
 import { advance as nextBar, chiming, notes, TINES, TUNE, wind } from "../../src/hearth/ferry.js";
 import { Room } from "../../server/room.js";
 import { WICK } from "../../src/hearth/house-run.js";
+import { sharedChalk, where } from "../../src/hearth/chalk.js";
+import { chalkSpot } from "../../src/hearth/plan.js";
 
 function session(home = publicHome(newProfile())) {
   const room = new Room("WAX333", { home });
@@ -178,6 +180,42 @@ test("the thimble has a real position and cooldown, and wakes the same listener 
   a.receive({ ...tap, token: room.run.token });
   advance(6);
   assert.deepEqual(heard(a), []);
+});
+
+test("a shared plan sends one chosen place per seat, never a trace, and freezes on departure", () => {
+  const { room, add, advance } = session();
+  const a = add("host"), b = add("join");
+  const host = chalkSpot([823, 703]), guest = chalkSpot([302, 638]);
+  const marks = c => sharedChalk(c.last("room").members);
+  const write = (c, mark) => c.receive({ type: "chalk", mark, id: "a", trace: [[42, 42]], price: 123 });
+  assert.deepEqual(host, [65, 260]);
+  assert.equal(where(host), "Wick");
+  assert.equal(where(guest), "Pantry");
+  const before = room.revision;
+  for (const point of [[65, 261], [1e20, 0], [-10, -335], [[55, 245]], 1, { x: 50 }, ["65", 260], [...host, 0]])
+    write(a, point);
+  assert.equal(room.revision, before);
+  write(a, host);
+  write(a, guest);
+  write(b, guest);
+  assert.deepEqual(marks(b), { a: host, b: guest });
+  assert.deepEqual(marks(a), marks(b));
+  for (const seat of b.last("room").members) assert.ok(!("trace" in seat || "price" in seat));
+  const other = session();
+  assert.deepEqual(marks(other.add("host")), {});
+  advance(30);
+  write(b, null);
+  assert.deepEqual(marks(a), { a: host });
+  a.touch();
+  b.touch("house", .357);
+  advance(164);
+  write(a, null);
+  write(b, guest);
+  const resumed = add("resume", { secret: b.last("welcome").secret });
+  assert.ok(resumed.last("start"));
+  assert.deepEqual(marks(resumed), { a: host });
+  assert.deepEqual(marks(a), marks(resumed));
+  assert.ok(!("mark" in resumed.last("start").ticket.progression));
 });
 
 test("the pin at the desk needs both votes and can be unpinned until launch", () => {

@@ -64,6 +64,8 @@ export function prompt(model, state) {
       if (fitting) return ["E", GEAR[fitting].title, model.equipped.includes(fitting) ? "Worn" : "On the hook"];
       return ["E", "Inspect " + FINDS[itemId].title.toLowerCase(), from === "drawer" ? "In the drawer" : "In the lining"];
     }
+    if (at === "plan") return ["E", stations.plan, model.line.other?.online ?
+      "Share a mark with your companion. Your route stays private." : "Mark a place before you leave."];
     if (stations[at] && (at !== "line" || model.line)) return ["E", stations[at]];
   }
   if (model.mode === "house") {
@@ -150,7 +152,8 @@ export function hints(state) {
     const tap = near ? (atHome ? "Q   Tap" : "Q   Tap (audible)") :
       !atHome && model.line.other?.online && "Q   Call home (audible)";
     const hem = model.mode === "house" && state.game.player.purse.looking && model.cargo.length && !model.patch;
-    put(fine, [atHome && drawer, (atHome || model.online) && line, tap, spool, hem && "Move up to the blue stitches",
+    const map = model.mode === "house" && !state.input.look && (model.planMarks?.a || model.planMarks?.b);
+    put(fine, [atHome && drawer, (atHome || model.online) && line, tap, spool, map && "M   Plan", hem && "Move up to the blue stitches",
       !atHome && model.cargo.length && "I   Lining   ·   " + model.cargo.length].filter(Boolean).join("     ·     "));
     point.hidden = !text || !!model.patch;
     say.style.visibility = text || model.mode === "home" ? "hidden" : "";

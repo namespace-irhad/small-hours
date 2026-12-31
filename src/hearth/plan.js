@@ -124,14 +124,55 @@ function paper() {
 }
 
 let base;
-export function drawPlan(canvas, trace, time = Infinity, scale = 1) {
+export function chalkSpot([x, y]) {
+  return [Math.round((x - X) / 5) * 5, Math.round((y - Z) / 5) * 5];
+}
+
+// The two chalk sticks on the tea table. A pale cross and a blue circle
+// can sit on exactly the same point without one obscuring the other.
+function cross(c, x, y, colour, width) {
+  for (const side of [-1, 1])
+    pen(c, [[x - 11, y + 10 * side], [x + 1, y - 2], [x + 12, y - 12 * side]], colour, width);
+}
+
+function round(c, x, y, colour, width) {
+  c.strokeStyle = colour;
+  c.lineWidth = width;
+  c.beginPath();
+  c.ellipse(x, y, 24, 21.5, -.36, -.4, tau - .23);
+  c.stroke();
+}
+
+function chalkMarks(c, chalk) {
+  if (!chalk) return;
+  c.save();
+  c.lineCap = "round";
+  if (chalk.b) {
+    const [x, z] = chalk.b;
+    round(c, X + x, Z + z, "#342015", 11);
+    round(c, X + x, Z + z, "#46d0d1", 6.4);
+  }
+  if (chalk.a) {
+    const [x, z] = chalk.a;
+    cross(c, X + x, Z + z, "#432612", 11);
+    cross(c, X + x, Z + z, "#ffe98a", 5.2);
+  }
+  c.restore();
+}
+
+export function drawPlan(canvas, trace, time = Infinity, scale = 1, chalk) {
   base ??= paper();
   if (canvas.width !== W * scale || canvas.height !== H * scale) { canvas.width = W * scale; canvas.height = H * scale; }
   const c = canvas.getContext("2d");
   c.setTransform(scale, 0, 0, scale, 0, 0);
   c.clearRect(0, 0, W, H);
   c.drawImage(base, 0, 0);
-  if (!trace?.length) return;
+  const tip = trace?.length ? tracePath(c, trace, time) : undefined;
+  chalkMarks(c, chalk);
+  return tip;
+}
+
+function tracePath(c, trace, time) {
   c.lineJoin = c.lineCap = "round";
   const previous = [];
   let pin = null;

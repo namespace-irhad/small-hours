@@ -3,6 +3,35 @@
 const assert = require("node:assert/strict");
 const { together } = require("./players.cjs");
 
+async function chalkPlan({ a, b, both }) {
+  // Independent copies of the sheet stay open as the other marks it.
+  const before = await both(c => c.profile());
+  await both(async c => {
+    await c.key("i");
+    await c.page.locator("[data-action=panel][data-id=book]").click();
+    await c.button("trace");
+    await c.page.locator(".write").click();
+    assert.equal(await c.page.locator(".sheet.aiming").count(), 1);
+  });
+  // Keep the keyboard cross by the wick. The visitor circles a spot
+  // freehand in the top of the Kitchen, using the actual rotated sheet.
+  await a.key("Enter");
+  const page = b.page.locator(".sheet");
+  const box = await page.boundingBox();
+  await page.click({ position: { x: Math.round(box.width * .7), y: Math.round(box.height * .4) } });
+  const [keeper, visitor] = await both(async c => {
+    await c.wait(() => !!thief.hearth.model.planMarks.b && !!thief.hearth.model.planMarks.a);
+    assert.match(await c.page.locator(".signs").textContent(), /Wick.*Kitchen/);
+    return c.read(() => thief.hearth.model.planMarks);
+  });
+  assert.deepEqual(keeper, visitor);
+  assert.deepEqual(keeper.a, [65, 255]);
+  assert.deepEqual(before, await both(c => c.profile()));
+  await a.draw("marks", 0);
+  await both(async c => { await c.key("Escape"); await c.locked(); });
+  return keeper;
+}
+
 together(async (t) => {
   const { a, b, both, host, joinRoom, pin, leaveFor, advance, drop } = t;
   const code = await host();
@@ -25,6 +54,7 @@ together(async (t) => {
     console.log("PASS · a knock at the desk, one tug towards home and a survivor at the wick");
     return;
   }
+  const marks = await chalkPlan(t);
   await pin(a, "house");
   await advance(36);
   assert.equal(t.room.run, null);
@@ -45,6 +75,11 @@ together(async (t) => {
     return av[0];
   };
   assert.ok(await clock() < .2);
+  await b.down("m");
+  await b.draw("plan");
+  assert.equal(await b.page.locator("#folded").isVisible(), true);
+  await b.up("m");
+  assert.equal(await b.page.locator("#folded").isVisible(), false);
   console.log("Match and release the pins. Both entered the same House night");
 
   async function walk(frames, key, visitorOnly = false) {
@@ -72,6 +107,7 @@ together(async (t) => {
 
   await drop(a, 0);
   await advance(12);
+  assert.deepEqual(await a.read(() => thief.hearth.model.planMarks), marks);
   assert.equal(t.room.run.token, token);
   assert.deepEqual((await a.status()).goods, ["wax"]);
   assert.ok(await clock() > before);
@@ -132,7 +168,7 @@ together(async (t) => {
   await answer(t);
   for (const profile of await both((p) => p.profile())) assert.equal(profile.voyages.length, 2);
   assert.equal((await b.profile()).stock.drawer[0].itemId, "wax");
-  console.log("PASS · two titles, real code, shared Blood, contested find, reconnect, return, replay and a call home");
+  console.log("PASS · two titles, real code, shared plan, shared Blood, contested find, reconnect, return, replay and a call home");
 }).catch((e) => { console.error(e); process.exitCode = 1; });
 
 async function answer(t) {

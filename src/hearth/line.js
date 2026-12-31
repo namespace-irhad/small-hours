@@ -198,6 +198,7 @@ export function createLine({ profile, hear, location = globalThis.location,
         send({ type: "lining", token: ticket.token, op, id, version, wax });
     },
     cancel() { send({ type: "cancel" }); },
+    chalk(mark) { return status === "online" && !ticket && send({ type: "chalk", mark }); },
     retreat() { if (ticket) send({ type: "retreat", token: ticket.token }); },
   };
 }

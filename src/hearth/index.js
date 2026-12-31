@@ -11,8 +11,10 @@ import { smallSounds } from "./home/small-sounds.js";
 import { hints } from "./hints.js";
 import { table } from "./table/menu.js";
 import { speakingLine } from "./table/speaker.js";
+import { folded } from "./table/folded.js";
 import { passage } from "./passage.js";
 import { createLine, invite } from "./line.js";
+import { sharedChalk, sameMark } from "./chalk.js";
 import { playback } from "./playback.js";
 import { guest } from "./guest.js";
 import { thimble } from "./thimble.js";
@@ -40,6 +42,7 @@ export function createHearth(state, ask, clear) {
     }),
   });
   const model = {
+    planMarks: {},
     mode: "title", menu: false, projection: 0, focus: null, routes: ["house"],
     line, online: false, votes: {}, countdown: 0, finds: [], cargo: [],
     get profile() { return book.profile; },
@@ -55,6 +58,7 @@ export function createHearth(state, ask, clear) {
   const speak = speakingLine(model, prepare, invitation);
   const desk = table({ state, model, clear, apply, withdraw, lining, speak, retry, cue: accents.cue });
   const call = thimble(state, model, accents);
+  const paper = folded(state, model);
   const cord = returnThread(state, model, apply, note, accents.cue);
 
   function note(text, time = 2.8) { message = text; left = time; }
@@ -78,6 +82,7 @@ export function createHearth(state, ask, clear) {
 
   function home() {
     call.clear();
+    paper.close();
     cord.clear();
     desk.close(false);
     away.leave(true);
@@ -107,6 +112,7 @@ export function createHearth(state, ask, clear) {
   function reset() {
     figure.useGround?.();
     call.clear();
+    paper.close();
     cord.clear();
     desk.close(false);
     away.leave(true);
@@ -264,6 +270,9 @@ export function createHearth(state, ask, clear) {
     }
     model.routes = snapshot.routes;
     model.votes = Object.fromEntries(snapshot.members.map((s) => [s.id, s.vote]));
+    const chalk = sharedChalk(snapshot.members);
+    if (!sameMark(chalk.a, model.planMarks.a) || !sameMark(chalk.b, model.planMarks.b)) model.planMarks = chalk;
+    desk.repin();
     if (line.other?.online) partner.prepare();
     if (!line.self?.away && !pictures) pictures = playback(model, input, game, line.id);
     if (desk.station === "line") desk.draw();
@@ -273,17 +282,21 @@ export function createHearth(state, ask, clear) {
     switch (m.type) {
       case "line":
         if (m.status === "online") {
+          // Joining is never consent to share a mark made while alone.
+          if (!model.online) model.planMarks = {};
           model.online = true;
           pictures = null;
           left = 0;
         } else if (m.status === "apart") {
           const shared = model.online;
+          if (shared) model.planMarks = {};
           model.online = false;
           room = publicHome(book.profile);
           if (shared && model.mode !== "title") home();
         }
         if (m.text) note(m.text, 4);
         if (desk.station === "line") desk.draw(m.text);
+        else desk.repin();
         break;
       case "room": receiveRoom(m); break;
       case "start":
@@ -384,6 +397,7 @@ export function createHearth(state, ask, clear) {
     model, book, tick, reset,
     get record() { return model.mode === "house" && !model.online; },
     before(clock) {
+      paper.update();
       if (model.online) partner.draw(model.mode, pictures?.guest, Math.min(.1, clock - previousClock), clock);
       previousClock = clock;
       display.before(clock, model, partner);

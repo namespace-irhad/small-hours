@@ -62,6 +62,78 @@ export function paper(map, glow = 0.052) {
   });
 }
 
+// Slate polished by a sleeve. Keep the centres of all three lines bare.
+// The scored strokes which fall across them are separate, real geometry.
+export function slate() {
+  return engraving(896, 448, ({ ctx, path, circle, r }) => {
+    const field = ctx.createLinearGradient(33, 0, 853, 453);
+    field.addColorStop(0, "#443d34");
+    field.addColorStop(.52, "#2c3332");
+    field.addColorStop(1, "#272224");
+    ctx.fillStyle = field;
+    ctx.fillRect(0, 0, 896, 448);
+    for (let i = 0; i < 210; ++i) {
+      const x = r() * 828, y = 422 * r();
+      path([[x, y], [x + 58, y + 6], [x + 142 * r(), y + 18 * r()]], "#fff6dd06", 6 + 19 * r());
+    }
+    const edge = "#edcf9586";
+    for (const y of [26, 422]) {
+      path([[36, y], [390, y - 4], [663, y], [848, y - 3]], edge, 3.8);
+      path([[290, y - 6], [850, y + 3]], edge, 1.7);
+    }
+    for (const x of [36, 860]) {
+      path([[x, 26], [x - 4, 308], [x + 1, 423]], edge, 3);
+      for (const y of [26, 422]) circle(x, y, 9, edge, "#2b1b16", 1);
+    }
+    for (const y of [160, 288])
+      for (let x = 61; x < 840; x += 37) path([[x, y + 3 * r()], [x + 10 + 6 * r(), y - r()]], "#fff0c452", 3.3);
+    // A broken chalk line with powder falling out of the broad side.
+    function chalk(points, colour, weight = 5) {
+      path(points, colour, weight);
+      for (let i = 0; i < 3; ++i)
+        path(points.map(([x, y]) => [x + 10*r() - 5, y + 9*r() - 4]), colour + "72", weight * .35);
+    }
+    const sea = "#97e0dd", coal = "#f9d6a5", gold = "#ffc661";
+    // An upright wave, the sheet of a tiny boat bellying towards it.
+    chalk([[59, 119], [73, 125], [90, 114], [126, 115], [112, 131], [82, 130], [77, 119]], sea);
+    chalk([[94, 112], [96, 65], [119, 103], [99, 103]], sea);
+    chalk([[89, 79], [71, 105], [88, 105]], sea, 3.7);
+    chalk([[139, 129], [142, 62], [127, 51], [112, 54], [110, 67], [122, 67]], sea);
+    path([[130, 103], [133, 75], [129, 64]], sea, 2);
+    for (const [x, y] of [[62, 72], [72, 62], [52, 87]]) circle(x, y, 3.6, sea);
+    // The roof, an open window and a second thread of smoke.
+    chalk([[59, 215], [98, 181], [146, 220], [59, 215]], coal, 6);
+    chalk([[73, 223], [74, 258], [128, 257], [129, 219]], coal, 5);
+    for (const x of [101, 114]) path([[x, 230], [x + 1, 242]], coal, 8);
+    chalk([[81, 255], [82, 232], [93, 231], [94, 256]], coal, 3);
+    chalk([[117, 194], [116, 183], [127, 182], [128, 204]], coal, 4);
+    path([[122, 176], [137, 171], [136, 164], [154, 157]], coal + "9d", 3.5);
+    // A pinned wheel of daylight just above the mould.
+    circle(103, 341, 16, "#ffce652f", gold, 6);
+    for (let i = 0; i < 12; i++) {
+      const a = i * TURN / 12;
+      const at = n => [103 + n * Math.sin(a), 341 + n * Math.cos(a)];
+      chalk([at(25), at(i % 2 ? 32 : 39)], gold, 3.9);
+    }
+    chalk([[56, 367], [75, 398], [128, 395], [146, 364], [127, 381], [74, 383], [56, 367]], gold, 4.6);
+    // Three tools drawn in the margin, all rubbed away at the same edge.
+    for (const [y, colour] of [[95, sea], [223, coal], [351, gold]]) {
+      circle(803, y, 30, "#141b1c5e", colour + "71", 2);
+      circle(801, y - 1, 29, null, colour + "58", 3);
+      for (let i = 0; i < 255; ++i) {
+        const x = 43 + 803 * r();
+        circle(x, y + 96 * r() - 42, 2.5 * r(), colour + "55");
+      }
+    }
+    circle(802, 95, 14, null, sea, 6);
+    path([[793, 77], [796, 84], [807, 80], [819, 86]], sea, 3);
+    circle(792, 218, 9, null, coal, 5);
+    chalk([[797, 224], [816, 240], [819, 235], [814, 231]], coal, 4);
+    chalk([[790, 352], [799, 336], [818, 345], [807, 367], [790, 352]], gold, 4);
+    path([[790, 352], [818, 345]], gold, 2);
+  }, 48);
+}
+
 // A torn strip of the same atlas stock used at the route desk. The serial,
 // negative in the stamp, and number of coins come from the real receipt.
 export function voucher(slip) {

@@ -1,6 +1,7 @@
 import { randomBytes, randomInt } from "node:crypto";
 import { CHANGES } from "../src/rules.js";
 import { controls, wish } from "../src/hearth/input.js";
+import { sameMark, where } from "../src/hearth/chalk.js";
 import { focus, shoeDust, spawn, STATIONS, walkDen } from "../src/hearth/den.js";
 import { advance, wind } from "../src/hearth/ferry.js";
 import { departure, recover, seat as place } from "../src/hearth/ledger.js";
@@ -33,6 +34,7 @@ function newMember(id, hello) {
     id, secret: secret(), channel: null, gone: 0, quit: false,
     routes: routes(hello.routes), kit: kit(hello.equippedIds),
     pose: spawn(id), vote: "", actor: null, ticket: null, pending: null, tap: false, nextTap: 0,
+    mark: undefined, nextMark: 0,
     keys: controls(spawn(id)), baselines: new Map(), events: [],
     send(message) { this.channel?.send(message); },
     note(text) { this.send({ type: "note", text }); },
@@ -104,7 +106,7 @@ export class Room {
     const message = {
       type: "room", revision: this.revision, home: this.home, routes: this.destinations,
       route: this.run?.id ?? "", members: this.guests.map((s) => ({
-        id: s.id, online: !!s.channel, vote: s.vote, away: !!s.actor, pending: !!s.pending,
+        id: s.id, online: !!s.channel, vote: s.vote, away: !!s.actor, pending: !!s.pending, mark: s.mark,
         dust: s.dust && (this.step - s.dust.step) * STEP < 55 ? s.dust : undefined,
       })),
     };
@@ -176,6 +178,17 @@ export class Room {
     }
     if (s.actor) return;
     if (m.type === "answer" && m.aim) return this.answer(s, m);
+    if (m.type === "chalk") {
+      // One pair of coordinates per seat. Keep the same paper through
+      // reconnects and while anyone is outside, including a late arrival.
+      if (this.run || this.count || s.vote || (m.mark !== null && !where(m.mark))) return;
+      if (sameMark(m.mark, s.mark)) return;
+      if (this.time < s.nextMark) return s.note("Give the paper a moment.");
+      s.mark = m.mark?.slice();
+      s.nextMark = this.time + .18;
+      this.changed();
+      return;
+    }
     if (m.type === "ack" && s.pending && m.token === s.pending.token) {
       s.pending = null;
       this.changed();
